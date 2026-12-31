@@ -1248,3 +1248,51 @@ test('Guest auto-relogin VM flow: missing/invalid sessionToken falls back to Msg
     env.cleanup()
   }
 })
+
+test('Real MsgCommonServerDisconnect A1079 confirm survives MsgUserLogout while queued non-preserved war confirm settles false', async () => {
+  const env = await createCoreTestEnv()
+  try {
+    const L = env.internal.Users_Constants.LogoutTypeId
+    const disconnectMsg = env.MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
+    env.core.setHealthProbeRuntimeForTest({
+      fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ status: 'unavailable' }) }),
+      random: () => 0.5,
+      isGameHidden: () => false,
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      getServerUrl: () => 'wss://ws_legacy.tinywars.online',
+    })
+    env.netMgr.init()
+    const ws = env.instances.at(-1)
+    ws.readyState = env.MockWebSocket.OPEN
+    ws.emit('open')
+
+    env.confirms.length = 0
+    let activeWarOk = 0
+    const activeWarConfirm = env.internal.UiBridges_AppUiBridge.confirmAsync({ getContent: () => 'active-war' })
+    const queuedWarConfirm = env.internal.UiBridges_AppUiBridge.confirmAsync({ getContent: () => 'queued-war' })
+    env.internal.UiBridges_AppUiBridge.showConfirm({
+      getContent: () => 'queued-war-direct',
+      callback: () => { ++activeWarOk },
+    })
+
+    // Dispatch real MsgCommonServerDisconnect push -> enqueues A1079 with preserveOnLoginReset: true.
+    ws.emit('message', { data: makeFrame(0, disconnectMsg) })
+    assert.equal(env.internal.UiBridges_AppUiBridge.getDialogQueueSnapshot().pendingModalCount, 3)
+
+    // Logout resets to Login, drops queued non-preserved war confirms (settling false, never callback), and keeps A1079.
+    env.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => L.SelfRequest } })
+    assert.equal(await queuedWarConfirm, false)
+    assert.equal(activeWarOk, 0)
+    assert.equal(env.confirms.length, 1)
+    assert.equal(env.internal.UiBridges_AppUiBridge.getDialogQueueSnapshot().pendingModalCount, 1)
+
+    env.confirms[0].callbackOnCancel()
+    assert.equal(await activeWarConfirm, false)
+    assert.equal(env.confirms.length, 2)
+    assert.equal(env.confirms[1].getContent(), 'maintenance-confirm-body')
+    assert.equal(env.confirms[1].preserveOnLoginReset, true)
+  } finally {
+    env.cleanup()
+  }
+})

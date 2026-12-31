@@ -2449,6 +2449,172 @@ test("UiBridges_LegacyRuntime.installLazyBridgeFallback replays active Alert/Con
     }
 });
 
+test("UiBridges_LegacyRuntime.installLazyBridgeFallback covers active Confirm replay, exact rawOptions fallback matrix, unchanged base-token fallback, and throwing/rejecting fallback callbacks", async () => {
+    const warnings = [];
+    const testConsole = {
+        ...console,
+        warn : (...args) => warnings.push(args),
+    };
+    const load = await loadInternalModules({
+        console : testConsole,
+        window  : {
+            URL            : URL,
+            Number         : Number,
+            CLIENT_VERSION : "DEVELOP",
+            console        : testConsole,
+        },
+    });
+    const internal = await load(path.join(srcDir, "internal.ts"));
+    const lr = internal.UiBridges_LegacyRuntime;
+    const app = internal.UiBridges_AppUiBridge;
+    const war = internal.UiBridges_WarUiBridge;
+    const blockStore = internal.AppSessions_BlockStore;
+
+    const resetAll = () => {
+        lr.resetForTest();
+        app.resetHandler();
+        war.resetHandler();
+        blockStore.resetForTest();
+    };
+
+    try {
+        // 1. Active Confirm + queued Alert replay without deadlock; confirming pumps queued Alert.
+        resetAll();
+        const confirmDeferred = createDeferred();
+        const modals = [];
+        const events = [];
+        lr.registerLegacyLoader(() => confirmDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showConfirm({
+            getContent : () => "confirm-1",
+            callback   : () => events.push("C1:ok"),
+        });
+        app.showAlert({
+            getTitle        : () => "A2",
+            getContent      : () => "alert-2",
+            callbackOnClose : () => events.push("A2:close"),
+        });
+        confirmDeferred.resolve(createStubHandle("confirm-ok", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    showAlert   : (opts) => modals.push({ kind : "alert", opts }),
+                    showConfirm : (opts) => modals.push({ kind : "confirm", opts }),
+                });
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(modals.length, 1);
+        assert.equal(modals[0].kind, "confirm");
+        modals[0].opts.callback();
+        assert.equal(modals.length, 2);
+        assert.equal(modals[1].kind, "alert");
+        modals[1].opts.callbackOnClose();
+        assert.deepEqual(events, ["C1:ok", "A2:close"]);
+
+        // 2. Chunk failure rawOptions exact matrix:
+        //    - Alert with only callback invokes callback.
+        //    - Confirm with only callback never invokes callback and pumps next queued dialog.
+        resetAll();
+        const matrixDeferred = createDeferred();
+        const matrixEvents = [];
+        lr.registerLegacyLoader(() => matrixDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showAlert({
+            getTitle   : () => "only-ok",
+            getContent : () => "a",
+            callback   : () => matrixEvents.push("alert-callback"),
+        });
+        const nextConfirm = app.confirmAsync({ getContent : () => "queued-after-alert" });
+        matrixDeferred.reject(new Error("chunk-fail"));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(await nextConfirm, false);
+        assert.deepEqual(matrixEvents, ["alert-callback"]);
+
+        app.showConfirm({
+            getContent : () => "confirm-only-ok",
+            callback   : () => matrixEvents.push("BAD-CONFIRM-OK"),
+        });
+        const afterConfirmAlert = app.alertAsync({ getTitle : () => "after", getContent : () => "x" });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(await afterConfirmAlert, undefined);
+        assert.deepEqual(matrixEvents, ["alert-callback"]);
+
+        // 3. Base token unchanged after loader resolves falls back cleanly from rawOptions without recursion.
+        resetAll();
+        const unchangedDeferred = createDeferred();
+        const unchangedEvents = [];
+        lr.registerLegacyLoader(() => unchangedDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showAlert({
+            getTitle   : () => "unchanged-a",
+            getContent : () => "a",
+            callback   : () => unchangedEvents.push("a:ok"),
+        });
+        app.showConfirm({
+            getContent       : () => "unchanged-c",
+            callback         : () => unchangedEvents.push("BAD-c:ok"),
+            callbackOnCancel : () => unchangedEvents.push("c:cancel"),
+        });
+        app.showError("unchanged-e", () => unchangedEvents.push("e:close"));
+
+        unchangedDeferred.resolve(createStubHandle("no-base-swap", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                // Intentionally does NOT call app.setBaseHandler(...)
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(unchangedEvents, ["a:ok", "e:close", "c:cancel"]);
+        assert.deepEqual({ ...app.getDialogQueueSnapshot() }, {
+            activeModalKind   : null,
+            pendingModalCount : 0,
+            hasActiveError    : false,
+            pendingErrorCount : 0,
+        });
+
+        // 4. Sync throw and async rejection inside fallback callbacks are logged via Logger.warn and still pump queued entries.
+        resetAll();
+        warnings.length = 0;
+        const rejectDeferred = createDeferred();
+        const drained = [];
+        lr.registerLegacyLoader(() => rejectDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showAlert({
+            getTitle        : () => "throw-alert",
+            getContent      : () => "t",
+            callbackOnClose : () => { throw new Error("lazy-alert-sync-boom"); },
+        });
+        app.showConfirm({
+            getContent       : () => "reject-confirm",
+            callback         : () => drained.push("BAD"),
+            callbackOnCancel : () => Promise.reject(new Error("lazy-confirm-async-boom")),
+        });
+        app.showAlert({
+            getTitle        : () => "after-reject",
+            getContent      : () => "ok",
+            callbackOnClose : () => drained.push("modal-drained"),
+        });
+        app.showError("reject-error", () => Promise.reject(new Error("lazy-error-async-boom")));
+        app.showError("after-reject-error", () => drained.push("error-drained"));
+
+        rejectDeferred.reject(new Error("chunk-down"));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        assert.deepEqual(drained, ["error-drained", "modal-drained"]);
+        const warnText = warnings.map((args) => args.map(String).join(" ")).join("\n");
+        assert.match(warnText, /showAlert/);
+        assert.match(warnText, /showConfirm/);
+        assert.match(warnText, /showError/);
+    } finally {
+        resetAll();
+    }
+});
+
 test("UiBridges_LegacyRuntime.installHybridSceneSync handles zero-download React routes, disabledReactSlices hot-fallback, race guards, cleanup rules, full-mode non-interference, error retry, and resetForTest", async () => {
     const flush = async (count = 12) => {
         for (let i = 0; i < count; ++i) {

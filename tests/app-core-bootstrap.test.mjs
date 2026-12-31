@@ -3175,6 +3175,89 @@ test('AppCore _resetToLogin clears queued non-preserved dialogs while preserving
   }
 })
 
+test('AppCore resets unclosed window.onerror active error across resetForTest and preserves preserveOnLoginReset alerts on _resetToLogin', async () => {
+  const errorListeners = []
+  const rejectionListeners = []
+  const fakeWin = {
+    onerror: null,
+    onunhandledrejection: null,
+    addEventListener: (type, fn) => {
+      if (type === 'error') errorListeners.push(fn)
+      if (type === 'unhandledrejection') rejectionListeners.push(fn)
+    },
+    removeEventListener: (type, fn) => {
+      const list = type === 'error' ? errorListeners : rejectionListeners
+      const idx = list.indexOf(fn)
+      if (idx >= 0) list.splice(idx, 1)
+    },
+  }
+  const shownErrors = []
+  const shownModals = []
+  const env = createIsolatedAppCore({ window: fakeWin })
+
+  try {
+    env.uiBridge.setHandler({
+      showAlert: opts => shownModals.push({ kind: 'alert', opts }),
+      showConfirm: opts => shownModals.push({ kind: 'confirm', opts }),
+      showError: (content, onClose) => shownErrors.push({ content, onClose }),
+    })
+
+    // 1. Consecutive window.onerror runs across resetForTest must not stay stuck behind previous active error.
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+      enableClientErrorReporting: false,
+    })
+    fakeWin.onerror('First error', 'a.js', 1, 1, new Error('First error'))
+    assert.equal(shownErrors.length, 1)
+    assert.equal(env.uiBridge.getDialogQueueSnapshot().hasActiveError, true)
+
+    env.core.resetForTest()
+    assert.equal(env.uiBridge.getDialogQueueSnapshot().hasActiveError, false)
+
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+      enableClientErrorReporting: false,
+    })
+    fakeWin.onerror('Second error', 'b.js', 2, 2, new Error('Second error'))
+    assert.equal(shownErrors.length, 2)
+    assert.match(shownErrors[1].content, /Second error/)
+
+    // 2. Non-preserved alertAsync resolves undefined on _resetToLogin; preserveOnLoginReset alert survives.
+    env.uiBridge.showConfirm({
+      getContent: () => 'active-confirm',
+      callback: () => {},
+    })
+    const droppedAlert = env.uiBridge.alertAsync({
+      getTitle: () => 'drop-alert',
+      getContent: () => 'drop',
+    })
+    let preservedAlertClosed = 0
+    env.uiBridge.showAlert({
+      getTitle: () => 'keep-alert',
+      getContent: () => 'keep',
+      preserveOnLoginReset: true,
+      callbackOnClose: () => { ++preservedAlertClosed },
+    })
+    env.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(await droppedAlert, undefined)
+    assert.equal(env.uiBridge.getDialogQueueSnapshot().pendingModalCount, 1)
+
+    shownModals[0].opts.callbackOnCancel()
+    assert.equal(shownModals.length, 2)
+    assert.equal(shownModals[1].kind, 'alert')
+    assert.equal(shownModals[1].opts.getTitle(), 'keep-alert')
+    shownModals[1].opts.callbackOnClose()
+    assert.equal(preservedAlertClosed, 1)
+  } finally {
+    env.core.resetForTest()
+    env.uiBridge.resetHandler()
+  }
+})
+
 test('AppCore.bootstrap() prefetches HTTP bootstrap in parallel non-blockingly, warms latest config after IDB init, supports opt-out, ignores failure, and cancels stale warmup on resetForTest', async () => {
   const flush = async (count = 10) => {
     for (let i = 0; i < count; ++i) {

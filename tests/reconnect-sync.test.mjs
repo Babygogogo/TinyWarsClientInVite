@@ -635,6 +635,57 @@ test('AppCore reconnect silently syncs incremental chat only when hasSyncedMessa
       'Chat.reqGetAllMessages:true',
       'Chat.reqGetAllReadProgressList:true',
     ])
+
+    // MsgUserSilentLogin reconnect with hasSyncedMessages, chat open, or both calls each chat RPC strictly once.
+    for (const [synced, open] of [[true, false], [false, true], [true, true]]) {
+      h.setChatHasSyncedMessages(synced)
+      h.uiBridge.setHandler({ isChatPanelOpen: () => open })
+      h.calls.length = 0
+      h.dispatcher.dispatch('MsgUserSilentLogin')
+      assert.deepEqual(h.calls, [
+        'Rlw.recoverOnReconnect',
+        'Registry.handleReconnected',
+        'Chat.reqGetAllMessages:true',
+        'Chat.reqGetAllReadProgressList:true',
+      ], `MsgUserSilentLogin synced=${synced} open=${open}`)
+    }
+
+    // Combined reconnect on RwReplayList with hasSyncedMessages === true refreshes both chat and replay list.
+    h.nav.resetRoute({ type: 'RwReplayList' }, { force: true })
+    h.setChatHasSyncedMessages(true)
+    h.uiBridge.setHandler({ isChatPanelOpen: () => false })
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserLogin')
+    assert.deepEqual(h.calls, [
+      'Rlw.recoverOnReconnect',
+      'Registry.handleReconnected',
+      'Chat.reqGetAllMessages:true',
+      'Chat.reqGetAllReadProgressList:true',
+      'Rw.ReplayIdSet.load:null:true',
+    ])
+  } finally {
+    h.uiBridge.resetHandler()
+    h.core.resetForTest()
+  }
+})
+
+test('AppCore initial pre-lobby MsgUserLogin skips reconnect chat sync and hot-route refresh', async () => {
+  const h = createReconnectAppCoreHarness()
+  try {
+    await h.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+    })
+    // Do NOT call markEnteredLobby(); first login must go through _tryFirstGoToLobby().
+    h.setLoggedIn(true)
+    h.nav.resetRoute({ type: 'RwReplayList' }, { force: true })
+    h.setChatHasSyncedMessages(true)
+    h.uiBridge.setHandler({ isChatPanelOpen: () => true })
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserLogin')
+    assert.deepEqual(h.calls, ['gotoLobby'])
   } finally {
     h.uiBridge.resetHandler()
     h.core.resetForTest()

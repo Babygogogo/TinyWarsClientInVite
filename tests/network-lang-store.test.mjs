@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import ts from 'typescript'
 import { loadInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -657,18 +658,62 @@ test('Networks_Manager applies +/-15% jitter to reconnect backoff, clamps random
       assert.deepEqual(triggerBackoffSequence(nonFinite, 1), [1000])
     }
 
-    // Default Math.random() path produces integer delay in [850, 1150] and >= 100.
+    // Default Math.random() path across 20 trials produces integer delays in [850, 1150] and >= 100.
     manager.setReconnectRandomForTest(null)
-    assert.equal(manager.manualReconnect(), true)
-    const ws = instances[instances.length - 1]
-    ws.emit('error')
-    const defaultDelay = networkStore.getSnapshot().nextRetryDelayMs
-    assert.equal(Number.isInteger(defaultDelay), true)
-    assert.ok(defaultDelay >= 850 && defaultDelay <= 1150, `expected defaultDelay in [850, 1150], got ${defaultDelay}`)
-    assert.ok(defaultDelay >= 100)
+    for (let i = 0; i < 20; ++i) {
+      assert.equal(manager.manualReconnect(), true)
+      const ws = instances[instances.length - 1]
+      ws.emit('error')
+      const defaultDelay = networkStore.getSnapshot().nextRetryDelayMs
+      assert.equal(Number.isInteger(defaultDelay), true)
+      assert.ok(defaultDelay >= 850 && defaultDelay <= 1150, `trial ${i}: expected defaultDelay in [850, 1150], got ${defaultDelay}`)
+      assert.ok(defaultDelay >= 100)
+    }
   } finally {
     manager.setReconnectRandomForTest(null)
   }
+})
+
+test('AST guard: Networks_Manager._computeReconnectDelayMs defines 100ms lower clamp and +/-15% jitter factor', () => {
+  const source = readFileSync(path.join(srcDir, 'networks', 'Manager.ts'), 'utf8')
+  const sf = ts.createSourceFile('Manager.ts', source, ts.ScriptTarget.Latest, true)
+
+  const constants = new Map()
+  let computeFn = null
+  for (const stmt of sf.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.initializer && ts.isNumericLiteral(decl.initializer)) {
+          constants.set(decl.name.text, Number(decl.initializer.text))
+        }
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === '_computeReconnectDelayMs') {
+      computeFn = stmt
+    }
+  }
+
+  assert.equal(constants.get('RECONNECT_MIN_DELAY_MS'), 100)
+  assert.equal(constants.get('RECONNECT_JITTER_FACTOR'), 0.15)
+  assert.ok(computeFn, 'Expected _computeReconnectDelayMs function declaration')
+
+  let hasMinClamp = false
+  const visit = node => {
+    if (
+      ts.isCallExpression(node)
+      && ts.isPropertyAccessExpression(node.expression)
+      && ts.isIdentifier(node.expression.expression)
+      && node.expression.expression.text === 'Math'
+      && node.expression.name.text === 'max'
+      && node.arguments.length >= 2
+      && ts.isIdentifier(node.arguments[0])
+      && node.arguments[0].text === 'RECONNECT_MIN_DELAY_MS'
+    ) {
+      hasMinClamp = true
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(computeFn)
+  assert.equal(hasMinClamp, true, 'Expected Math.max(RECONNECT_MIN_DELAY_MS, ...) inside _computeReconnectDelayMs')
 })
 
 function createDeferred() {

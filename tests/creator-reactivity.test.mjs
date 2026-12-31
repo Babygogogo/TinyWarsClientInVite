@@ -568,3 +568,119 @@ test('SrrWarCreator batches resetDataByTemplateWarRuleId and notifies on tickUni
     recorder.remove()
   }
 })
+
+test('RoomCreatorBase and WarCreatorBase ignore listeners added mid-wave, recover from _batchNotify throws, wrap regular timer, keep McrRoomCreator notify when CO unchanged, handle public resets, and handle Scr non-swap skin tick', async () => {
+  const { internal, gcData, mapRawData, catA } = await createCreatorFixture()
+  const mcr = new internal.MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator(gcData, mapRawData)
+  const ccr = new internal.CoopCustomRoom_Model_CcrRoomCreator.CcrRoomCreator(gcData, mapRawData)
+  const scr = new internal.SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator(gcData, mapRawData, 1)
+  const srr = new internal.SingleRankRoom_Model_SrrWarCreator.SrrWarCreator(gcData, mapRawData, 1)
+
+  const scrRecorder = recordEvents(internal.Notifications_Dispatcher, ['WarCreator_PlayerInfoChanged'])
+  const mcrRecorder = recordEvents(internal.Notifications_Dispatcher, ['RoomCreator_SelfCoIdChanged'])
+
+  try {
+    // 1. Listener added mid-notification wave on both RoomCreatorBase and WarCreatorBase is skipped for current wave and called on next change.
+    for (const [creator, mutate] of [
+      [mcr, () => mcr.setWarName('wave-test')],
+      [scr, () => scr.setSlotComment('wave-test')],
+    ]) {
+      let lateCalls = 0
+      let lateUnsub = null
+      const unsubA = creator.subscribe(() => {
+        if (lateUnsub == null) {
+          lateUnsub = creator.subscribe(() => {
+            ++lateCalls
+          })
+        }
+      })
+      mutate()
+      assert.equal(lateCalls, 0)
+      creator.notifyChanged()
+      assert.equal(lateCalls, 1)
+      unsubA()
+      lateUnsub?.()
+    }
+
+    // 2. _batchNotify resets _batchDepth on throw so later mutators still bump revision and notify subscribers.
+    const ccrCounter = attachCounter(ccr)
+    const ccrRevBeforeThrow = ccr.getRevision()
+    assert.throws(() => ccr.resetDataByTemplateWarRuleId(9999))
+    ccr.setWarName('after-throw')
+    assert.equal(ccr.getRevision(), ccrRevBeforeThrow + 1)
+    assert.equal(ccrCounter.getCount(), 1)
+
+    const srrCounter = attachCounter(srr)
+    const srrRevBeforeThrow = srr.getRevision()
+    assert.throws(() => srr.resetDataByTemplateWarRuleId(9999))
+    srr.setSlotComment('after-throw')
+    assert.equal(srr.getRevision(), srrRevBeforeThrow + 1)
+    assert.equal(srrCounter.getCount(), 1)
+
+    // 3. Direct public resetDataByTemplateWarRuleId batches into 1 notification on CcrRoomCreator and SrrWarCreator.
+    ccrCounter.reset()
+    let rev = ccr.getRevision()
+    ccr.resetDataByTemplateWarRuleId(2)
+    assert.equal(ccr.getRevision(), rev + 1)
+    assert.equal(ccrCounter.getCount(), 1)
+    ccrCounter.unsub()
+
+    srrCounter.reset()
+    rev = srr.getRevision()
+    srr.resetDataByTemplateWarRuleId(2)
+    assert.equal(srr.getRevision(), rev + 1)
+    assert.equal(srrCounter.getCount(), 1)
+    srrCounter.unsub()
+
+    // 4. RoomCreatorBase.tickTimerRegularTime full wrap-around: 1d -> 2d -> 3d -> 7d -> 1d.
+    const regularType = internal.BootTimers_Constants.TimerTypeId.Regular
+    const day = 60 * 60 * 24
+    mcr.setBootTimerParams([regularType, day * 1])
+    const mcrCounter = attachCounter(mcr)
+    const expectedLimits = [day * 2, day * 3, day * 7, day * 1]
+    for (let i = 0; i < expectedLimits.length; ++i) {
+      const prevRev = mcr.getRevision()
+      mcr.tickTimerRegularTime()
+      assert.equal(mcr.getBootTimerParams()[1], expectedLimits[i])
+      assert.equal(mcr.getRevision(), prevRev + 1)
+      assert.equal(mcrCounter.getCount(), i + 1)
+    }
+    mcrCounter.unsub()
+
+    // 5. McrRoomCreator.tickTemplateWarRuleId still bumps revision once when selfCoId remains valid across both rules.
+    const sameCoMap = mapRawData.clone()
+    for (const rule of sameCoMap.getTemplateWarRuleArray()) {
+      for (const playerRule of rule.getWarRuleCommonData().getPlayerRuleList()) {
+        playerRule.setMcwHumanCoCategoryIdArray([catA])
+      }
+    }
+    const mcrSameCo = new internal.MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator(gcData, sameCoMap)
+    const sameCoCounter = attachCounter(mcrSameCo)
+    const sameCoBefore = mcrSameCo.getSelfCoId()
+    const sameCoRevBefore = mcrSameCo.getRevision()
+    mcrRecorder.events.length = 0
+    mcrSameCo.tickTemplateWarRuleId()
+    assert.equal(mcrSameCo.getInstanceWarRule().getTemplateWarRuleId(), 2)
+    assert.equal(mcrSameCo.getSelfCoId(), sameCoBefore)
+    assert.equal(mcrSameCo.getRevision(), sameCoRevBefore + 1)
+    assert.equal(sameCoCounter.getCount(), 1)
+    assert.equal(mcrRecorder.events.length, 0)
+    sameCoCounter.unsub()
+
+    // 6. ScrWarCreator.tickUnitAndTileSkinId non-swap path (player 2: skin 2 -> 3) emits 1 event & 1 subscriber notification.
+    const scrCounter = attachCounter(scr)
+    scrRecorder.events.length = 0
+    assert.equal(scr.getPlayerInfo(1).getUnitAndTileSkinId(), 1)
+    assert.equal(scr.getPlayerInfo(2).getUnitAndTileSkinId(), 2)
+    rev = scr.getRevision()
+    scr.tickUnitAndTileSkinId(2)
+    assert.equal(scr.getPlayerInfo(2).getUnitAndTileSkinId(), 3)
+    assert.equal(scr.getRevision(), rev + 1)
+    assert.equal(scrCounter.getCount(), 1)
+    assert.deepEqual(scrRecorder.events, [{ type: 'WarCreator_PlayerInfoChanged', data: { playerIndex: 2 } }])
+    scrCounter.unsub()
+  } finally {
+    scrRecorder.remove()
+    mcrRecorder.remove()
+  }
+})

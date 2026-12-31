@@ -259,3 +259,138 @@ test('RwModel.loadWar clones SerialWar in settingsForMfw branch across all 10 ov
   assert.equal(JSON.stringify(cachedWarData.toJson()), beforeJson)
   assert.equal(JSON.stringify(war2.warData.toJson()), initializedJson1)
 })
+
+test('RwModel.loadWar isolates caller cached SerialWar and MFW initialWarData from post-load deep mutations across all 3 branches', async () => {
+  const load = await loadInternalModules()
+  const { MapRawData } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'Map', 'MapRawData.ts'))
+
+  const mapRawData = MapRawData.fromJson({
+    normalMapId: 202,
+    mapNameArray: [],
+    tileDataArray: [{ gridIndex: { x: 0, y: 0 }, baseType: 1, objectType: 2, playerIndex: 1 }],
+    unitDataArray: [{ unitId: 1, unitType: 1, playerIndex: 1, gridIndex: { x: 0, y: 0 }, currentHp: 10 }],
+    templateWarRuleArray: [],
+    tileCustomNameArray: [],
+    unitCustomNameArray: [],
+    mapTag: { fog: false },
+  })
+  const h = await createRwModelHarness({ normalMapRawData: mapRawData })
+
+  const mutateLoadedWar = warData => {
+    warData.setRemainingVotesForDraw(0)
+    warData.getTurnManager()?.setTurnIndex(42)
+    warData.getWeatherManager()?.setForceWeatherType(3)
+    warData.getPlayerManager()?.getPlayers()?.[0]?.setFund(123456)
+    warData.getSeedRandomCurrentState()?.setI(77)
+    warData.getField()?.getTileMap()?.getTiles()?.[0]?.setBaseType(9)
+    warData.getField()?.getUnitMap()?.getUnits()?.[0]?.setCurrentHp(1)
+  }
+
+  // 1. normalMapId branch
+  const normalCached = h.SerialWar.fromJson({
+    settingsForCommon: { configVersion: 'D0000000' },
+    settingsForMcw: { normalMapId: 202, bootTimerParams: [1, 600] },
+    remainingVotesForDraw: 5,
+    weatherManager: { forceWeatherType: 1 },
+    playerManager: { players: [{ playerIndex: 1, fund: 500 }] },
+    turnManager: { turnIndex: 1, playerIndex: 1 },
+    seedRandomInitialState: { i: 1, j: 2, S: [1, 2, 3] },
+    seedRandomCurrentState: { i: 1, j: 2, S: [1, 2, 3] },
+    field: {
+      tileMap: { tiles: [{ gridIndex: { x: 0, y: 0 }, baseType: 4 }], tileCustomNameArray: [] },
+      unitMap: { units: [{ unitId: 5, unitType: 2, playerIndex: 1, gridIndex: { x: 0, y: 0 }, currentHp: 8 }], nextUnitId: 6, unitCustomNameArray: [] },
+    },
+  })
+  const normalBefore = JSON.stringify(normalCached.toJson())
+  const normalWar = await h.rwModel.loadWar(normalCached, 1)
+  mutateLoadedWar(normalWar.warData)
+  assert.equal(JSON.stringify(normalCached.toJson()), normalBefore)
+
+  // 2. settingsForMfw branch (both top-level cached and nested initialWarData stay untouched)
+  const mfwCached = h.SerialWar.fromJson({
+    settingsForCommon: { configVersion: 'D0000000' },
+    settingsForMfw: {
+      bootTimerParams: [1, 600],
+      initialWarData: {
+        remainingVotesForDraw: 2,
+        weatherManager: { forceWeatherType: 2 },
+        playerManager: { players: [{ playerIndex: 1, fund: 200 }] },
+        turnManager: { turnIndex: 2, playerIndex: 1 },
+        seedRandomInitialState: { i: 4, j: 5, S: [4, 5, 6] },
+        seedRandomCurrentState: { i: 4, j: 5, S: [4, 5, 6] },
+        field: {
+          tileMap: { tiles: [{ gridIndex: { x: 0, y: 0 }, baseType: 3 }], tileCustomNameArray: [] },
+          unitMap: { units: [{ unitId: 2, unitType: 1, playerIndex: 1, gridIndex: { x: 0, y: 0 }, currentHp: 9 }], nextUnitId: 3, unitCustomNameArray: [] },
+        },
+      },
+    },
+    remainingVotesForDraw: 8,
+    weatherManager: { forceWeatherType: 6 },
+    playerManager: { players: [{ playerIndex: 1, fund: 800 }] },
+    turnManager: { turnIndex: 8, playerIndex: 1 },
+    seedRandomInitialState: { i: 8, j: 8, S: [8] },
+    seedRandomCurrentState: { i: 7, j: 7, S: [7] },
+    field: {
+      tileMap: { tiles: [], tileCustomNameArray: [] },
+      unitMap: { units: [], nextUnitId: 0, unitCustomNameArray: [] },
+    },
+  })
+  const mfwBefore = JSON.stringify(mfwCached.toJson())
+  const mfwInitialBefore = JSON.stringify(mfwCached.getSettingsForMfw().getInitialWarData().toJson())
+  const mfwWar = await h.rwModel.loadWar(mfwCached, 2)
+  mutateLoadedWar(mfwWar.warData)
+  assert.equal(JSON.stringify(mfwCached.toJson()), mfwBefore)
+  assert.equal(JSON.stringify(mfwCached.getSettingsForMfw().getInitialWarData().toJson()), mfwInitialBefore)
+
+  // 3. plain branch (neither normalMapId nor settingsForMfw)
+  const plainCached = h.SerialWar.fromJson({
+    settingsForCommon: { configVersion: 'D0000000' },
+    remainingVotesForDraw: 4,
+    weatherManager: { forceWeatherType: 1 },
+    playerManager: { players: [{ playerIndex: 1, fund: 300 }] },
+    turnManager: { turnIndex: 3, playerIndex: 1 },
+    seedRandomCurrentState: { i: 2, j: 3, S: [2, 3] },
+    field: {
+      tileMap: { tiles: [{ gridIndex: { x: 0, y: 0 }, baseType: 2 }], tileCustomNameArray: [] },
+      unitMap: { units: [{ unitId: 3, unitType: 1, playerIndex: 1, gridIndex: { x: 0, y: 0 }, currentHp: 7 }], nextUnitId: 4, unitCustomNameArray: [] },
+    },
+  })
+  const plainBefore = JSON.stringify(plainCached.toJson())
+  const plainWar = await h.rwModel.loadWar(plainCached, 3)
+  mutateLoadedWar(plainWar.warData)
+  assert.equal(JSON.stringify(plainCached.toJson()), plainBefore)
+})
+
+test('AST guard: RwModel.loadWar references parameter warData strictly once as warData.clone()', () => {
+  const source = readFileSync(path.join(srcDir, 'replayWar', 'model', 'RwModel.ts'), 'utf8')
+  const sf = ts.createSourceFile('RwModel.ts', source, ts.ScriptTarget.Latest, true)
+
+  const loadWarFn = sf.statements.find(
+    stmt => ts.isFunctionDeclaration(stmt) && stmt.name?.text === 'loadWar',
+  )
+  assert.ok(loadWarFn && loadWarFn.body, 'Expected exported loadWar function declaration')
+
+  const param = loadWarFn.parameters[0]
+  assert.ok(param && ts.isIdentifier(param.name) && param.name.text === 'warData', 'Expected first param named warData')
+
+  const refs = []
+  const visit = node => {
+    if (ts.isIdentifier(node) && node.text === 'warData') {
+      const parent = node.parent
+      const isParamDecl = (node === param.name)
+      const isPropertyName = ts.isPropertyAccessExpression(parent) && parent.name === node
+      if (!isParamDecl && !isPropertyName) {
+        refs.push(node)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(loadWarFn.body)
+
+  assert.equal(refs.length, 1, `Expected strictly 1 reference to warData inside loadWar, got ${refs.length}`)
+  const onlyRef = refs[0]
+  assert.equal(ts.isPropertyAccessExpression(onlyRef.parent), true)
+  assert.equal(onlyRef.parent.expression, onlyRef)
+  assert.equal(onlyRef.parent.name.text, 'clone')
+  assert.equal(ts.isCallExpression(onlyRef.parent.parent), true)
+})
