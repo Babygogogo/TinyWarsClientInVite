@@ -693,7 +693,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
   let briefInfoReqCount = 0
   let onlineStateReqCount = 0
   let rememberSession = true
-  let savedSessionToken = null
+  let savedSessionToken
   let savedSessionAccount = null
   const win = { GAME_VERSION: 'Test' }
   const internal = {
@@ -1508,5 +1508,329 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     unsubStore()
     dispatcher.removeEventListener('UserSettingsOpacitySettingsChanged', onOpacityChanged)
     dispatcher.removeEventListener('UserSettingsIsShowGridBorderChanged', onGridBorderChanged)
+  }
+})
+
+test('Users_Model immutably patches cached UserPublicInfoResource and UserBriefInfoResource across all 5 writeback points without extra RPCs', async () => {
+  const load = await loadInternalModules()
+  const { UserSelfInfo } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserSelfInfo.ts'))
+  const { UserPublicInfo } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserPublicInfo.ts'))
+  const { UserBriefInfo } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserBriefInfo.ts'))
+  const { UserMapRating } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserMapRating.ts'))
+  const { UserOpacitySettings } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserOpacitySettings.ts'))
+  const { UserPrivilege } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserPrivilege.ts'))
+  const { CoBgmSettings } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserSettings', 'CoBgmSettings.ts'))
+  const { UserCawStatistics } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'User', 'UserWarStatistics', 'UserCawStatistics.ts'))
+
+  const protoModules = {
+    '../proto/schema/CommonProto/User/UserMapRating.ts': { UserMapRating },
+    '../proto/schema/CommonProto/User/UserOpacitySettings.ts': { UserOpacitySettings },
+    '../proto/schema/CommonProto/User/UserPrivilege.ts': { UserPrivilege },
+    '../proto/schema/CommonProto/User/UserSettings/CoBgmSettings.ts': { CoBgmSettings },
+    '../proto/schema/CommonProto/User/UserWarStatistics/UserCawStatistics.ts': { UserCawStatistics },
+  }
+
+  let publicInfoReqCount = 0
+  let briefInfoReqCount = 0
+  let onlineStateReqCount = 0
+  const win = { GAME_VERSION: 'Test' }
+  const internal = {
+    Logger: { warn: () => {} },
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: class MockRpcError extends Error {},
+      mapRpcResult: (res, map) => (res.ok ? { ok: true, data: map(res.data) } : res),
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
+    },
+    AutoTourneys_Constants: { Common: { PlayersCountUnneutral: 2 } },
+    Chat_Gateway: { reqGetAllMessages: () => {}, reqGetAllReadProgressList: () => {} },
+    Common_Model_CommonModel: { updateOnUnitAndTileTextureVersionChanged: () => {} },
+    UiBridges_AppUiBridge: { showToastLang: () => {} },
+    Graphics_Constants: { TextureResolutionId: { Dor: 1, Trilogy: 2 }, TextureVersionId: { V0: 0, V1: 1 } },
+    Sounds_Constants: { BgmSfxCode: { Lobby: 10000, MapEditor: 10100 } },
+    Users_Constants: {
+      LogoutTypeId: {
+        SelfRequest: 0, LoginCollision: 1, NetworkFailure: 2,
+        AccountBanned: 3, PasswordChanged: 4, AccountCompleted: 5, SessionRevoked: 6,
+      },
+    },
+    Lang_TextType: { TextType: { A0005: 5, A0006: 6, A0013: 13, A1075: 1075, A1076: 1076, A1077: 1077, A1078: 1078 } },
+    Utils_ClientErrorCode: { ClientErrorCode: { UserModel_UpdateOnMsgUserSetAvatarId_00: 1 } },
+    WarTypes_Constants: { WarTypeId: { MrwFog: 0, MrwStd: 1 } },
+    Helpers_Compatibility: { setDocumentTitle: () => {} },
+    LocalData_Storage: {
+      setSilentLoginToken: () => {},
+      setAccount: () => {},
+      clearSilentLoginToken: () => {},
+      getIsRememberSession: () => false,
+      setSavedSessionToken: () => {},
+      setSavedSessionAccount: () => {},
+      getSavedSessionAccount: () => null,
+    },
+    Timer_TimerModel: { getServerTimestamp: () => 2000 },
+    Users_Proxy: {
+      reqUserGetPublicInfoArray: () => {
+        ++publicInfoReqCount
+        return Promise.resolve({ ok: true, data: { getInfoArray: () => [] } })
+      },
+      reqUserGetBriefInfoArray: () => {
+        ++briefInfoReqCount
+        return Promise.resolve({ ok: true, data: { getInfoArray: () => [] } })
+      },
+      reqUserGetOnlineStateArray: () => {
+        ++onlineStateReqCount
+        return Promise.resolve({ ok: true, data: { getInfoArray: () => [] } })
+      },
+    },
+  }
+
+  const runTsModule = relPath => {
+    const compiled = ts.transpileModule(
+      readFileSync(path.join(srcDir, relPath), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const exportsObj = {}
+    const ctx = {
+      console,
+      window: win,
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+      exports: exportsObj,
+      require(specifier) {
+        if (specifier === '../internal.ts') return internal
+        if (Object.prototype.hasOwnProperty.call(protoModules, specifier)) {
+          return protoModules[specifier]
+        }
+        throw new Error(`Unexpected require in isolated Users_Model cache patch test: ${specifier}`)
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    return exportsObj
+  }
+
+  internal.Helpers_Misc = runTsModule('helpers/Misc.ts')
+  internal.Numbers_Constants = runTsModule('numbers/Constants.ts')
+  internal.Helpers_Collection = runTsModule('helpers/Collection.ts')
+  internal.AuxiliaryTypes_ExternalStore = runTsModule('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_CachedDataAccessor = runTsModule('auxiliaryTypes/CachedDataAccessor.ts')
+  internal.AuxiliaryTypes_ReadResource = runTsModule('auxiliaryTypes/ReadResource.ts')
+  internal.AppSessions_DomainReadModelRegistry = runTsModule('appSessions/DomainReadModelRegistry.ts')
+  internal.Notifications_Dispatcher = runTsModule('notifications/Dispatcher.ts')
+  internal.GameVersions_Constants = runTsModule('gameVersions/Constants.ts')
+  internal.Helpers_AppEnv = runTsModule('helpers/AppEnv.ts')
+  internal.GameVersions_Utils = runTsModule('gameVersions/Utils.ts')
+  internal.AppSessions_AuthUserStore = runTsModule('appSessions/AuthUserStore.ts')
+  const usersModel = runTsModule('users/Model.ts')
+  const authUserStore = internal.AppSessions_AuthUserStore
+
+  const SELF_ID = 1001
+  const OTHER_ID = 2002
+  const UNCACHED_SELF_ID = 3003
+  const UNCACHED_OTHER_ID = 4004
+
+  const selfInfo = UserSelfInfo.fromJson({
+    userId: SELF_ID,
+    nickname: 'OldNick',
+    isSilentAccount: true,
+    userComplexInfo: {
+      avatarId: 5,
+      userMapRatingArray: [],
+      watchDstMpwIdArray: [],
+      favoriteReplayIdArray: [],
+      userPrivilege: { canLogin: true, canChat: true, isAdmin: true },
+      userMedalInfo: { showMedalIdArray: [1, 2], ownMedalArray: [] },
+      userSettings: { coBgmSettings: [] },
+    },
+  })
+  usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => selfInfo })
+
+  const initialSelfPub = UserPublicInfo.fromJson({
+    userId: SELF_ID,
+    nickname: 'OldNick',
+    loginCount: 9,
+    avatarId: 5,
+    userPrivilege: { canLogin: true, canChat: true, isAdmin: true },
+    userMrwRankInfoArray: [],
+    userMpwStatisticsArray: [],
+    showMedalIdArray: [1, 2],
+  })
+  const initialSelfBrief = UserBriefInfo.fromJson({
+    userId: SELF_ID,
+    nickname: 'OldNick',
+    avatarId: 5,
+    showMedalIdArray: [1, 2],
+  })
+  const initialOtherPub = UserPublicInfo.fromJson({
+    userId: OTHER_ID,
+    nickname: 'Other',
+    loginCount: 3,
+    avatarId: 11,
+    userPrivilege: { canLogin: true, canChat: true, isChatManager: false },
+    userMrwRankInfoArray: [],
+    userMpwStatisticsArray: [],
+    showMedalIdArray: [4],
+  })
+  const initialOtherBrief = UserBriefInfo.fromJson({
+    userId: OTHER_ID,
+    nickname: 'Other',
+    avatarId: 11,
+    showMedalIdArray: [4],
+  })
+
+  usersModel.updateOnMsgUserGetPublicInfo({ getUserId: () => SELF_ID, getUserPublicInfo: () => initialSelfPub })
+  usersModel.updateOnMsgUserGetBriefInfo({ getUserId: () => SELF_ID, getUserBriefInfo: () => initialSelfBrief })
+  usersModel.updateOnMsgUserGetPublicInfo({ getUserId: () => OTHER_ID, getUserPublicInfo: () => initialOtherPub })
+  usersModel.updateOnMsgUserGetBriefInfo({ getUserId: () => OTHER_ID, getUserBriefInfo: () => initialOtherBrief })
+
+  let selfPubNotifies = 0
+  let selfBriefNotifies = 0
+  let otherPubNotifies = 0
+  let otherBriefNotifies = 0
+  const unsubs = [
+    usersModel.UserPublicInfoResource.subscribe(SELF_ID, () => { ++selfPubNotifies }),
+    usersModel.UserBriefInfoResource.subscribe(SELF_ID, () => { ++selfBriefNotifies }),
+    usersModel.UserPublicInfoResource.subscribe(OTHER_ID, () => { ++otherPubNotifies }),
+    usersModel.UserBriefInfoResource.subscribe(OTHER_ID, () => { ++otherBriefNotifies }),
+  ]
+
+  try {
+    // 1. SetNickname
+    const pubBeforeNick = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefBeforeNick = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    usersModel.updateOnMsgUserSetNickname({ getNickname: () => 'NewNick' })
+    const pubAfterNick = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefAfterNick = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    assert.notEqual(pubAfterNick, pubBeforeNick)
+    assert.equal(pubBeforeNick.getNickname(), 'OldNick')
+    assert.equal(pubAfterNick.getNickname(), 'NewNick')
+    assert.equal(pubAfterNick.getAvatarId(), 5)
+    assert.equal(pubAfterNick.getLoginCount(), 9)
+    assert.deepEqual(Array.from(pubAfterNick.getShowMedalIdArray()), [1, 2])
+    assert.equal(pubAfterNick.getUserPrivilege()?.getIsAdmin(), true)
+    assert.notEqual(briefAfterNick, briefBeforeNick)
+    assert.equal(briefBeforeNick.getNickname(), 'OldNick')
+    assert.equal(briefAfterNick.getNickname(), 'NewNick')
+    assert.equal(briefAfterNick.getAvatarId(), 5)
+    assert.deepEqual(Array.from(briefAfterNick.getShowMedalIdArray()), [1, 2])
+    assert.equal(selfPubNotifies, 1)
+    assert.equal(selfBriefNotifies, 1)
+
+    // 2. SetAvatarId
+    const pubBeforeAvatar = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefBeforeAvatar = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    usersModel.updateOnMsgUserSetAvatarId({ getAvatarId: () => 22 })
+    const pubAfterAvatar = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefAfterAvatar = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    assert.notEqual(pubAfterAvatar, pubBeforeAvatar)
+    assert.equal(pubBeforeAvatar.getAvatarId(), 5)
+    assert.equal(pubAfterAvatar.getAvatarId(), 22)
+    assert.equal(pubAfterAvatar.getNickname(), 'NewNick')
+    assert.notEqual(briefAfterAvatar, briefBeforeAvatar)
+    assert.equal(briefBeforeAvatar.getAvatarId(), 5)
+    assert.equal(briefAfterAvatar.getAvatarId(), 22)
+    assert.equal(briefAfterAvatar.getNickname(), 'NewNick')
+    assert.equal(selfPubNotifies, 2)
+    assert.equal(selfBriefNotifies, 2)
+
+    // 3. SetShowMedalIdArray (copies array so caller mutation does not leak)
+    const pubBeforeMedals = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefBeforeMedals = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    const incomingMedals = [7, 8, 9]
+    usersModel.updateOnMsgUserSetShowMedalIdArray({ getShowMedalIdArray: () => incomingMedals })
+    incomingMedals.push(999)
+    const pubAfterMedals = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefAfterMedals = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    assert.notEqual(pubAfterMedals, pubBeforeMedals)
+    assert.deepEqual(Array.from(pubBeforeMedals.getShowMedalIdArray()), [1, 2])
+    assert.deepEqual(Array.from(pubAfterMedals.getShowMedalIdArray()), [7, 8, 9])
+    assert.notEqual(briefAfterMedals, briefBeforeMedals)
+    assert.deepEqual(Array.from(briefBeforeMedals.getShowMedalIdArray()), [1, 2])
+    assert.deepEqual(Array.from(briefAfterMedals.getShowMedalIdArray()), [7, 8, 9])
+    assert.equal(selfPubNotifies, 3)
+    assert.equal(selfBriefNotifies, 3)
+
+    // 4. CompleteAccount (with nickname patches; without nickname does not bump cached resources)
+    usersModel.updateOnMsgUserCompleteAccount({ getAccount: () => 'promoted-empty', getNickname: () => null })
+    assert.equal(selfPubNotifies, 3)
+    assert.equal(selfBriefNotifies, 3)
+
+    const pubBeforeComplete = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefBeforeComplete = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    usersModel.updateOnMsgUserCompleteAccount({ getAccount: () => 'promoted', getNickname: () => 'PromotedNick' })
+    const pubAfterComplete = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const briefAfterComplete = usersModel.UserBriefInfoResource.getSnapshot(SELF_ID).data
+    assert.notEqual(pubAfterComplete, pubBeforeComplete)
+    assert.equal(pubBeforeComplete.getNickname(), 'NewNick')
+    assert.equal(pubAfterComplete.getNickname(), 'PromotedNick')
+    assert.notEqual(briefAfterComplete, briefBeforeComplete)
+    assert.equal(briefBeforeComplete.getNickname(), 'NewNick')
+    assert.equal(briefAfterComplete.getNickname(), 'PromotedNick')
+    assert.equal(selfPubNotifies, 4)
+    assert.equal(selfBriefNotifies, 4)
+
+    // 5a. GmSetUserPrivilege on self clones privilege and leaves UserBriefInfo untouched.
+    const pubBeforeSelfPriv = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    const passedSelfPriv = UserPrivilege.fromJson({ canLogin: true, canChat: true, isAdmin: false, isMapCommittee: true, isChatManager: false })
+    usersModel.updateOnMsgGmSetUserPrivilege({ getUserId: () => SELF_ID, getUserPrivilege: () => passedSelfPriv })
+    passedSelfPriv.setIsChatManager(true)
+    const pubAfterSelfPriv = usersModel.UserPublicInfoResource.getSnapshot(SELF_ID).data
+    assert.notEqual(pubAfterSelfPriv, pubBeforeSelfPriv)
+    assert.equal(pubBeforeSelfPriv.getUserPrivilege()?.getIsAdmin(), true)
+    assert.equal(pubAfterSelfPriv.getUserPrivilege()?.getIsAdmin(), false)
+    assert.equal(pubAfterSelfPriv.getUserPrivilege()?.getIsMapCommittee(), true)
+    assert.equal(pubAfterSelfPriv.getUserPrivilege()?.getIsChatManager(), false)
+    assert.equal(selfPubNotifies, 5)
+    assert.equal(selfBriefNotifies, 4)
+
+    // 5b. GmSetUserPrivilege on another cached user patches their UserPublicInfo without changing AuthUserStore.privileges.
+    const authBeforeOtherPriv = authUserStore.getSnapshot()
+    const pubBeforeOtherPriv = usersModel.UserPublicInfoResource.getSnapshot(OTHER_ID).data
+    const passedOtherPriv = UserPrivilege.fromJson({ canLogin: true, canChat: true, isChatManager: true })
+    usersModel.updateOnMsgGmSetUserPrivilege({ getUserId: () => OTHER_ID, getUserPrivilege: () => passedOtherPriv })
+    passedOtherPriv.setIsAdmin(true)
+    const pubAfterOtherPriv = usersModel.UserPublicInfoResource.getSnapshot(OTHER_ID).data
+    assert.equal(authUserStore.getSnapshot(), authBeforeOtherPriv)
+    assert.notEqual(pubAfterOtherPriv, pubBeforeOtherPriv)
+    assert.equal(pubBeforeOtherPriv.getUserPrivilege()?.getIsChatManager(), false)
+    assert.equal(pubAfterOtherPriv.getUserPrivilege()?.getIsChatManager(), true)
+    assert.equal(pubAfterOtherPriv.getUserPrivilege()?.getIsAdmin(), false)
+    assert.equal(otherPubNotifies, 1)
+    assert.equal(otherBriefNotifies, 0)
+
+    // Uncached users stay uncached (no fabricated objects, zero RPCs).
+    const uncachedSelfInfo = UserSelfInfo.fromJson({
+      userId: UNCACHED_SELF_ID,
+      nickname: 'Ghost',
+      isSilentAccount: true,
+      userComplexInfo: {
+        avatarId: 1,
+        userMapRatingArray: [],
+        watchDstMpwIdArray: [],
+        favoriteReplayIdArray: [],
+        userSettings: { coBgmSettings: [] },
+      },
+    })
+    usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => uncachedSelfInfo })
+    usersModel.updateOnMsgUserSetNickname({ getNickname: () => 'Ghost2' })
+    usersModel.updateOnMsgUserSetAvatarId({ getAvatarId: () => 2 })
+    usersModel.updateOnMsgUserSetShowMedalIdArray({ getShowMedalIdArray: () => [9] })
+    usersModel.updateOnMsgUserCompleteAccount({ getAccount: () => 'ghost-acc', getNickname: () => 'Ghost3' })
+    usersModel.updateOnMsgGmSetUserPrivilege({ getUserId: () => UNCACHED_SELF_ID, getUserPrivilege: () => UserPrivilege.fromJson({ isAdmin: true }) })
+    usersModel.updateOnMsgGmSetUserPrivilege({ getUserId: () => UNCACHED_OTHER_ID, getUserPrivilege: () => UserPrivilege.fromJson({ isAdmin: true }) })
+
+    assert.equal(usersModel.checkHasUserPublicInfo(UNCACHED_SELF_ID), false)
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(UNCACHED_SELF_ID).status, 'idle')
+    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(UNCACHED_SELF_ID).status, 'idle')
+    assert.equal(usersModel.checkHasUserPublicInfo(UNCACHED_OTHER_ID), false)
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(UNCACHED_OTHER_ID).status, 'idle')
+    assert.equal(publicInfoReqCount, 0)
+    assert.equal(briefInfoReqCount, 0)
+    assert.equal(onlineStateReqCount, 0)
+  } finally {
+    for (const unsub of unsubs) {
+      unsub()
+    }
   }
 })

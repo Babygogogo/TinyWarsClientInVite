@@ -267,6 +267,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   assert.equal(Object.isFrozen(initial.registeredPanelIds), true)
   assert.deepEqual(toPlain(initial), {
     registeredPanelIds: [],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 0,
   })
@@ -293,13 +294,14 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   // Out-of-order registrations produce lexicographically sorted frozen snapshots.
   const unregZ = registry.registerOverride('PanelZ', h1)
   const unregA1 = registry.registerOverride('PanelA', h2)
-  const unregM = registry.registerOverride('PanelM', h3)
+  registry.registerOverride('PanelM', h3)
 
   const sortedSnap = registry.getSnapshot()
   assert.equal(Object.isFrozen(sortedSnap), true)
   assert.equal(Object.isFrozen(sortedSnap.registeredPanelIds), true)
   assert.deepEqual(toPlain(sortedSnap), {
     registeredPanelIds: ['PanelA', 'PanelM', 'PanelZ'],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 3,
   })
@@ -325,6 +327,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   unregA1()
   assert.deepEqual(toPlain(registry.getSnapshot()), {
     registeredPanelIds: ['PanelM', 'PanelZ'],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 4,
   })
@@ -334,6 +337,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   const snapAfterReadd = registry.getSnapshot()
   assert.deepEqual(toPlain(snapAfterReadd), {
     registeredPanelIds: ['PanelA', 'PanelM', 'PanelZ'],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 5,
   })
@@ -346,6 +350,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   assert.equal(registry.unregisterOverride('PanelM'), true)
   assert.deepEqual(toPlain(registry.getSnapshot()), {
     registeredPanelIds: ['PanelA', 'PanelZ'],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 6,
   })
@@ -355,9 +360,11 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   const afterResetNonEmpty = registry.getSnapshot()
   assert.equal(Object.isFrozen(afterResetNonEmpty), true)
   assert.equal(Object.isFrozen(afterResetNonEmpty.registeredPanelIds), true)
+  assert.equal(Object.isFrozen(afterResetNonEmpty.registeredRouteTypes), true)
   assert.equal(Object.isFrozen(afterResetNonEmpty.disabledSlices), true)
   assert.deepEqual(toPlain(afterResetNonEmpty), {
     registeredPanelIds: [],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 7,
   })
@@ -375,6 +382,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   const unregAfterReset = registry.registerOverride('PanelB', h2)
   assert.deepEqual(toPlain(registry.getSnapshot()), {
     registeredPanelIds: ['PanelB'],
+    registeredRouteTypes: [],
     disabledSlices: [],
     revision: 8,
   })
@@ -1297,6 +1305,190 @@ test('PanelOverrideRegistry disabledSlices transparently hides sliceId/panelId/w
     assert.equal(registry.getSnapshot().revision, revBeforeReset + 1)
   } finally {
     unsub()
+    registry.resetForTest()
+  }
+})
+
+test('PanelOverrideRegistry manages React route ownership, conflict checks, matcher error isolation, disabledSlices hot-toggle, and resetForTest', () => {
+  const { registry, logs } = createIsolatedHarness()
+  const snapEvents = []
+  const changeEvents = []
+  const unsubSnap = registry.subscribe(snap => snapEvents.push(snap))
+  const unsubChange = registry.subscribeChange(event => changeEvents.push(event))
+
+  try {
+    // Illegal "Boot" route registration throws even if forced past TS.
+    assert.throws(
+      () => registry.registerReactRoute('Boot'),
+      /Boot/,
+    )
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Boot' }), false)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'Boot' }), null)
+    assert.equal(snapEvents.length, 0)
+    assert.equal(changeEvents.length, 0)
+
+    // Whole-route registrations produce frozen, sorted registeredRouteTypes with zero panel change events.
+    const unregLobby = registry.registerReactRoute('Lobby', { sliceId: 'lobby' })
+    const unregLogin = registry.registerReactRoute('Login', { sliceId: '   ' })
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Lobby' }), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Login' }), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'MpwMyWarList' }), false)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'Lobby' }), 'lobby')
+    // Blank sliceId normalizes to null so routeType is used.
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'Login' }), 'Login')
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'MpwMyWarList' }), null)
+
+    const snapAfterWhole = registry.getSnapshot()
+    assert.equal(Object.isFrozen(snapAfterWhole.registeredRouteTypes), true)
+    assert.deepEqual(Array.from(snapAfterWhole.registeredRouteTypes), ['Lobby', 'Login'])
+    assert.equal(changeEvents.length, 0)
+
+    // Duplicate whole-route and mixing whole-route with matcher fail fast.
+    assert.throws(
+      () => registry.registerReactRoute('Lobby'),
+      /duplicate route registration for routeType: Lobby/,
+    )
+    assert.throws(
+      () => registry.registerReactRoute('Lobby', { match: () => true }),
+      /duplicate route registration for routeType: Lobby/,
+    )
+
+    // Multi-variant matcher registration: ordered evaluation, deduplicated registeredRouteTypes.
+    const unregMenuThrowing = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-boom',
+      match: route => {
+        if (route.menu === 'Mcr') {
+          throw new Error('matcher boom')
+        }
+        return false
+      },
+    })
+    const unregMenuMcr = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-mcr',
+      match: route => route.menu === 'Mcr',
+    })
+    const unregMenuSpm = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-spm',
+      match: route => route.menu === 'Spm',
+    })
+    const unregPreview = registry.registerReactRoute('PreviewMapList', {
+      sliceId: 'preview-atr',
+      match: route => route.mode === 'Atr',
+    })
+
+    // Cannot mix matcher and whole-route on the same routeType.
+    assert.throws(
+      () => registry.registerReactRoute('LobbyMenu'),
+      /cannot mix whole-route and matcher registrations for routeType: LobbyMenu/,
+    )
+
+    assert.deepEqual(
+      Array.from(registry.getSnapshot().registeredRouteTypes),
+      ['Lobby', 'LobbyMenu', 'Login', 'PreviewMapList'],
+    )
+
+    // Throwing matcher is caught, logged via Logger.warn, and falls through to later matchers.
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Mcr' }), true)
+    assert.equal(logs.length > 0, true)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'LobbyMenu', menu: 'Mcr' }), 'lobby-menu-mcr')
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Spm' }), true)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'LobbyMenu', menu: 'Spm' }), 'lobby-menu-spm')
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Ccr' }), false)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'LobbyMenu', menu: 'Ccr' }), null)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'PreviewMapList', mode: 'Atr', tourneyId: 1 }), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'PreviewMapList', mode: 'Mrr', hasFog: false }), false)
+    assert.equal(changeEvents.length, 0)
+
+    // First-match precedence wins when two matchers overlap.
+    const unregMenuFirst = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-late',
+      match: route => route.menu === 'Spm',
+    })
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'LobbyMenu', menu: 'Spm' }), 'lobby-menu-spm')
+    unregMenuFirst()
+
+    // Partial variant disable under LobbyMenu MUST still bump revision and notify subscribe()
+    // even though registeredRouteTypes still contains 'LobbyMenu'.
+    const revBeforePartial = registry.getSnapshot().revision
+    const snapCountBeforePartial = snapEvents.length
+    assert.equal(registry.setDisabledSlices(['lobby-menu-spm']), true)
+    assert.equal(registry.getSnapshot().revision, revBeforePartial + 1)
+    assert.equal(snapEvents.length, snapCountBeforePartial + 1)
+    assert.deepEqual(
+      Array.from(registry.getSnapshot().registeredRouteTypes),
+      ['Lobby', 'LobbyMenu', 'Login', 'PreviewMapList'],
+    )
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Spm' }), false)
+    // Logical sliceId is still reported while disabled for diagnostics/telemetry.
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'LobbyMenu', menu: 'Spm' }), 'lobby-menu-spm')
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Mcr' }), true)
+    assert.equal(changeEvents.length, 0)
+
+    // Disabling by route.type hides the entire routeType (all variants).
+    assert.equal(registry.setDisabledSlices(['LobbyMenu']), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Mcr' }), false)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Spm' }), false)
+    assert.deepEqual(
+      Array.from(registry.getSnapshot().registeredRouteTypes),
+      ['Lobby', 'Login', 'PreviewMapList'],
+    )
+
+    // Wildcard '*' disables every route and suppresses snapshot bumps on newly registered disabled routes.
+    assert.equal(registry.setDisabledSlices(['*']), true)
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredRouteTypes), [])
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Lobby' }), false)
+    const revDuringWildcard = registry.getSnapshot().revision
+    const unregWhileDisabled = registry.registerReactRoute('RlwCamp', { sliceId: 'roguelike' })
+    assert.equal(registry.getSnapshot().revision, revDuringWildcard)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'RlwCamp' }), false)
+    unregWhileDisabled()
+    assert.equal(registry.getSnapshot().revision, revDuringWildcard)
+
+    // Clearing disabledSlices hot-restores all retained routes without re-registering.
+    assert.equal(registry.setDisabledSlices([]), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Lobby' }), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Spm' }), true)
+    assert.deepEqual(
+      Array.from(registry.getSnapshot().registeredRouteTypes),
+      ['Lobby', 'LobbyMenu', 'Login', 'PreviewMapList'],
+    )
+
+    // Token-guarded idempotent unregister and stale-token safety on re-registration.
+    unregLogin()
+    unregLogin()
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Login' }), false)
+    const unregLogin2 = registry.registerReactRoute('Login', { sliceId: 'login-v2' })
+    unregLogin()
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Login' }), true)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'Login' }), 'login-v2')
+
+    // Clean up all other entries, leaving only Login, then verify resetForTest clears routes and bumps revision.
+    unregLobby()
+    unregMenuThrowing()
+    unregMenuMcr()
+    unregMenuSpm()
+    unregPreview()
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredRouteTypes), ['Login'])
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredPanelIds), [])
+    assert.deepEqual(Array.from(registry.getSnapshot().disabledSlices), [])
+
+    const revBeforeReset = registry.getSnapshot().revision
+    registry.resetForTest()
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredRouteTypes), [])
+    assert.equal(registry.getSnapshot().revision, revBeforeReset + 1)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Login' }), false)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'Login' }), null)
+    // Only resetForTest emitted a PanelOverrideChangeEvent.
+    assert.deepEqual(changeEvents.map(e => e.type), ['reset'])
+
+    // Second empty resetForTest does not bump revision.
+    const revAfterReset = registry.getSnapshot().revision
+    registry.resetForTest()
+    assert.equal(registry.getSnapshot().revision, revAfterReset)
+    unregLogin2()
+  } finally {
+    unsubSnap()
+    unsubChange()
     registry.resetForTest()
   }
 })

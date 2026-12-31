@@ -502,6 +502,62 @@ function setSelfDiscordInfo(discordInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinab
 export function checkHasUserPublicInfo(userId: number): boolean {
     return _userPublicInfoController.hasKey(userId);
 }
+interface UserPublicAndBriefPatch {
+    readonly nickname?         : string;
+    readonly avatarId?         : number;
+    readonly showMedalIdArray? : readonly number[];
+    readonly userPrivilege?    : UserPrivilege;
+}
+
+function _patchCachedUserPublicAndBriefInfo(
+    userId : number | null | undefined,
+    patch  : UserPublicAndBriefPatch,
+): void {
+    if (userId == null) {
+        return;
+    }
+
+    if (_userPublicInfoController.hasKey(userId)) {
+        const cached = UserPublicInfoResource.getSnapshot(userId).data;
+        if (cached != null) {
+            const cloned = cached.clone();
+            if (patch.nickname !== undefined) {
+                cloned.setNickname(patch.nickname);
+            }
+            if (patch.avatarId !== undefined) {
+                cloned.setAvatarId(patch.avatarId);
+            }
+            if (patch.showMedalIdArray !== undefined) {
+                cloned.setShowMedalIdArray([...patch.showMedalIdArray]);
+            }
+            if (patch.userPrivilege !== undefined) {
+                cloned.setUserPrivilege(patch.userPrivilege.clone());
+            }
+            _userPublicInfoController.setData(userId, cloned);
+        }
+    }
+
+    const hasBriefPatch = (patch.nickname !== undefined)
+        || (patch.avatarId !== undefined)
+        || (patch.showMedalIdArray !== undefined);
+    if (hasBriefPatch && _userBriefInfoController.hasKey(userId)) {
+        const cached = UserBriefInfoResource.getSnapshot(userId).data;
+        if (cached != null) {
+            const cloned = cached.clone();
+            if (patch.nickname !== undefined) {
+                cloned.setNickname(patch.nickname);
+            }
+            if (patch.avatarId !== undefined) {
+                cloned.setAvatarId(patch.avatarId);
+            }
+            if (patch.showMedalIdArray !== undefined) {
+                cloned.setShowMedalIdArray([...patch.showMedalIdArray]);
+            }
+            _userBriefInfoController.setData(userId, cloned);
+        }
+    }
+}
+
 export function getUserPublicInfo(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPublicInfo>> {
     return UserPublicInfoResource.load(userId);
 }
@@ -774,6 +830,7 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
     const nickname = data.getNickname();
     if (nickname) {
         setSelfNickname(nickname);
+        _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { nickname : nickname });
         _updateDocumentTitle();
     }
 
@@ -815,7 +872,9 @@ export function updateOnMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): voi
 }
 
 export function updateOnMsgUserSetNickname(data: UserSetNicknameResponse): void {
-    setSelfNickname(Helpers_Misc.getExisted(data.getNickname()));
+    const nickname = Helpers_Misc.getExisted(data.getNickname());
+    setSelfNickname(nickname);
+    _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { nickname : nickname });
 
     _syncAuthUserStore();
     _updateDocumentTitle();
@@ -826,10 +885,12 @@ export function updateOnMsgUserSetDiscordInfo(data: UserSetDiscordInfoResponse):
 }
 export function updateOnMsgGmSetUserPrivilege(data: GmSetUserPrivilegeResponse): void {
     const userId = data.getUserId() ?? 0;
+    const userPrivilege = data.getUserPrivilege() ?? new UserPrivilege();
     if (userId === getSelfUserId()) {
-        setSelfUserPrivilege(data.getUserPrivilege() ?? new UserPrivilege());
+        setSelfUserPrivilege(userPrivilege);
         _syncAuthUserStore();
     }
+    _patchCachedUserPublicAndBriefInfo(userId, { userPrivilege : userPrivilege });
 }
 export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void {
     const selfSettings  = getSelfSettings();
@@ -931,7 +992,9 @@ export function updateOnMsgUserSetMapRating(data: UserSetMapRatingResponse): voi
     _syncAuthUserStore();
 }
 export function updateOnMsgUserSetAvatarId(data: UserSetAvatarIdResponse): void {
-    setSelfAvatarId(Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00));
+    const avatarId = Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00);
+    setSelfAvatarId(avatarId);
+    _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { avatarId : avatarId });
 }
 export function updateOnMsgUserSetMapEditorAutoSaveTime(data: UserSetMapEditorAutoSaveTimeResponse): void {
     setSelfMapEditorAutoSaveTime(data.getTime());
@@ -1016,7 +1079,9 @@ export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArray
         return;
     }
 
-    selfInfo.createIfNotExistsUserComplexInfo().createIfNotExistsUserMedalInfo().setShowMedalIdArray(data.getShowMedalIdArray());
+    const showMedalIdArray = data.getShowMedalIdArray();
+    selfInfo.createIfNotExistsUserComplexInfo().createIfNotExistsUserMedalInfo().setShowMedalIdArray(showMedalIdArray);
+    _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { showMedalIdArray : showMedalIdArray });
     _syncAuthUserStore();
 }
 export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavoriteReplayIdArrayResponse): void {

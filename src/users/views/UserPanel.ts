@@ -88,6 +88,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgUserGetPublicInfo",        callback : this._onNotifyMsgUserGetPublicInfo },
             { type : "MsgUserSetNickname",          callback : this._onNotifyMsgUserSetNickname },
             { type : "MsgUserSetAvatarId",          callback : this._onNotifyMsgUserSetAvatarId },
+            { type : "MsgUserSetShowMedalIdArray",  callback : this._onNotifyMsgUserSetShowMedalIdArray },
             { type : "MsgUserCompleteAccount",      callback : this._onNotifyMsgUserCompleteAccount },
         ]);
         this._setUiListenerArray([
@@ -128,17 +129,23 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgUserSetNickname(): void {
         const userId = this.getOpenData()?.userId;
         if ((userId != null) && (userId === Users_Model.getSelfUserId())) {
-            Users_Proxy.reqUserGetPublicInfo(userId);
+            this._updateView();
         }
     }
     private _onNotifyMsgUserSetAvatarId(): void {
         const userId = this.getOpenData()?.userId;
         if ((userId != null) && (userId === Users_Model.getSelfUserId())) {
-            Users_Proxy.reqUserGetPublicInfo(userId);
+            this._updateView();
+        }
+    }
+    private _onNotifyMsgUserSetShowMedalIdArray(): void {
+        const userId = this.getOpenData()?.userId;
+        if ((userId != null) && (userId === Users_Model.getSelfUserId())) {
+            this._updateView();
         }
     }
     private _onNotifyMsgUserCompleteAccount(): void {
-        this._updateBtnSetProfile();
+        this._updateView();
     }
 
     private async _onTouchedLabelTitle(): Promise<void> {

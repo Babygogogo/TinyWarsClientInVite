@@ -3144,3 +3144,237 @@ export async function updateOnMsgMmSetMapTagIdFlags(data: any) {
   assert.equal(badResult.scannedFunctions.size, 7)
   assert.equal(badResult.violations.length, 8, `Expected 8 violations, got:\n${badResult.violations.join('\n')}`)
 })
+
+const USER_PANEL_NOTIFY_METHODS_WITHOUT_REFETCH = new Set([
+  '_onNotifyMsgUserSetNickname',
+  '_onNotifyMsgUserSetAvatarId',
+  '_onNotifyMsgUserSetShowMedalIdArray',
+])
+
+function findForbiddenUserPanelPublicInfoRefetches(sourceFile, rel) {
+  const scannedMethods = new Set()
+  const violations = []
+
+  const proxyAliases = new Set(['Users_Proxy'])
+  function collectImportAliases(node) {
+    if (
+      ts.isImportSpecifier(node)
+      && node.propertyName
+      && node.propertyName.text === 'Users_Proxy'
+    ) {
+      proxyAliases.add(node.name.text)
+    }
+    ts.forEachChild(node, collectImportAliases)
+  }
+  collectImportAliases(sourceFile)
+
+  let addedAlias = true
+  while (addedAlias) {
+    addedAlias = false
+    function collectVarAliases(node) {
+      if (
+        ts.isVariableDeclaration(node)
+        && ts.isIdentifier(node.name)
+        && node.initializer
+        && ts.isIdentifier(node.initializer)
+        && proxyAliases.has(node.initializer.text)
+        && !proxyAliases.has(node.name.text)
+      ) {
+        proxyAliases.add(node.name.text)
+        addedAlias = true
+      }
+      ts.forEachChild(node, collectVarAliases)
+    }
+    collectVarAliases(sourceFile)
+  }
+
+  function scanMethodBody(methodNode, methodName) {
+    scannedMethods.add(methodName)
+    const body = methodNode.body
+    if (body == null) return
+
+    const destructuredAliases = new Set()
+    function collectDestructured(node) {
+      if (
+        ts.isVariableDeclaration(node)
+        && ts.isObjectBindingPattern(node.name)
+        && node.initializer
+        && ts.isIdentifier(node.initializer)
+        && proxyAliases.has(node.initializer.text)
+      ) {
+        for (const el of node.name.elements) {
+          const prop = el.propertyName ?? el.name
+          const propName = (ts.isIdentifier(prop) || ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop))
+            ? prop.text
+            : null
+          if (propName === 'reqUserGetPublicInfo') {
+            const { line } = sourceFile.getLineAndCharacterOfPosition(el.getStart(sourceFile))
+            violations.push(`${rel}:${line + 1} (${methodName}) -> destructured reqUserGetPublicInfo from ${node.initializer.text}`)
+            if (ts.isIdentifier(el.name)) {
+              destructuredAliases.add(el.name.text)
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, collectDestructured)
+    }
+    collectDestructured(body)
+
+    function scan(node) {
+      if (
+        ts.isPropertyAccessExpression(node)
+        && node.name.text === 'reqUserGetPublicInfo'
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} (${methodName}) -> .reqUserGetPublicInfo`)
+      } else if (
+        ts.isElementAccessExpression(node)
+        && (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
+        && node.argumentExpression.text === 'reqUserGetPublicInfo'
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} (${methodName}) -> ["reqUserGetPublicInfo"]`)
+      } else if (
+        ts.isCallExpression(node)
+        && ts.isIdentifier(node.expression)
+        && (node.expression.text === 'reqUserGetPublicInfo' || destructuredAliases.has(node.expression.text))
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} (${methodName}) -> ${node.expression.text}(...)`)
+      }
+      ts.forEachChild(node, scan)
+    }
+    scan(body)
+  }
+
+  for (const stmt of sourceFile.statements) {
+    if (ts.isClassDeclaration(stmt) && stmt.name?.text === 'Panel') {
+      for (const member of stmt.members) {
+        if (ts.isMethodDeclaration(member)) {
+          const methodName = getPropertyNameText(member.name)
+          if (methodName != null && USER_PANEL_NOTIFY_METHODS_WITHOUT_REFETCH.has(methodName)) {
+            scanMethodBody(member, methodName)
+          }
+        }
+      }
+    }
+  }
+
+  return { scannedMethods, violations }
+}
+
+test('UserPanel.ts removes redundant reqUserGetPublicInfo refetches from notify handlers while preserving _doApplyOpenData fetch and MsgUserSetShowMedalIdArray listener', () => {
+  const rel = 'src/users/views/UserPanel.ts'
+  const filePath = path.join(root, rel)
+  const sf = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const { scannedMethods, violations } = findForbiddenUserPanelPublicInfoRefetches(sf, rel)
+
+  assert.equal(
+    scannedMethods.size,
+    USER_PANEL_NOTIFY_METHODS_WITHOUT_REFETCH.size,
+    `Expected all ${USER_PANEL_NOTIFY_METHODS_WITHOUT_REFETCH.size} notify handlers, scanned: ${[...scannedMethods].join(', ')}`,
+  )
+  assert.deepEqual(
+    violations,
+    [],
+    `Unexpected reqUserGetPublicInfo refetch inside ${rel}:\n${violations.join('\n')}`,
+  )
+
+  let hasDoApplyOpenDataFetch = false
+  let hasShowMedalListener = false
+  for (const stmt of sf.statements) {
+    if (ts.isClassDeclaration(stmt) && stmt.name?.text === 'Panel') {
+      for (const member of stmt.members) {
+        if (!ts.isMethodDeclaration(member) || member.body == null) continue
+        const methodName = getPropertyNameText(member.name)
+        if (methodName === '_doApplyOpenData') {
+          function findFetch(node) {
+            if (
+              ts.isCallExpression(node)
+              && ts.isPropertyAccessExpression(node.expression)
+              && ts.isIdentifier(node.expression.expression)
+              && node.expression.expression.text === 'Users_Proxy'
+              && node.expression.name.text === 'reqUserGetPublicInfo'
+            ) {
+              hasDoApplyOpenDataFetch = true
+            }
+            ts.forEachChild(node, findFetch)
+          }
+          findFetch(member.body)
+        } else if (methodName === 'updateOnLoadedSkin') {
+          function findListener(node) {
+            if (
+              ts.isPropertyAssignment(node)
+              && getPropertyNameText(node.name) === 'type'
+              && ts.isStringLiteral(node.initializer)
+              && node.initializer.text === 'MsgUserSetShowMedalIdArray'
+            ) {
+              hasShowMedalListener = true
+            }
+            ts.forEachChild(node, findListener)
+          }
+          findListener(member.body)
+        }
+      }
+    }
+  }
+
+  assert.equal(hasDoApplyOpenDataFetch, true, 'Expected _doApplyOpenData to retain Users_Proxy.reqUserGetPublicInfo call')
+  assert.equal(hasShowMedalListener, true, 'Expected updateOnLoadedSkin to register MsgUserSetShowMedalIdArray listener')
+})
+
+test('findForbiddenUserPanelPublicInfoRefetches catches refetches in all 3 notify methods and allows _doApplyOpenData', () => {
+  const sampleFile = path.join(root, 'src', 'users', 'views', 'SyntheticUserPanel.ts')
+  const goodSource = `
+import { Users_Model, Users_Proxy } from "../../internalLegacy.ts";
+export class Panel {
+  protected async _doApplyOpenData(): Promise<void> {
+    Users_Proxy.reqUserGetPublicInfo(1);
+  }
+  private _onNotifyMsgUserSetNickname(): void {
+    if (Users_Model.getSelfUserId() != null) {
+      this._updateView();
+    }
+  }
+  private _onNotifyMsgUserSetAvatarId(): void {
+    this._updateView();
+  }
+  private _onNotifyMsgUserSetShowMedalIdArray(): void {
+    this._updateView();
+  }
+  private _updateView(): void {}
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const goodResult = findForbiddenUserPanelPublicInfoRefetches(goodSf, 'src/users/views/SyntheticUserPanel.ts')
+  assert.equal(goodResult.scannedMethods.size, 3)
+  assert.deepEqual(goodResult.violations, [])
+
+  const badSource = `
+import { Users_Proxy, Users_Proxy as UP } from "../../internalLegacy.ts";
+export class Panel {
+  protected async _doApplyOpenData(): Promise<void> {
+    Users_Proxy.reqUserGetPublicInfo(1);
+  }
+  private _onNotifyMsgUserSetNickname(): void {
+    Users_Proxy.reqUserGetPublicInfo(1);
+  }
+  private _onNotifyMsgUserSetAvatarId(): void {
+    const p = UP;
+    p["reqUserGetPublicInfo"](2);
+  }
+  private _onNotifyMsgUserSetShowMedalIdArray(): void {
+    const { reqUserGetPublicInfo: fetchPub } = Users_Proxy;
+    fetchPub(3);
+  }
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badResult = findForbiddenUserPanelPublicInfoRefetches(badSf, 'src/users/views/SyntheticUserPanel.ts')
+  assert.equal(badResult.scannedMethods.size, 3)
+  assert.equal(badResult.violations.length, 4, `Expected 4 violations, got:\n${badResult.violations.join('\n')}`)
+  const joined = badResult.violations.join('\n')
+  assert.match(joined, /_onNotifyMsgUserSetNickname/)
+  assert.match(joined, /_onNotifyMsgUserSetAvatarId/)
+  assert.match(joined, /_onNotifyMsgUserSetShowMedalIdArray/)
+})
