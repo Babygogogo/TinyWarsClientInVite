@@ -1082,3 +1082,276 @@ test('Soft-keyboard focusout listener ignores editable handoffs, flushes once on
     ctx.web.WebMiscHelper.resetForTest()
   }
 })
+
+test('Soft-keyboard viewport guard enforces exact +-1px bounds, height growth, hasDeferredSoftKeyboardResize state, desktop macOS non-defer, and nested/cyclic Shadow DOM', async () => {
+  // 1. Width jitter boundary: -1px and +1px defer; +2px updates immediately
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+
+      ctx.triggerResize(389, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 0)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+
+      ctx.triggerResize(391, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 0)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+
+      ctx.triggerResize(392, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+      assert.equal(ctx.player.canvas.width, 392)
+      assert.equal(ctx.player.canvas.height, 480)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 2. Width jitter boundary: -2px updates immediately
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+      ctx.triggerResize(388, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+      assert.equal(ctx.player.canvas.width, 388)
+      assert.equal(ctx.player.canvas.height, 480)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 3. Height boundary: -1px does not defer; h < lastH - 1 defers; rebound clears deferred flag
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+
+      ctx.triggerResize(390, 843)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 843)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+
+      ctx.triggerResize(390, 841)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 843)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+
+      ctx.triggerResize(390, 843)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 4. Height growth updates immediately while focused; subsequent shrink defers
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+
+      ctx.triggerResize(390, 920)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 920)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+
+      ctx.triggerResize(390, 500)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 920)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 5. Desktop macOS negative cases never defer
+  const macDesktopCases = [
+    { name: 'macOS UA + MacIntel + maxTouchPoints=0', opts: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 0 } },
+    { name: 'macOS UA + MacIntel + maxTouchPoints=1', opts: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 1 } },
+    { name: 'Linux UA + MacIntel + maxTouchPoints=1', opts: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'MacIntel', maxTouchPoints: 1 } },
+  ]
+  for (const macCase of macDesktopCases) {
+    const ctx = await setupSoftKeyboardTest(macCase.opts)
+    try {
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+      ctx.triggerResize(390, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1, `${macCase.name} must not defer`)
+      assert.equal(ctx.player.canvas.height, 480, `${macCase.name} must update canvas height`)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false, `${macCase.name} must stay not deferred`)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 6. Nested multi-level Shadow DOM defers; self-referential cyclic Shadow DOM terminates and does not defer
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      ctx.env.documentObj.activeElement = {
+        tagName: 'OUTER-HOST',
+        shadowRoot: {
+          activeElement: {
+            tagName: 'INNER-HOST',
+            shadowRoot: {
+              activeElement: { tagName: 'INPUT', type: 'text' },
+            },
+          },
+        },
+      }
+      ctx.triggerResize(390, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 0)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      const cyclic = { tagName: 'DIV' }
+      cyclic.shadowRoot = { activeElement: cyclic }
+      ctx.env.documentObj.activeElement = cyclic
+      ctx.triggerResize(390, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 480)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+})
+
+test('Soft-keyboard fallback timeout upgrades coalesced priority, Egret_Egret.updateAllScreens() bypasses defer, and multi-container deferred aggregation + resetForTest microtask cancellation work', async () => {
+  // 1. Fallback window.resize + 16ms timeout AND upgrade in both directions
+  {
+    const ctx = await setupSoftKeyboardTest({ withResizeObserver: false, withRaf: false })
+    try {
+      const resizeListener = ctx.env.windowListeners.find(l => l.type === 'resize')
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+
+      // Observer first, then explicit before timeout flushes -> upgrades to explicit
+      ctx.container._rect = { width: 390, height: 480, top: 0, left: 0 }
+      resizeListener.listener()
+      assert.equal(ctx.env.timeoutQueue.size, 1)
+      ctx.web.WebMiscHelper.scheduleUpdateAllScreens(false)
+      assert.equal(ctx.env.timeoutQueue.size, 1)
+      ctx.env.flushTimeouts()
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 480)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+
+      // Explicit first, then observer before timeout flushes -> stays explicit
+      ctx.container._rect = { width: 390, height: 400, top: 0, left: 0 }
+      ctx.web.WebMiscHelper.scheduleUpdateAllScreens(false)
+      assert.equal(ctx.env.timeoutQueue.size, 1)
+      resizeListener.listener()
+      assert.equal(ctx.env.timeoutQueue.size, 1)
+      ctx.env.flushTimeouts()
+      assert.equal(ctx.getStageSizeUpdateCount(), 2)
+      assert.equal(ctx.player.canvas.height, 400)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 2. Explicit egret.updateAllScreens() bypasses defer and clears flag
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+      ctx.triggerResize(390, 480)
+      assert.equal(ctx.getStageSizeUpdateCount(), 0)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+
+      ctx.egret.updateAllScreens()
+      assert.equal(ctx.getStageSizeUpdateCount(), 1)
+      assert.equal(ctx.player.canvas.height, 480)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, false)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 3. Multi-container .egret-player deferred aggregation and focusout flush
+  {
+    const containerA = createMockContainer({
+      attrs: { 'data-content-width': '390', 'data-content-height': '844', 'data-scale-mode': 'noScale' },
+      rect: { width: 390, height: 844, top: 0, left: 0 },
+    })
+    const containerB = createMockContainer({
+      attrs: { 'data-content-width': '390', 'data-content-height': '844', 'data-scale-mode': 'noScale' },
+      rect: { width: 390, height: 844, top: 0, left: 0 },
+    })
+    const env = createDomEnv({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36',
+      platform: 'Linux armv8l',
+      maxTouchPoints: 5,
+      containers: [containerA, containerB],
+      withResizeObserver: true,
+      withRaf: true,
+      withMatchMedia: true,
+      devicePixelRatio: 1,
+    })
+    const { egret, web } = await loadWebModules(env.globals)
+    try {
+      web.runEgret({
+        renderMode: 'canvas',
+        audioType: 0,
+        externalTicker: true,
+        entryClass: egret.DisplayObjectContainer,
+        screenAdapter: {
+          calculateStageSize: (_m, w, h) => ({ stageWidth: w, stageHeight: h, displayWidth: w, displayHeight: h }),
+        },
+      })
+      egret.Capabilities.renderMode = 'webgl'
+      const playerA = containerA['egret-player']
+      const playerB = containerB['egret-player']
+
+      env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+      containerA._rect = { width: 390, height: 480, top: 0, left: 0 }
+      containerB._rect = { width: 844, height: 390, top: 0, left: 0 }
+      env.resizeObservers[0].trigger()
+      env.flushRaf()
+
+      assert.equal(playerA.hasDeferredSoftKeyboardResize, true)
+      assert.equal(playerA.canvas.height, 844)
+      assert.equal(playerB.hasDeferredSoftKeyboardResize, false)
+      assert.equal(playerB.canvas.width, 844)
+      assert.equal(playerB.canvas.height, 390)
+
+      env.documentObj.activeElement = { tagName: 'BODY' }
+      env.dispatchDocumentFocusOut({ relatedTarget: { tagName: 'BODY' } })
+      await flushMicrotasks()
+      assert.equal(env.rafQueue.size, 1)
+      env.flushRaf()
+      assert.equal(playerA.canvas.height, 480)
+      assert.equal(playerA.hasDeferredSoftKeyboardResize, false)
+    } finally {
+      web.WebMiscHelper.resetForTest()
+    }
+  }
+
+  // 4. resetForTest() cancels pending focusout microtask
+  {
+    const ctx = await setupSoftKeyboardTest()
+    try {
+      ctx.env.documentObj.activeElement = { tagName: 'INPUT', type: 'text' }
+      ctx.triggerResize(390, 480)
+      assert.equal(ctx.player.hasDeferredSoftKeyboardResize, true)
+
+      ctx.env.documentObj.activeElement = { tagName: 'BODY' }
+      ctx.env.dispatchDocumentFocusOut({ relatedTarget: null })
+      ctx.web.WebMiscHelper.resetForTest()
+      await flushMicrotasks()
+      assert.equal(ctx.env.rafQueue.size, 0)
+      assert.equal(ctx.getStageSizeUpdateCount(), 0)
+    } finally {
+      ctx.web.WebMiscHelper.resetForTest()
+    }
+  }
+})

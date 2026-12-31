@@ -617,6 +617,15 @@ test("Main.ts dynamic import guard allows tri-barrels and ./react/*.ts(x) entrie
     }
 });
 
+function assertExactSingleOccurrence(html, token, label) {
+    const parts = html.split(token);
+    assert.equal(
+        parts.length,
+        2,
+        `Expected exactly 1 occurrence of ${label} (${token}), found ${parts.length - 1}`,
+    );
+}
+
 test("Source index.html declares interactive-widget=resizes-visual in viewport meta", () => {
     const indexHtmlPath = path.resolve(sourceDirectory, "..", "index.html");
     const html = readFileSync(indexHtmlPath, "utf8");
@@ -627,6 +636,9 @@ test("Source index.html declares interactive-widget=resizes-visual in viewport m
         true,
         `Expected source index.html viewport meta to include interactive-widget=resizes-visual, got: ${viewportMetaMatch[0]}`,
     );
+    assertExactSingleOccurrence(html, 'window.CLIENT_VERSION = "DEVELOP";', "CLIENT_VERSION marker in source index.html");
+    assertExactSingleOccurrence(html, 'window.GAME_VERSION = "Legacy";', "GAME_VERSION marker in source index.html");
+    assertExactSingleOccurrence(html, "<title>TinyWars</title>", "title marker in source index.html");
 });
 
 test("Production dist index and core preload graph never preload board or legacy chunks", (t) => {
@@ -646,6 +658,16 @@ test("Production dist index and core preload graph never preload board or legacy
         /(?:assets\/)?(?:board|legacy)-[^"'\s]+\.js/,
         "dist/index.html must not preload board or legacy chunks",
     );
+    const distViewportMetaMatch = html.match(/<meta\b[^>]*\bname="viewport"[^>]*>/i);
+    assert.ok(distViewportMetaMatch, "Expected <meta name=\"viewport\"> in dist/index.html");
+    assert.equal(
+        distViewportMetaMatch[0].includes("interactive-widget=resizes-visual"),
+        true,
+        `Expected dist/index.html viewport meta to include interactive-widget=resizes-visual, got: ${distViewportMetaMatch[0]}`,
+    );
+    assertExactSingleOccurrence(html, 'window.CLIENT_VERSION = "DEVELOP";', "CLIENT_VERSION marker in dist/index.html");
+    assertExactSingleOccurrence(html, 'window.GAME_VERSION = "Legacy";', "GAME_VERSION marker in dist/index.html");
+    assertExactSingleOccurrence(html, "<title>TinyWars</title>", "title marker in dist/index.html");
     for (const marker of [
         "interactive-widget=resizes-visual",
         "--tw-z-canvas-overlay:25",
@@ -960,4 +982,163 @@ test("legacy modules initialize as native ESM with expected inheritance and pane
         instanceof internalLegacy.Ui_Components_UiOpenableComponent.UiOpenableComponent,
     );
     assert.ok(Object.keys(internalLegacy.GamePanels_Dict.getDict()).length > 300);
+});
+
+test("src/egret/Web.ts remains pure engine layer importing only Egret_Egret, Egret_Sys, Egret_Lifecycle from internalBoard.ts", () => {
+    const webFile = path.join(sourceDirectory, "egret", "Web.ts");
+    const webSource = ts.createSourceFile(webFile, readFileSync(webFile, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const staticImports = [];
+    const reExportsWithSpecifier = [];
+    const dynamicImports = [];
+    const helpersCompatibilityIdentifiers = [];
+
+    function scan(node) {
+        if (ts.isImportDeclaration(node)) {
+            const spec = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : String(node.moduleSpecifier.getText(webSource));
+            const namedImports = [];
+            if (node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
+                for (const element of node.importClause.namedBindings.elements) {
+                    namedImports.push(element.name.text);
+                }
+            }
+            staticImports.push({
+                specifier    : spec,
+                namedImports : namedImports,
+            });
+            return;
+        }
+        if (ts.isExportDeclaration(node) && node.moduleSpecifier != null) {
+            reExportsWithSpecifier.push(node.moduleSpecifier.getText(webSource));
+        }
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+            dynamicImports.push(node.getText(webSource));
+        }
+        if (ts.isIdentifier(node) && node.text === "Helpers_Compatibility") {
+            helpersCompatibilityIdentifiers.push(webSource.getLineAndCharacterOfPosition(node.getStart(webSource)).line + 1);
+        }
+        ts.forEachChild(node, scan);
+    }
+
+    scan(webSource);
+    assert.equal(staticImports.length, 1, `Expected exactly 1 static import in src/egret/Web.ts, found ${staticImports.length}`);
+    assert.equal(staticImports[0].specifier, "../internalBoard.ts");
+    assert.deepEqual(
+        [...staticImports[0].namedImports].sort(),
+        ["Egret_Egret", "Egret_Lifecycle", "Egret_Sys"],
+    );
+    assert.deepEqual(reExportsWithSpecifier, []);
+    assert.deepEqual(dynamicImports, []);
+    assert.deepEqual(helpersCompatibilityIdentifiers, []);
+});
+
+function isImmediatelyInvokedFunctionNode(fnNode) {
+    let current = fnNode;
+    while (current.parent && ts.isParenthesizedExpression(current.parent)) {
+        current = current.parent;
+    }
+    return Boolean(current.parent && ts.isCallExpression(current.parent) && current.parent.expression === current);
+}
+
+function findTopLevelIdentifierReads(sourceFile, targetName) {
+    const violations = [];
+    let deferredReferenceCount = 0;
+
+    function visit(node, inDeferredFunction) {
+        if (
+            ts.isImportDeclaration(node)
+            || ts.isExportSpecifier(node)
+            || ts.isTypeNode(node)
+            || ts.isTypeAliasDeclaration(node)
+            || ts.isInterfaceDeclaration(node)
+        ) {
+            return;
+        }
+
+        let nextDeferred = inDeferredFunction;
+        if (
+            ts.isFunctionDeclaration(node)
+            || ts.isMethodDeclaration(node)
+            || ts.isGetAccessorDeclaration(node)
+            || ts.isSetAccessorDeclaration(node)
+        ) {
+            nextDeferred = true;
+        } else if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+            if (!isImmediatelyInvokedFunctionNode(node)) {
+                nextDeferred = true;
+            }
+        }
+
+        if (ts.isIdentifier(node) && node.text === targetName) {
+            const parent = node.parent;
+            const isPropertyName = (parent != null) && (
+                (ts.isPropertyAccessExpression(parent) && parent.name === node)
+                || (ts.isPropertyAssignment(parent) && parent.name === node)
+            );
+            if (!isPropertyName) {
+                if (nextDeferred) {
+                    ++deferredReferenceCount;
+                } else {
+                    const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+                    violations.push(`${sourceFile.fileName}:${line}: top-level read of ${targetName}`);
+                }
+            }
+        }
+
+        ts.forEachChild(node, child => visit(child, nextDeferred));
+    }
+
+    visit(sourceFile, false);
+    return {
+        violations             : violations,
+        deferredReferenceCount : deferredReferenceCount,
+    };
+}
+
+test("LegacyUiShell.ts never reads Ui_Components_UiTextInput at module top level (TDZ guard) and both remain legacy-only", () => {
+    const { coreNamespaces, boardNamespaces, legacyNamespaces } = parseTriBarrels();
+    for (const ns of ["UiBridges_LegacyUiShell", "Ui_Components_UiTextInput"]) {
+        assert.equal(coreNamespaces.has(ns), false, `${ns} must not be in internal.ts`);
+        assert.equal(boardNamespaces.has(ns), false, `${ns} must not be in internalBoard.ts`);
+        assert.equal(legacyNamespaces.has(ns), true, `${ns} must be in internalLegacy.ts`);
+    }
+
+    const legacySource = ts.createSourceFile(internalLegacyFile, readFileSync(internalLegacyFile, "utf8"), ts.ScriptTarget.Latest, true);
+    const orderedLegacyNamespaces = legacySource.statements
+        .slice(1)
+        .map(statement => statement.exportClause.name.text);
+    const shellIndex = orderedLegacyNamespaces.indexOf("UiBridges_LegacyUiShell");
+    const textInputIndex = orderedLegacyNamespaces.indexOf("Ui_Components_UiTextInput");
+    assert.ok(shellIndex >= 0, "Expected UiBridges_LegacyUiShell in internalLegacy.ts");
+    assert.ok(textInputIndex >= 0, "Expected Ui_Components_UiTextInput in internalLegacy.ts");
+    assert.ok(
+        shellIndex < textInputIndex,
+        `Expected UiBridges_LegacyUiShell (${shellIndex}) to precede Ui_Components_UiTextInput (${textInputIndex}) in internalLegacy.ts`,
+    );
+
+    const shellFile = path.join(sourceDirectory, "uiBridges", "LegacyUiShell.ts");
+    const shellSource = ts.createSourceFile(shellFile, readFileSync(shellFile, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const realResult = findTopLevelIdentifierReads(shellSource, "Ui_Components_UiTextInput");
+    assert.deepEqual(realResult.violations, []);
+    assert.ok(
+        realResult.deferredReferenceCount >= 1,
+        "Expected at least 1 deferred runtime reference to Ui_Components_UiTextInput in LegacyUiShell.ts",
+    );
+
+    // Self-test AST helper on synthetic top-level vs deferred snippets
+    const parseSample = code => ts.createSourceFile("sample.ts", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const topCall = findTopLevelIdentifierReads(parseSample("Ui_Components_UiTextInput.blurActiveInput();"), "Ui_Components_UiTextInput");
+    assert.equal(topCall.violations.length, 1);
+
+    const topAlias = findTopLevelIdentifierReads(parseSample("const x = Ui_Components_UiTextInput; void x;"), "Ui_Components_UiTextInput");
+    assert.equal(topAlias.violations.length, 1);
+
+    const topIife = findTopLevelIdentifierReads(parseSample("(() => Ui_Components_UiTextInput.blurActiveInput())();"), "Ui_Components_UiTextInput");
+    assert.equal(topIife.violations.length, 1);
+
+    const topFnIife = findTopLevelIdentifierReads(parseSample("(function () { Ui_Components_UiTextInput.blurActiveInput(); })();"), "Ui_Components_UiTextInput");
+    assert.equal(topFnIife.violations.length, 1);
+
+    const deferredFn = findTopLevelIdentifierReads(parseSample("function f() { Ui_Components_UiTextInput.blurActiveInput(); }"), "Ui_Components_UiTextInput");
+    assert.deepEqual(deferredFn.violations, []);
+    assert.equal(deferredFn.deferredReferenceCount, 1);
 });

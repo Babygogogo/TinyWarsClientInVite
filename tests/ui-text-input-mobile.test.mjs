@@ -886,3 +886,126 @@ test('blurActiveInput clears orphan #TextInputContainer pointerEvents and backdr
   assert.equal(env.container.style.pointerEvents, 'none')
   assert.equal(env.container.classList.contains('tw-mobile-input-active'), false)
 })
+
+test('mobile backdrop tap dismisses IME while keeping card open, and subsequent blurActiveInput closes card without stealing React focus', async () => {
+  const env = await createUiTextInputEnv({ isPc: false })
+  const input = new env.UiTextInput()
+  input.emitLifecycle('addedToStage')
+  input.focus()
+
+  const card = env.container.children[0]
+  const field = card.children[0]
+  field.value = 'draft-msg'
+  field.dispatchEvent('input')
+
+  const blurBeforeBackdropTap = field.blurCount
+  env.container.dispatchEvent('pointerdown', { target: env.container })
+  assert.equal(field.blurCount, blurBeforeBackdropTap + 1)
+  assert.equal(card.style.display, 'flex')
+  assert.equal(env.hasActiveFocusedInput(), true)
+  assert.equal(env.container.style.pointerEvents, 'auto')
+  assert.equal(env.container.classList.contains('tw-mobile-input-active'), true)
+  assert.equal((input._events.get('FocusOut') ?? []).length, 0)
+
+  const reactInput = new MockDomNode('input')
+  env.setActiveElement(reactInput)
+  const blurBeforeAutoBlur = field.blurCount
+  assert.equal(env.blurActiveInput(), true)
+  assert.equal(field.blurCount, blurBeforeAutoBlur)
+  assert.equal(env.hasActiveFocusedInput(), false)
+  assert.equal(card.style.display, 'none')
+  assert.equal(env.container.style.pointerEvents, 'none')
+  assert.equal(env.container.classList.contains('tw-mobile-input-active'), false)
+  assert.equal(env.visualViewport.listenerCount('resize'), 0)
+  assert.equal(env.visualViewport.listenerCount('scroll'), 0)
+  assert.equal(input._children[0].getText(), 'draft-msg')
+  assert.equal(input._children[0].getIsVisible(), true)
+  assert.equal((input._events.get('FocusOut') ?? []).length, 1)
+})
+
+test('PC blurActiveInput preserves React activeElement focus, mobile switch+blurActiveInput targets active input, APK blurActiveInput cleans card, and stale activeFocusedInput fallback clears container', async () => {
+  // 1. PC React focus guard
+  {
+    const env = await createUiTextInputEnv({
+      isPc: true,
+      canvasRect: { left: 10, top: 20, width: 960, height: 540 },
+      stageSize: { stageWidth: 960, stageHeight: 540 },
+    })
+    const input = new env.UiTextInput()
+    input.emitLifecycle('addedToStage')
+    input.focus()
+    const field = env.container.children[0]
+    const reactInput = new MockDomNode('input')
+    env.setActiveElement(reactInput)
+
+    const blurBefore = field.blurCount
+    assert.equal(env.blurActiveInput(), true)
+    assert.equal(field.blurCount, blurBefore)
+    assert.equal(env.hasActiveFocusedInput(), false)
+    assert.equal(env.container.style.pointerEvents, 'none')
+    assert.equal(field.style.display, 'none')
+    assert.equal(input._children[0].getIsVisible(), true)
+    assert.equal((input._events.get('FocusOut') ?? []).length, 1)
+  }
+
+  // 2. Mobile switch (inputA -> inputB) + blurActiveInput targets active input only
+  {
+    const env = await createUiTextInputEnv({ isPc: false })
+    const inputA = new env.UiTextInput()
+    const inputB = new env.UiTextInput()
+    inputA.emitLifecycle('addedToStage')
+    inputB.emitLifecycle('addedToStage')
+
+    inputA.focus()
+    inputB.focus()
+    assert.equal(env.hasActiveFocusedInput(), true)
+    assert.equal((inputA._events.get('FocusOut') ?? []).length, 1)
+    assert.equal((inputB._events.get('FocusOut') ?? []).length, 0)
+
+    assert.equal(env.blurActiveInput(), true)
+    assert.equal(env.hasActiveFocusedInput(), false)
+    assert.equal((inputA._events.get('FocusOut') ?? []).length, 1)
+    assert.equal((inputB._events.get('FocusOut') ?? []).length, 1)
+    assert.equal(env.container.style.pointerEvents, 'none')
+    assert.equal(env.container.classList.contains('tw-mobile-input-active'), false)
+  }
+
+  // 3. APK mode blurActiveInput cleans multiline card
+  {
+    const env = await createUiTextInputEnv({
+      isPc: false,
+      hasApkInject: true,
+      canvasRect: { left: 0, top: 0, width: 960, height: 540 },
+      stageSize: { stageWidth: 960, stageHeight: 540 },
+    })
+    const input = new env.UiTextInput()
+    input.setIsMultiline(true)
+    input.emitLifecycle('addedToStage')
+    input.focus()
+    const card = env.container.children[0]
+
+    assert.equal(env.blurActiveInput(), true)
+    assert.equal(env.hasActiveFocusedInput(), false)
+    assert.equal(card.style.display, 'none')
+    assert.equal(env.container.style.pointerEvents, 'none')
+    assert.equal(env.container.classList.contains('tw-mobile-input-active'), false)
+  }
+
+  // 4. Stale _activeFocusedInput defensive fallback clears container even if _isFocused is already false
+  {
+    const env = await createUiTextInputEnv({ isPc: false })
+    const input = new env.UiTextInput()
+    input.emitLifecycle('addedToStage')
+    input.focus()
+    input._setIsFocused(false)
+
+    assert.equal(env.hasActiveFocusedInput(), true)
+    assert.equal(env.container.style.pointerEvents, 'auto')
+    assert.equal(env.container.classList.contains('tw-mobile-input-active'), true)
+
+    assert.equal(env.blurActiveInput(), true)
+    assert.equal(env.hasActiveFocusedInput(), false)
+    assert.equal(env.container.style.pointerEvents, 'none')
+    assert.equal(env.container.classList.contains('tw-mobile-input-active'), false)
+  }
+})
