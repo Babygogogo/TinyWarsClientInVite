@@ -386,6 +386,7 @@ test('Networks_Manager syncs idle -> connecting -> reconnecting (exponential bac
   dispatcher.addEventListener('NetworkDisconnected', onDisconnected)
 
   try {
+    manager.setReconnectRandomForTest(() => 0.5)
     assert.equal(networkStore.getSnapshot().status, 'idle')
     assert.equal(networkStore.getSnapshot().revision, 0)
 
@@ -513,6 +514,7 @@ test('Networks_Manager syncs idle -> connecting -> reconnecting (exponential bac
       assert.equal(history[i].revision, history[i - 1].revision + 1)
     }
   } finally {
+    manager.setReconnectRandomForTest(null)
     unsubStore()
     dispatcher.removeEventListener('NetworkConnected', onConnected)
     dispatcher.removeEventListener('NetworkDisconnected', onDisconnected)
@@ -578,6 +580,7 @@ test('Networks_Manager transitions to disconnected on error when auto-reconnect 
     const states = []
     const unsub = networkStore.subscribe(snap => states.push(snap.status))
     try {
+      manager.setReconnectRandomForTest(() => 0.5)
       manager.init()
       assert.deepEqual(states, ['connecting', 'reconnecting'])
       const snap = networkStore.getSnapshot()
@@ -588,8 +591,83 @@ test('Networks_Manager transitions to disconnected on error when auto-reconnect 
       assert.equal(scheduled.length, 1)
       assert.equal(scheduled[0].delay, 1000)
     } finally {
+      manager.setReconnectRandomForTest(null)
       unsub()
     }
+  }
+})
+
+test('Networks_Manager applies +/-15% jitter to reconnect backoff, clamps random bounds, and handles non-finite values', async () => {
+  const { MockWebSocket, instances } = createMockWebSocketClass()
+  const scheduled = new Map()
+  let nextTimerId = 0
+
+  const load = await loadInternalModules({
+    WebSocket: MockWebSocket,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    window: { URL, Number, GAME_VERSION: 'Test' },
+    setTimeout: (fn, delay) => {
+      const id = ++nextTimerId
+      scheduled.set(id, { fn, delay })
+      return id
+    },
+    clearTimeout: id => {
+      scheduled.delete(id)
+    },
+  })
+
+  const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
+  const networkStore = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+
+  const triggerBackoffSequence = (randomValue, count) => {
+    manager.setReconnectRandomForTest(() => randomValue)
+    const delays = []
+    for (let i = 0; i < count; ++i) {
+      const ws = instances[instances.length - 1]
+      ws.emit('error')
+      const [id, entry] = [...scheduled.entries()][0]
+      assert.equal(networkStore.getSnapshot().nextRetryDelayMs, entry.delay)
+      assert.ok(entry.delay >= 100, `expected delay >= 100ms, got ${entry.delay}`)
+      delays.push(entry.delay)
+      scheduled.delete(id)
+      entry.fn()
+    }
+    return delays
+  }
+
+  try {
+    // random = 0 => 0.85x
+    manager.init()
+    assert.deepEqual(triggerBackoffSequence(0, 5), [850, 1700, 3400, 6800, 6800])
+
+    // random = 1 => 1.15x
+    assert.equal(manager.manualReconnect(), true)
+    assert.deepEqual(triggerBackoffSequence(1, 5), [1150, 2300, 4600, 9200, 9200])
+
+    // Out-of-range values clamp to [0, 1].
+    assert.equal(manager.manualReconnect(), true)
+    assert.deepEqual(triggerBackoffSequence(-2, 1), [850])
+    assert.equal(manager.manualReconnect(), true)
+    assert.deepEqual(triggerBackoffSequence(5, 1), [1150])
+
+    // Non-finite values fall back to 0.5 (1.0x).
+    for (const nonFinite of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      assert.equal(manager.manualReconnect(), true)
+      assert.deepEqual(triggerBackoffSequence(nonFinite, 1), [1000])
+    }
+
+    // Default Math.random() path produces integer delay in [850, 1150] and >= 100.
+    manager.setReconnectRandomForTest(null)
+    assert.equal(manager.manualReconnect(), true)
+    const ws = instances[instances.length - 1]
+    ws.emit('error')
+    const defaultDelay = networkStore.getSnapshot().nextRetryDelayMs
+    assert.equal(Number.isInteger(defaultDelay), true)
+    assert.ok(defaultDelay >= 850 && defaultDelay <= 1150, `expected defaultDelay in [850, 1150], got ${defaultDelay}`)
+    assert.ok(defaultDelay >= 100)
+  } finally {
+    manager.setReconnectRandomForTest(null)
   }
 })
 

@@ -629,6 +629,7 @@ test('Timer_TimerModel does not probe on GameShown when disconnected while hidde
   } = env
 
   try {
+    manager.setReconnectRandomForTest(() => 0.5)
     timerProxy.init()
     timerModel.init()
     manager.init()
@@ -668,6 +669,7 @@ test('Timer_TimerModel does not probe on GameShown when disconnected while hidde
     assert.equal(ws2.sent.length, 1)
     assert.equal(decodeSentHeartbeatCounter(ws2.sent[0]), 0)
   } finally {
+    manager.setReconnectRandomForTest(null)
     timerModel.resetForTest()
     uiBridge.resetHandler()
   }

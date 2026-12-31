@@ -47,53 +47,56 @@ export class SrrWarCreator extends AuxiliaryTypes_WarCreatorBase.WarCreatorBase 
     }
 
     public resetDataByTemplateWarRuleId(templateWarRuleId: number): void {
-        const mapRawData        = this.getMapRawData();
-        const settingsForCommon = this.getSettingsForCommon();
-        settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.create({
-            templateWarRule           : Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(v => v.getRuleId() === templateWarRuleId)),
-            warEventFullData          : mapRawData.getWarEventFullData(),
-            allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
-            taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
-        }));
+        this._batchNotify(() => {
+            const mapRawData        = this.getMapRawData();
+            const settingsForCommon = this.getSettingsForCommon();
+            settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.create({
+                templateWarRule           : Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(v => v.getRuleId() === templateWarRuleId)),
+                warEventFullData          : mapRawData.getWarEventFullData(),
+                allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
+                taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
+            }));
 
-        const oldPlayerInfoList = this._getPlayerInfoList();
-        const warRuleCommonData = Helpers_Misc.getExisted(this.getInstanceWarRule().getWarRuleCommonData());
-        const gcData            = this.getGcData();
-        const playersCount      = mapRawData.getPlayersCountUnneutral();
-        const selfUserId        = Users_Model.getSelfUserId();
-        const newPlayerInfoList : DataForPlayerInRoom[] = [];
-        for (let playerIndex = 1; playerIndex <= playersCount; ++playerIndex) {
-            const playerRule                = WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, playerIndex);
-            const srwAiCoId                 = playerRule.getSrwAiCoId();
-            const existingPlayerInfo        = oldPlayerInfoList.find(v => v.getPlayerIndex() === playerIndex);
-            const availableCoIdSetForHuman  = PlayerRules_Utils.getFinalSrwHumanCoIdSet({
-                playerRule      : playerRule,
-                gameConfig      : gcData,
-                hasFogByDefault : warRuleCommonData.getHasFogByDefault(),
-                includeRandom   : false,
-            });
-            if (existingPlayerInfo) {
-                const coId = existingPlayerInfo.getCoId();
-                newPlayerInfoList.push(DataForPlayerInRoom.fromJson({
-                    playerIndex       : playerIndex,
-                    isReady           : true,
-                    userId            : srwAiCoId == null ? selfUserId : null,
-                    unitAndTileSkinId : existingPlayerInfo.getUnitAndTileSkinId(),
-                    coId              : srwAiCoId ?? (availableCoIdSetForHuman.has(coId) ? coId : Cos_Utils.pickRandomCo([...availableCoIdSetForHuman])),
-                }));
-            } else {
-                newPlayerInfoList.push(DataForPlayerInRoom.fromJson({
-                    playerIndex       : playerIndex,
-                    isReady           : true,
-                    userId            : srwAiCoId == null ? selfUserId : null,
-                    unitAndTileSkinId : playerIndex,
-                    coId              : srwAiCoId ?? Cos_Utils.pickRandomCo([...availableCoIdSetForHuman]),
-                }));
+            const oldPlayerInfoList = this._getPlayerInfoList();
+            const warRuleCommonData = Helpers_Misc.getExisted(this.getInstanceWarRule().getWarRuleCommonData());
+            const gcData            = this.getGcData();
+            const playersCount      = mapRawData.getPlayersCountUnneutral();
+            const selfUserId        = Users_Model.getSelfUserId();
+            const newPlayerInfoList : DataForPlayerInRoom[] = [];
+            for (let playerIndex = 1; playerIndex <= playersCount; ++playerIndex) {
+                const playerRule                = WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, playerIndex);
+                const srwAiCoId                 = playerRule.getSrwAiCoId();
+                const existingPlayerInfo        = oldPlayerInfoList.find(v => v.getPlayerIndex() === playerIndex);
+                const availableCoIdSetForHuman  = PlayerRules_Utils.getFinalSrwHumanCoIdSet({
+                    playerRule      : playerRule,
+                    gameConfig      : gcData,
+                    hasFogByDefault : warRuleCommonData.getHasFogByDefault(),
+                    includeRandom   : false,
+                });
+                if (existingPlayerInfo) {
+                    const coId = existingPlayerInfo.getCoId();
+                    newPlayerInfoList.push(DataForPlayerInRoom.fromJson({
+                        playerIndex       : playerIndex,
+                        isReady           : true,
+                        userId            : srwAiCoId == null ? selfUserId : null,
+                        unitAndTileSkinId : existingPlayerInfo.getUnitAndTileSkinId(),
+                        coId              : srwAiCoId ?? (availableCoIdSetForHuman.has(coId) ? coId : Cos_Utils.pickRandomCo([...availableCoIdSetForHuman])),
+                    }));
+                } else {
+                    newPlayerInfoList.push(DataForPlayerInRoom.fromJson({
+                        playerIndex       : playerIndex,
+                        isReady           : true,
+                        userId            : srwAiCoId == null ? selfUserId : null,
+                        unitAndTileSkinId : playerIndex,
+                        coId              : srwAiCoId ?? Cos_Utils.pickRandomCo([...availableCoIdSetForHuman]),
+                    }));
+                }
             }
-        }
-        this._setPlayerInfoList(newPlayerInfoList);
+            this._setPlayerInfoList(newPlayerInfoList);
 
-        Notifications_Dispatcher.dispatch("WarCreator_TemplateWarRuleIdChanged");
+            Notifications_Dispatcher.dispatch("WarCreator_TemplateWarRuleIdChanged");
+            this.notifyChanged();
+        });
     }
     public tickTemplateWarRuleId(): void {
         const currTemplateWarRuleId = this.getInstanceWarRule().getTemplateWarRuleId();
@@ -127,6 +130,7 @@ export class SrrWarCreator extends AuxiliaryTypes_WarCreatorBase.WarCreatorBase 
         // }
 
         targetPlayerData.setUnitAndTileSkinId(newSkinId);
-        Notifications_Dispatcher.dispatch("WarCreator_PlayerInfoChanged", { playerIndex });
+        Notifications_Dispatcher.dispatch("WarCreator_PlayerInfoChanged", { playerIndex : playerIndex });
+        this.notifyChanged();
     }
 }

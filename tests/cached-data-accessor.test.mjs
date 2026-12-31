@@ -590,61 +590,66 @@ test('getData skips fetchData when a subscriber synchronously aborts or satisfie
 test('late fetchData completions are ignored after abortPending, setData, or exhaustion, and disconnect cancels pending retry', async t => {
   const ws = ensureConnected()
   const { timers, fire } = mockRetryTimers(t, 1000)
+  manager.setReconnectRandomForTest(() => 0.5)
 
-  // 1. Late resolution after abortPending / setData is ignored (Active Fetch Token)
-  const resolvers = new Map()
-  const accessor = new CachedDataAccessor({
-    maxRetryCount: 1,
-    retryDelayMs: 1000,
-    fetchData: key => new Promise(resolve => { resolvers.set(key, resolve) }),
-  })
+  try {
+    // 1. Late resolution after abortPending / setData is ignored (Active Fetch Token)
+    const resolvers = new Map()
+    const accessor = new CachedDataAccessor({
+      maxRetryCount: 1,
+      retryDelayMs: 1000,
+      fetchData: key => new Promise(resolve => { resolvers.set(key, resolve) }),
+    })
 
-  const pAborted = accessor.getData('aborted')
-  accessor.abortPending('aborted')
-  assert.equal(await pAborted, null)
-  const abortedSnap = accessor.getEntrySnapshot('aborted')
-  let abortedNotified = 0
-  accessor.subscribe('aborted', () => { abortedNotified++ })
-  resolvers.get('aborted')({ ok: true, data: 'late-ok' })
-  await flushMicrotasks()
-  assert.equal(abortedNotified, 0)
-  assert.equal(Object.is(accessor.getEntrySnapshot('aborted'), abortedSnap), true)
+    const pAborted = accessor.getData('aborted')
+    accessor.abortPending('aborted')
+    assert.equal(await pAborted, null)
+    const abortedSnap = accessor.getEntrySnapshot('aborted')
+    let abortedNotified = 0
+    accessor.subscribe('aborted', () => { abortedNotified++ })
+    resolvers.get('aborted')({ ok: true, data: 'late-ok' })
+    await flushMicrotasks()
+    assert.equal(abortedNotified, 0)
+    assert.equal(Object.is(accessor.getEntrySnapshot('aborted'), abortedSnap), true)
 
-  const pSet = accessor.getData('settled')
-  accessor.setData('settled', 'winner')
-  assert.equal(await pSet, 'winner')
-  const settledSnap = accessor.getEntrySnapshot('settled')
-  let settledNotified = 0
-  accessor.subscribe('settled', () => { settledNotified++ })
-  resolvers.get('settled')(rateLimitErr())
-  await flushMicrotasks()
-  assert.equal(settledNotified, 0)
-  assert.equal(timers.size, 0)
-  assert.equal(Object.is(accessor.getEntrySnapshot('settled'), settledSnap), true)
+    const pSet = accessor.getData('settled')
+    accessor.setData('settled', 'winner')
+    assert.equal(await pSet, 'winner')
+    const settledSnap = accessor.getEntrySnapshot('settled')
+    let settledNotified = 0
+    accessor.subscribe('settled', () => { settledNotified++ })
+    resolvers.get('settled')(rateLimitErr())
+    await flushMicrotasks()
+    assert.equal(settledNotified, 0)
+    assert.equal(timers.size, 0)
+    assert.equal(Object.is(accessor.getEntrySnapshot('settled'), settledSnap), true)
 
-  // 2. Disconnecting while a 0001 retry timer is pending fails immediately without re-invoking fetchData
-  let disconnectCalls = 0
-  const retryAccessor = new CachedDataAccessor({
-    maxRetryCount: 3,
-    retryDelayMs: 1000,
-    fetchData: async () => {
-      ++disconnectCalls
-      return rateLimitErr()
-    },
-  })
-  const pDisc = retryAccessor.getData('disc')
-  await flushMicrotasks()
-  assert.equal(disconnectCalls, 1)
-  assert.equal(timers.size, 1)
+    // 2. Disconnecting while a 0001 retry timer is pending fails immediately without re-invoking fetchData
+    let disconnectCalls = 0
+    const retryAccessor = new CachedDataAccessor({
+      maxRetryCount: 3,
+      retryDelayMs: 1000,
+      fetchData: async () => {
+        ++disconnectCalls
+        return rateLimitErr()
+      },
+    })
+    const pDisc = retryAccessor.getData('disc')
+    await flushMicrotasks()
+    assert.equal(disconnectCalls, 1)
+    assert.equal(timers.size, 1)
 
-  ws.emit('close')
-  assert.equal(manager.isConnected(), false)
-  fire()
-  assert.equal(await pDisc, null)
-  assert.equal(disconnectCalls, 1)
-  assert.equal(retryAccessor.getEntrySnapshot('disc').status, 'error')
-  assert.equal(retryAccessor.getEntrySnapshot('disc').error?.name, 'RpcError')
-  assert.equal(retryAccessor.getEntrySnapshot('disc').error?.reason, 'disconnected')
+    ws.emit('close')
+    assert.equal(manager.isConnected(), false)
+    fire()
+    assert.equal(await pDisc, null)
+    assert.equal(disconnectCalls, 1)
+    assert.equal(retryAccessor.getEntrySnapshot('disc').status, 'error')
+    assert.equal(retryAccessor.getEntrySnapshot('disc').error?.name, 'RpcError')
+    assert.equal(retryAccessor.getEntrySnapshot('disc').error?.reason, 'disconnected')
+  } finally {
+    manager.setReconnectRandomForTest(null)
+  }
 })
 
 test('abortPending treats null reason as no reason and cleans _activeFetchTokenDict on all resolutions', async t => {

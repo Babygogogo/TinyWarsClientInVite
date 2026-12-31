@@ -20,8 +20,26 @@ import {
 ////////////////////////////////////////////////////////////////////////////////
 const RECONNECT_INITIAL_DELAY_MS  = 1000;
 const RECONNECT_MAX_DELAY_MS      = 8000;
+const RECONNECT_MIN_DELAY_MS      = 100;
+const RECONNECT_JITTER_FACTOR     = 0.15;
 const DEFAULT_RPC_TIMEOUT_MS      = 15_000;
 const DEV_WS_URL_REGEX            = /^wss?:\/\/\S+$/i;
+
+let _reconnectRandomForTest: (() => number) | null = null;
+
+export function setReconnectRandomForTest(randomFn: (() => number) | null): void {
+    _reconnectRandomForTest = randomFn;
+}
+
+function _computeReconnectDelayMs(attemptCount: number): number {
+    const baseMs    = Math.min(RECONNECT_MAX_DELAY_MS, RECONNECT_INITIAL_DELAY_MS * (2 ** attemptCount));
+    const rawRandom = _reconnectRandomForTest != null ? _reconnectRandomForTest() : Math.random();
+    const safeRand  = Number.isFinite(rawRandom)
+        ? Math.min(1, Math.max(0, rawRandom))
+        : 0.5;
+    const jitter    = (1 - RECONNECT_JITTER_FACTOR) + safeRand * (RECONNECT_JITTER_FACTOR * 2);
+    return Math.max(RECONNECT_MIN_DELAY_MS, Math.round(baseMs * jitter));
+}
 
 export interface DevServerUrlOverrideForTest {
     readonly isViteDev? : boolean;
@@ -815,7 +833,7 @@ function _scheduleReconnect(): void {
     }
 
     _clearReconnectTimer();
-    const delayMs = Math.min(RECONNECT_MAX_DELAY_MS, RECONNECT_INITIAL_DELAY_MS * (2 ** _reconnectAttemptCount));
+    const delayMs = _computeReconnectDelayMs(_reconnectAttemptCount);
     ++_reconnectAttemptCount;
 
     AppSessions_NetworkStore.updateState({

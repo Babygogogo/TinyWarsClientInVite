@@ -22,15 +22,18 @@ import {
     AppSessions_WarInputController,
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
+    AutoTourneys_Mains_Provider,
     AutoTourneys_Rooms_Gateway,
     AutoTourneys_Rooms_Provider,
     type AuxiliaryTypes_AuxiliaryTypes,
     Broadcasts_Gateway,
     Campaigns_Mains_Gateway,
+    Campaigns_Mains_Provider,
     Campaigns_Managements_Gateway,
     ChangeLogs_Gateway,
     Chat_Gateway,
     Chat_Provider,
+    Chat_Store,
     Common_Model_CommonModel,
     Common_Model_CommonProxy,
     CoopCustomRoom_Model_CcrModel,
@@ -1153,6 +1156,16 @@ function _onMsgCommonServerDisconnect(): void {
     });
 }
 
+function _syncChatOnReconnect(): void {
+    const hasSyncedMessages = Chat_Store.getSnapshot?.()?.hasSyncedMessages === true;
+    const isChatOpen        = UiBridges_AppUiBridge.isChatPanelOpen?.() === true;
+    if ((!hasSyncedMessages) && (!isChatOpen)) {
+        return;
+    }
+    void Chat_Gateway.reqGetAllMessages?.(undefined, { silentErrorToast : true });
+    void Chat_Gateway.reqGetAllReadProgressList?.({ silentErrorToast : true });
+}
+
 function _onMsgUserLogin(): void {
     ++_autoReloginGeneration;
     if (!_tryFirstGoToLobby()) {
@@ -1162,6 +1175,7 @@ function _onMsgUserLogin(): void {
         }
         void RogueLike_Mains_Provider.recoverOnReconnect();
         AppSessions_DomainReadModelRegistry.handleReconnected();
+        _syncChatOnReconnect();
         _refreshActiveRouteHotResources(AppSessions_NavigationStore.getCurrentRoute());
     }
 }
@@ -1215,6 +1229,22 @@ function _refreshActiveRouteHotResources(route: AppSessions_NavigationTypes.Main
             break;
         case "SpmWarList":
             void SinglePlayerMode_Model_SpmModel.AllSlotTimestampsResource.load(null, true);
+            break;
+        case "RwReplayList":
+            void ReplayWar_Model_RwModel.ReplayIdSetResource.load(null, true);
+            break;
+        case "CampaignCreateCampaigns":
+            void Campaigns_Mains_Provider.EnabledCampaignIdArrayResource.load(null, true);
+            break;
+        case "CampaignCreateMaps":
+            void Campaigns_Mains_Provider.CampaignInfoResource.load(route.campaignId, true);
+            void Campaigns_Mains_Provider.CampaignMapTimestampDictResource.load(route.campaignId, true);
+            break;
+        case "PreviewMapList":
+            if (route.mode === "Atr") {
+                void AutoTourneys_Mains_Provider.TourneyInfoResource.load(route.tourneyId, true);
+                void AutoTourneys_Mains_Provider.FullMapInfoResource.load(route.tourneyId, true);
+            }
             break;
         default:
             break;

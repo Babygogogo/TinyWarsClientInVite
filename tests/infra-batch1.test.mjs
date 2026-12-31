@@ -154,96 +154,101 @@ test('Networks_Manager dispatches feedback callbacks, backs off reconnects, rese
   const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
   const { ServerErrorCode } = await load(path.join(srcDir, 'utils', 'ServerErrorCode.ts'))
 
-  const feedbackCalls = []
-  manager.setFeedbackHandler({
-    onSendWhileDisconnected: () => feedbackCalls.push(['disconnectedSend']),
-    onConnected: () => feedbackCalls.push(['connected']),
-    onReconnecting: () => feedbackCalls.push(['reconnecting']),
-    onServerError: code => feedbackCalls.push(['serverError', code]),
-  })
+  try {
+    manager.setReconnectRandomForTest(() => 0.5)
+    const feedbackCalls = []
+    manager.setFeedbackHandler({
+      onSendWhileDisconnected: () => feedbackCalls.push(['disconnectedSend']),
+      onConnected: () => feedbackCalls.push(['connected']),
+      onReconnecting: () => feedbackCalls.push(['reconnecting']),
+      onServerError: code => feedbackCalls.push(['serverError', code]),
+    })
 
-  // 1. Request while disconnected triggers onSendWhileDisconnected and resolves notConnected.
-  const offlineRes = await manager.request('MsgCommonHeartbeat', c => c.setCounter(0))
-  assert.deepEqual({ ...offlineRes }, { ok: false, reason: 'notConnected' })
-  assert.deepEqual(feedbackCalls, [['disconnectedSend']])
+    // 1. Request while disconnected triggers onSendWhileDisconnected and resolves notConnected.
+    const offlineRes = await manager.request('MsgCommonHeartbeat', c => c.setCounter(0))
+    assert.deepEqual({ ...offlineRes }, { ok: false, reason: 'notConnected' })
+    assert.deepEqual(feedbackCalls, [['disconnectedSend']])
 
-  // 2. Init connects, then simulate error -> backoff 1000ms -> 2000ms -> 4000ms -> 8000ms -> 8000ms.
-  manager.init()
-  assert.equal(instances.length, 1)
+    // 2. Init connects, then simulate error -> backoff 1000ms -> 2000ms -> 4000ms -> 8000ms -> 8000ms.
+    manager.init()
+    assert.equal(instances.length, 1)
 
-  const expectedDelays = [1000, 2000, 4000, 8000, 8000]
-  for (const expectedDelay of expectedDelays) {
-    const currentWs = instances[instances.length - 1]
-    currentWs.emit('error')
+    const expectedDelays = [1000, 2000, 4000, 8000, 8000]
+    for (const expectedDelay of expectedDelays) {
+      const currentWs = instances[instances.length - 1]
+      currentWs.emit('error')
+      assert.equal(scheduled.size, 1)
+      const [timerId, entry] = [...scheduled.entries()][0]
+      assert.equal(entry.delay, expectedDelay)
+      scheduled.delete(timerId)
+      entry.fn()
+    }
+    assert.equal(instances.length, 6)
+
+    // 3. Opening connection resets backoff counter and triggers onConnected.
+    const openWs = instances[instances.length - 1]
+    openWs.readyState = MockWebSocket.OPEN
+    openWs.emit('open')
+    assert.ok(feedbackCalls.some(entry => entry[0] === 'connected'))
+
+    // 4. Server error callback filtering: normal error triggers onServerError, RequestTooFrequent & silentErrorToast do not.
+    const pNormal = manager.request('MsgUserLogin', () => {})
+    const normalReqId = readFrameRequestId(openWs.sent.at(-1))
+    openWs.emit('message', {
+      data: frameBytes(normalReqId, MessageContainer.fromJson({
+        MsgUserLogin: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
+      }).encode()),
+    })
+    const rNormal = await pNormal
+    assert.equal(rNormal.ok, false)
+    assert.equal(rNormal.reason, 'serverError')
+    assert.equal(rNormal.errorCode, ServerErrorCode.ExeUserLogin_DoExecute_0001)
+
+    const pFreq = manager.request('MsgUserLogin', () => {})
+    const freqReqId = readFrameRequestId(openWs.sent.at(-1))
+    openWs.emit('message', {
+      data: frameBytes(freqReqId, MessageContainer.fromJson({
+        MsgUserLogin: { s: { errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 } },
+      }).encode()),
+    })
+    await pFreq
+
+    const pSilent = manager.request('MsgMpwCommonHandleBoot', () => {}, { silentErrorToast: true })
+    const silentReqId = readFrameRequestId(openWs.sent.at(-1))
+    openWs.emit('message', {
+      data: frameBytes(silentReqId, MessageContainer.fromJson({
+        MsgMpwCommonHandleBoot: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
+      }).encode()),
+    })
+    await pSilent
+
+    assert.deepEqual(
+      feedbackCalls.filter(entry => entry[0] === 'serverError'),
+      [['serverError', ServerErrorCode.ExeUserLogin_DoExecute_0001]],
+    )
+
+    // 5. Closing an opened connection triggers onReconnecting and schedules at 1000ms (reset!).
+    openWs.emit('close')
+    assert.ok(feedbackCalls.some(entry => entry[0] === 'reconnecting'))
     assert.equal(scheduled.size, 1)
-    const [timerId, entry] = [...scheduled.entries()][0]
-    assert.equal(entry.delay, expectedDelay)
-    scheduled.delete(timerId)
-    entry.fn()
+    const [resetId, resetEntry] = [...scheduled.entries()][0]
+    assert.equal(resetEntry.delay, 1000)
+    scheduled.delete(resetId)
+    resetEntry.fn()
+
+    // 6. Receiving MsgCommonServerDisconnect (requestId=0) disables auto-reconnect and cancels any pending timer on close.
+    const kickedWs = instances[instances.length - 1]
+    kickedWs.readyState = MockWebSocket.OPEN
+    kickedWs.emit('open')
+    const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
+    kickedWs.emit('message', { data: frameBytes(0, disconnectBytes) })
+    assert.equal(manager.checkCanAutoReconnect(), false)
+    kickedWs.emit('close')
+    assert.equal(scheduled.size, 0)
+  } finally {
+    manager.setReconnectRandomForTest(null)
+    manager.setFeedbackHandler(null)
   }
-  assert.equal(instances.length, 6)
-
-  // 3. Opening connection resets backoff counter and triggers onConnected.
-  const openWs = instances[instances.length - 1]
-  openWs.readyState = MockWebSocket.OPEN
-  openWs.emit('open')
-  assert.ok(feedbackCalls.some(entry => entry[0] === 'connected'))
-
-  // 4. Server error callback filtering: normal error triggers onServerError, RequestTooFrequent & silentErrorToast do not.
-  const pNormal = manager.request('MsgUserLogin', () => {})
-  const normalReqId = readFrameRequestId(openWs.sent.at(-1))
-  openWs.emit('message', {
-    data: frameBytes(normalReqId, MessageContainer.fromJson({
-      MsgUserLogin: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
-    }).encode()),
-  })
-  const rNormal = await pNormal
-  assert.equal(rNormal.ok, false)
-  assert.equal(rNormal.reason, 'serverError')
-  assert.equal(rNormal.errorCode, ServerErrorCode.ExeUserLogin_DoExecute_0001)
-
-  const pFreq = manager.request('MsgUserLogin', () => {})
-  const freqReqId = readFrameRequestId(openWs.sent.at(-1))
-  openWs.emit('message', {
-    data: frameBytes(freqReqId, MessageContainer.fromJson({
-      MsgUserLogin: { s: { errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 } },
-    }).encode()),
-  })
-  await pFreq
-
-  const pSilent = manager.request('MsgMpwCommonHandleBoot', () => {}, { silentErrorToast: true })
-  const silentReqId = readFrameRequestId(openWs.sent.at(-1))
-  openWs.emit('message', {
-    data: frameBytes(silentReqId, MessageContainer.fromJson({
-      MsgMpwCommonHandleBoot: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
-    }).encode()),
-  })
-  await pSilent
-
-  assert.deepEqual(
-    feedbackCalls.filter(entry => entry[0] === 'serverError'),
-    [['serverError', ServerErrorCode.ExeUserLogin_DoExecute_0001]],
-  )
-
-  // 5. Closing an opened connection triggers onReconnecting and schedules at 1000ms (reset!).
-  openWs.emit('close')
-  assert.ok(feedbackCalls.some(entry => entry[0] === 'reconnecting'))
-  assert.equal(scheduled.size, 1)
-  const [resetId, resetEntry] = [...scheduled.entries()][0]
-  assert.equal(resetEntry.delay, 1000)
-  scheduled.delete(resetId)
-  resetEntry.fn()
-
-  // 6. Receiving MsgCommonServerDisconnect (requestId=0) disables auto-reconnect and cancels any pending timer on close.
-  const kickedWs = instances[instances.length - 1]
-  kickedWs.readyState = MockWebSocket.OPEN
-  kickedWs.emit('open')
-  const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
-  kickedWs.emit('message', { data: frameBytes(0, disconnectBytes) })
-  assert.equal(manager.checkCanAutoReconnect(), false)
-  kickedWs.emit('close')
-  assert.equal(scheduled.size, 0)
-  manager.setFeedbackHandler(null)
 })
 
 test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, and cancels idempotently', async () => {

@@ -257,10 +257,15 @@ function createIsolatedAppCore(options = {}) {
         chatMessages.push({ content, toCategory, toTarget })
         events.push('Chat_Gateway.reqChatAddMessage')
       },
+      reqGetAllMessages: async () => ({ ok: true }),
+      reqGetAllReadProgressList: async () => ({ ok: true }),
       resetForTest: () => {
         ++chatGatewayResetCalls
         events.push('Chat_Gateway.resetForTest')
       },
+    },
+    Chat_Store: {
+      getSnapshot: () => ({ hasSyncedMessages: false }),
     },
     Chat_Provider: {
       resetRefreshCooldown: () => {
@@ -318,9 +323,18 @@ function createIsolatedAppCore(options = {}) {
       RoomInfoResource: { load: async () => null },
       JoinedRoomIdArrayResource: { load: async () => null },
     },
+    AutoTourneys_Mains_Provider: {
+      TourneyInfoResource: { load: async () => null },
+      FullMapInfoResource: { load: async () => null },
+    },
     AutoTourneys_Rooms_Provider: {
       RoomInfoResource: { load: async () => null },
       JoinedRoomIdArrayResource: { load: async () => null },
+    },
+    Campaigns_Mains_Provider: {
+      EnabledCampaignIdArrayResource: { load: async () => null },
+      CampaignInfoResource: { load: async () => null },
+      CampaignMapTimestampDictResource: { load: async () => null },
     },
     WatchWar_Model_WwModel: {
       WatchIncomingInfoResource: { invalidateAll: () => {} },
@@ -586,7 +600,6 @@ function createIsolatedAppCore(options = {}) {
     'CoopCustomRoom_Model_CcrProxy',
     'WatchWar_Model_WwProxy',
     'ReplayWar_Model_RwProxy',
-    'ReplayWar_Model_RwModel',
     'HalfwayReplayWar_Model_HrwModel',
     'SinglePlayerMode_Model_SpmProxy',
     'SinglePlayerWars_ProviderForUnifiedWar',
@@ -609,6 +622,11 @@ function createIsolatedAppCore(options = {}) {
     rawInternal[name] = {
       init: () => { events.push(`${name}.init`) },
     }
+  }
+
+  rawInternal.ReplayWar_Model_RwModel = {
+    init: () => { events.push('ReplayWar_Model_RwModel.init') },
+    ReplayIdSetResource: { load: async () => null },
   }
 
   rawInternal.Common_Model_CommonModel = {

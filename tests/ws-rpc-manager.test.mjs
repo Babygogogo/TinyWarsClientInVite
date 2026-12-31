@@ -190,6 +190,7 @@ test('WebsocketConnection negotiates tw-rpc-v1 subprotocol and rejects mismatche
   const networkEvents = []
   const unsub = env.dispatcher.addEventListener('NetworkConnected', () => networkEvents.push('connected'))
   try {
+    env.manager.setReconnectRandomForTest(() => 0.5)
     assert.equal(env.wsMod.RPC_SUBPROTOCOL, 'tw-rpc-v1')
     assert.equal(env.wsMod.FRAME_HEADER_BYTES, 4)
 
@@ -206,6 +207,7 @@ test('WebsocketConnection negotiates tw-rpc-v1 subprotocol and rejects mismatche
     assert.equal([...env.timers.timeouts.values()][0].delay, 1000)
     assert.equal(env.calls.error.some(args => String(args[0]).includes('subprotocol mismatch')), true)
   } finally {
+    env.manager.setReconnectRandomForTest(null)
     unsub()
   }
 })

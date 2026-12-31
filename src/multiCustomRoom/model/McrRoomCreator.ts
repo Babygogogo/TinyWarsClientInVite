@@ -62,32 +62,35 @@ export class McrRoomCreator extends MultiPlayerRooms_RoomCreatorBase.RoomCreator
     }
 
     private resetDataByTemplateWarRuleId(templateWarRuleId: number | null): void {
-        const mapRawData        = this.getMapRawData();
-        const settingsForCommon = this.getSettingsForCommon();
-        if (templateWarRuleId == null) {
-            settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.createDefault(
-                mapRawData.getPlayersCountUnneutral(),
-                this.getGcData(),
-            ));
-        } else {
-            settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.create({
-                templateWarRule           : Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(r => r.getRuleId() === templateWarRuleId)),
-                warEventFullData          : mapRawData.getWarEventFullData(),
-                allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
-                taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
-            }));
-        }
+        this._batchNotify(() => {
+            const mapRawData        = this.getMapRawData();
+            const settingsForCommon = this.getSettingsForCommon();
+            if (templateWarRuleId == null) {
+                settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.createDefault(
+                    mapRawData.getPlayersCountUnneutral(),
+                    this.getGcData(),
+                ));
+            } else {
+                settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.create({
+                    templateWarRule           : Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(r => r.getRuleId() === templateWarRuleId)),
+                    warEventFullData          : mapRawData.getWarEventFullData(),
+                    allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
+                    taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
+                }));
+            }
 
-        const warRuleCommonData     = Helpers_Misc.getExisted(this.getInstanceWarRule().getWarRuleCommonData());
-        const availableCoIdArray    = [...PlayerRules_Utils.getFinalMcwHumanCoIdSet({
-            playerRule        : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, this.getSelfPlayerIndex()),
-            gameConfiguration : this.getGcData(),
-            hasFogByDefault   : warRuleCommonData.getHasFogByDefault(),
-            includeRandom     : true,
-        })];
-        if (availableCoIdArray.indexOf(this.getSelfCoId()) < 0) {
-            this.setSelfCoId(Cos_Utils.pickRandomCo(availableCoIdArray));
-        }
+            const warRuleCommonData     = Helpers_Misc.getExisted(this.getInstanceWarRule().getWarRuleCommonData());
+            const availableCoIdArray    = [...PlayerRules_Utils.getFinalMcwHumanCoIdSet({
+                playerRule        : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, this.getSelfPlayerIndex()),
+                gameConfiguration : this.getGcData(),
+                hasFogByDefault   : warRuleCommonData.getHasFogByDefault(),
+                includeRandom     : true,
+            })];
+            if (availableCoIdArray.indexOf(this.getSelfCoId()) < 0) {
+                this.setSelfCoId(Cos_Utils.pickRandomCo(availableCoIdArray));
+            }
+            this.notifyChanged();
+        });
     }
     public tickTemplateWarRuleId(): void {
         const currTemplateWarRuleId = this.getInstanceWarRule().getTemplateWarRuleId();

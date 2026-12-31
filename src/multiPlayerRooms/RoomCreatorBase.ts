@@ -32,9 +32,56 @@ export abstract class RoomCreatorBase {
 
     private readonly _bootTimerParams   = BootTimers_Constants.DefaultParams.concat();
 
+    private readonly _listeners         = new Set<() => void>();
+    private _revision                   = 0;
+    private _batchDepth                 = 0;
+    private _batchDirty                 = false;
+
     public constructor(gcData: GameConfigs_GameConfig.GameConfig, settingsForCommon: SettingsForCommon) {
         this._gcData            = gcData;
         this._settingsForCommon = settingsForCommon;
+    }
+
+    public subscribe(listener: () => void): () => void {
+        this._listeners.add(listener);
+        let unsubscribed = false;
+        return () => {
+            if (unsubscribed) {
+                return;
+            }
+            unsubscribed = true;
+            this._listeners.delete(listener);
+        };
+    }
+    public getRevision(): number {
+        return this._revision;
+    }
+    public notifyChanged(): void {
+        if (this._batchDepth > 0) {
+            this._batchDirty = true;
+            return;
+        }
+        ++this._revision;
+        if (this._listeners.size === 0) {
+            return;
+        }
+        for (const listener of [...this._listeners]) {
+            if (this._listeners.has(listener)) {
+                listener();
+            }
+        }
+    }
+    protected _batchNotify<T>(fn: () => T): T {
+        ++this._batchDepth;
+        try {
+            return fn();
+        } finally {
+            --this._batchDepth;
+            if ((this._batchDepth === 0) && (this._batchDirty)) {
+                this._batchDirty = false;
+                this.notifyChanged();
+            }
+        }
     }
 
     public getGcData(): GameConfigs_GameConfig.GameConfig {
@@ -54,6 +101,7 @@ export abstract class RoomCreatorBase {
         if (playerIndex !== this.getSelfPlayerIndex()) {
             this._selfPlayerIndex = playerIndex;
             Notifications_Dispatcher.dispatch("RoomCreator_SelfPlayerIndexChanged");
+            this.notifyChanged();
         }
     }
 
@@ -64,6 +112,7 @@ export abstract class RoomCreatorBase {
         if (this.getSelfCoId() !== coId) {
             this._selfCoId = coId;
             Notifications_Dispatcher.dispatch("RoomCreator_SelfCoIdChanged");
+            this.notifyChanged();
         }
     }
 
@@ -74,6 +123,7 @@ export abstract class RoomCreatorBase {
         if (skinId !== this.getSelfUnitAndTileSkinId()) {
             this._selfUnitAndTileSkinId = skinId;
             Notifications_Dispatcher.dispatch("RoomCreator_SelfSkinIdChanged");
+            this.notifyChanged();
         }
     }
 
@@ -81,26 +131,39 @@ export abstract class RoomCreatorBase {
         return this._warName;
     }
     public setWarName(name: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>): void {
-        this._warName = name;
+        if (this._warName !== name) {
+            this._warName = name;
+            this.notifyChanged();
+        }
     }
 
     public getWarPassword(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<string> {
         return this._warPassword;
     }
     public setWarPassword(password: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>): void {
-        this._warPassword = password;
+        if (this._warPassword !== password) {
+            this._warPassword = password;
+            this.notifyChanged();
+        }
     }
 
     public getWarComment(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<string> {
         return this._warComment;
     }
     public setWarComment(comment: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>): void {
-        this._warComment = comment;
+        if (this._warComment !== comment) {
+            this._warComment = comment;
+            this.notifyChanged();
+        }
     }
 
     public setBootTimerParams(newParams: number[]): void {
         const arr = this.getBootTimerParams();
+        if ((arr.length === newParams.length) && (arr.every((v, i) => v === newParams[i]))) {
+            return;
+        }
         arr.splice(0, arr.length, ...newParams);
+        this.notifyChanged();
     }
     public getBootTimerParams(): number[] {
         return this._bootTimerParams;
@@ -123,7 +186,11 @@ export abstract class RoomCreatorBase {
                 this.tickBootTimerType();
             } else {
                 const newIndex  = index + 1;
-                params[1]       = newIndex < REGULAR_TIME_LIMITS.length ? REGULAR_TIME_LIMITS[newIndex] : REGULAR_TIME_LIMITS[0];
+                const nextValue = newIndex < REGULAR_TIME_LIMITS.length ? REGULAR_TIME_LIMITS[newIndex] : REGULAR_TIME_LIMITS[0];
+                if (params[1] !== nextValue) {
+                    params[1] = nextValue;
+                    this.notifyChanged();
+                }
             }
         }
     }

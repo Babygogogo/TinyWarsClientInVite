@@ -50,6 +50,7 @@ test('DomainReadModelRegistry.handleReconnected marks volatile resources stale (
 function createReconnectAppCoreHarness() {
   const calls = []
   let isLoggedIn = false
+  let chatHasSyncedMessages = false
   let reloginResult = 'succeeded'
   let reloginImpl = null
 
@@ -114,7 +115,22 @@ function createReconnectAppCoreHarness() {
     LocalData_DeprecatedStorage: { init: async () => {} },
     GameConfigs_Gateway: { init: () => {} },
     GameConfigs_Provider: { init: () => {} },
-    Chat_Gateway: { init: () => {}, reqChatAddMessage: () => {}, resetForTest: () => {} },
+    Chat_Gateway: {
+      init: () => {},
+      reqChatAddMessage: () => {},
+      reqGetAllMessages: async (_options, rpcOptions) => {
+        calls.push(`Chat.reqGetAllMessages:${rpcOptions?.silentErrorToast === true}`)
+        return { ok: true }
+      },
+      reqGetAllReadProgressList: async (rpcOptions) => {
+        calls.push(`Chat.reqGetAllReadProgressList:${rpcOptions?.silentErrorToast === true}`)
+        return { ok: true }
+      },
+      resetForTest: () => {},
+    },
+    Chat_Store: {
+      getSnapshot: () => ({ hasSyncedMessages: chatHasSyncedMessages }),
+    },
     Chat_Provider: { resetRefreshCooldown: () => { calls.push('Chat_Provider.resetRefreshCooldown') } },
     Users_Model: {
       init: () => {},
@@ -198,12 +214,37 @@ function createReconnectAppCoreHarness() {
         load: async (key, force) => { calls.push(`Mmr.JoinedRoomIdArray.load:${key}:${force}`) },
       },
     },
+    AutoTourneys_Mains_Provider: {
+      TourneyInfoResource: {
+        load: async (key, force) => { calls.push(`Atr.TourneyInfo.load:${key}:${force}`) },
+      },
+      FullMapInfoResource: {
+        load: async (key, force) => { calls.push(`Atr.FullMapInfo.load:${key}:${force}`) },
+      },
+    },
     AutoTourneys_Rooms_Provider: {
       RoomInfoResource: {
         load: async (key, force) => { calls.push(`Atr.RoomInfo.load:${key}:${force}`) },
       },
       JoinedRoomIdArrayResource: {
         load: async (key, force) => { calls.push(`Atr.JoinedRoomIdArray.load:${key}:${force}`) },
+      },
+    },
+    Campaigns_Mains_Provider: {
+      EnabledCampaignIdArrayResource: {
+        load: async (key, force) => { calls.push(`Campaign.EnabledCampaignIdArray.load:${key}:${force}`) },
+      },
+      CampaignInfoResource: {
+        load: async (key, force) => { calls.push(`Campaign.CampaignInfo.load:${key}:${force}`) },
+      },
+      CampaignMapTimestampDictResource: {
+        load: async (key, force) => { calls.push(`Campaign.CampaignMapTimestampDict.load:${key}:${force}`) },
+      },
+    },
+    ReplayWar_Model_RwModel: {
+      init: () => {},
+      ReplayIdSetResource: {
+        load: async (key, force) => { calls.push(`Rw.ReplayIdSet.load:${key}:${force}`) },
       },
     },
     WatchWar_Model_WwModel: {
@@ -306,7 +347,6 @@ function createReconnectAppCoreHarness() {
     'MultiFreeRoom_Model_MfrProxy',
     'CoopCustomRoom_Model_CcrProxy',
     'ReplayWar_Model_RwProxy',
-    'ReplayWar_Model_RwModel',
     'HalfwayReplayWar_Model_HrwModel',
     'SinglePlayerMode_Model_SpmProxy',
     'SinglePlayerWars_ProviderForUnifiedWar',
@@ -360,7 +400,9 @@ function createReconnectAppCoreHarness() {
     core: internal.AppSessions_AppCore,
     nav: internal.AppSessions_NavigationStore,
     dispatcher: internal.Notifications_Dispatcher,
+    uiBridge: internal.UiBridges_AppUiBridge,
     setLoggedIn: v => { isLoggedIn = v },
+    setChatHasSyncedMessages: v => { chatHasSyncedMessages = v },
     setReloginResult: r => { reloginResult = r },
     setReloginImpl: fn => { reloginImpl = fn },
   }
@@ -497,6 +539,40 @@ test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes activ
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Spm.AllSlotTimestamps.load:null:true'],
     },
     {
+      route: { type: 'RwReplayList' },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Rw.ReplayIdSet.load:null:true'],
+    },
+    {
+      route: { type: 'CampaignCreateCampaigns' },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Campaign.EnabledCampaignIdArray.load:null:true'],
+    },
+    {
+      route: { type: 'CampaignCreateMaps', campaignId: 77 },
+      expected: [
+        'Rlw.recoverOnReconnect',
+        'Registry.handleReconnected',
+        'Campaign.CampaignInfo.load:77:true',
+        'Campaign.CampaignMapTimestampDict.load:77:true',
+      ],
+    },
+    {
+      route: { type: 'PreviewMapList', mode: 'Atr', tourneyId: 88 },
+      expected: [
+        'Rlw.recoverOnReconnect',
+        'Registry.handleReconnected',
+        'Atr.TourneyInfo.load:88:true',
+        'Atr.FullMapInfo.load:88:true',
+      ],
+    },
+    {
+      route: { type: 'PreviewMapList', mode: 'Mrr', hasFog: false },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected'],
+    },
+    {
+      route: { type: 'PreviewMapList', mode: 'Mmr', hasFog: true },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected'],
+    },
+    {
       route: { type: 'Lobby' },
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected'],
     },
@@ -510,6 +586,59 @@ test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes activ
   }
 
   h.core.resetForTest()
+})
+
+test('AppCore reconnect silently syncs incremental chat only when hasSyncedMessages or chat panel is open', async () => {
+  const h = createReconnectAppCoreHarness()
+  try {
+    await h.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+    })
+    h.core.markEnteredLobby()
+    h.setLoggedIn(true)
+    h.nav.resetRoute({ type: 'Lobby' }, { force: true })
+
+    // Neither synced nor open: skip silent chat requests.
+    h.setChatHasSyncedMessages(false)
+    h.uiBridge.setHandler({ isChatPanelOpen: () => false })
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserLogin')
+    assert.deepEqual(h.calls, ['Rlw.recoverOnReconnect', 'Registry.handleReconnected'])
+
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserSilentLogin')
+    assert.deepEqual(h.calls, ['Rlw.recoverOnReconnect', 'Registry.handleReconnected'])
+
+    // hasSyncedMessages === true: silently sync messages and read progress.
+    h.setChatHasSyncedMessages(true)
+    h.uiBridge.setHandler({ isChatPanelOpen: () => false })
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserLogin')
+    assert.deepEqual(h.calls, [
+      'Rlw.recoverOnReconnect',
+      'Registry.handleReconnected',
+      'Chat.reqGetAllMessages:true',
+      'Chat.reqGetAllReadProgressList:true',
+    ])
+
+    // isChatPanelOpen() === true (even before first sync): silently sync messages and read progress.
+    h.setChatHasSyncedMessages(false)
+    h.uiBridge.setHandler({ isChatPanelOpen: () => true })
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserLogin')
+    assert.deepEqual(h.calls, [
+      'Rlw.recoverOnReconnect',
+      'Registry.handleReconnected',
+      'Chat.reqGetAllMessages:true',
+      'Chat.reqGetAllReadProgressList:true',
+    ])
+  } finally {
+    h.uiBridge.resetHandler()
+    h.core.resetForTest()
+  }
 })
 
 async function flushMicrotasks(count = 6) {

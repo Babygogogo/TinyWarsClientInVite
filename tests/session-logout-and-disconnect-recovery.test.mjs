@@ -1081,6 +1081,7 @@ test('CrossTabSync BroadcastChannel + window.storage coexist with rotated SavedS
 test('Guest auto-relogin VM flow: missing/invalid sessionToken falls back to MsgUserSilentLogin(isAutoRelogin=true), transient failure preserves token, invalid/banned resets to Login', async () => {
   const env = await createCoreTestEnv()
   try {
+    env.netMgr.setReconnectRandomForTest(() => 0.5)
     const { ServerErrorCode } = env.internal.Utils_ServerErrorCode
     env.netMgr.init()
     const ws1 = env.instances.at(-1)
@@ -1243,6 +1244,7 @@ test('Guest auto-relogin VM flow: missing/invalid sessionToken falls back to Msg
     assert.equal(env.usersModel.getSelfSilentLoginToken(), null)
     assert.equal(env.navStore.getCurrentRoute().type, 'Login')
   } finally {
+    env.netMgr.setReconnectRandomForTest(null)
     env.cleanup()
   }
 })
