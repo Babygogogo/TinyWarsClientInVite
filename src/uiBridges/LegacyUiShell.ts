@@ -9,6 +9,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     type GamePanels_Types,
+    Helpers_InputGate,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -23,6 +24,7 @@ import {
     UiBridges_LegacyScenePanelSync,
     UiBridges_LegacyUiBridgeAdapter,
     UiBridges_PanelOverrideRegistry,
+    Ui_Components_UiTextInput,
 } from "../internalLegacy.ts";
 import allSkinsUrl from "../assets/resource/AllSkins.json?url&no-inline";
 
@@ -70,6 +72,8 @@ let _releaseRenderLease: (() => void) | null = null;
 let _unsubscribeActiveLegacyPanelCount: (() => void) | null = null;
 let _unsubscribeSceneSync: (() => void) | null = null;
 let _releaseLegacyModalBackHandler: (() => void) | null = null;
+let _unsubscribePointerBlocked: (() => void) | null = null;
+let _removeReactFocusInListener: (() => void) | null = null;
 let _installedUiBridgeAdapter = false;
 let _installedWarHudCoordinator = false;
 let _hybridWarHudCoordinatorActive = false;
@@ -80,6 +84,28 @@ let _savedHybridCameraSnapshot: Stages_BoardHost.BoardCameraSnapshot | null = nu
 
 export function getInstalledMode(): UiBridges_LegacyRuntime.LegacyShellMode | null {
     return _installedMode;
+}
+
+function _blurActiveLegacyInputSafely(): void {
+    Ui_Components_UiTextInput?.blurActiveInput?.();
+}
+
+function _isNodeInsideRoot(root: HTMLElement | null, target: EventTarget): boolean {
+    if (root == null) {
+        return false;
+    }
+    if (target === root) {
+        return true;
+    }
+    return (typeof root.contains === "function") && root.contains(target as Node);
+}
+
+function _isEventTargetInsideReactRoots(target: EventTarget | null): boolean {
+    if (target == null) {
+        return false;
+    }
+    return _isNodeInsideRoot(Stages_DomHost.getUiRoot(), target)
+        || _isNodeInsideRoot(Stages_DomHost.getModalRoot(), target);
 }
 
 function _restoreHybridScreenAdapterMode(): void {
@@ -169,6 +195,33 @@ export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOpti
         _installedWarHudCoordinator = true;
     }
 
+    _unsubscribePointerBlocked = Helpers_InputGate.subscribePointerBlocked(isBlocked => {
+        if (_isInstalled && isBlocked) {
+            _blurActiveLegacyInputSafely();
+        }
+    });
+    if (Helpers_InputGate.isPointerBlocked()) {
+        _blurActiveLegacyInputSafely();
+    }
+    if ((typeof document !== "undefined") && (typeof document.addEventListener === "function")) {
+        const onDocumentFocusIn = (event: FocusEvent): void => {
+            if (_isInstalled && _isEventTargetInsideReactRoots(event?.target ?? null)) {
+                _blurActiveLegacyInputSafely();
+            }
+        };
+        document.addEventListener("focusin", onDocumentFocusIn, true);
+        let isRemoved = false;
+        _removeReactFocusInListener = () => {
+            if (isRemoved) {
+                return;
+            }
+            isRemoved = true;
+            if (typeof document.removeEventListener === "function") {
+                document.removeEventListener("focusin", onDocumentFocusIn, true);
+            }
+        };
+    }
+
     if (isFull) {
         _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-shell");
     } else {
@@ -188,6 +241,16 @@ export function uninstallForTest(): void {
     }
     _isInstalled   = false;
     _installedMode = null;
+
+    const unsubscribePointerBlocked = _unsubscribePointerBlocked;
+    _unsubscribePointerBlocked = null;
+    unsubscribePointerBlocked?.();
+
+    const removeReactFocusInListener = _removeReactFocusInListener;
+    _removeReactFocusInListener = null;
+    removeReactFocusInListener?.();
+
+    _blurActiveLegacyInputSafely();
 
     const unsubscribeActiveLegacyPanelCount = _unsubscribeActiveLegacyPanelCount;
     _unsubscribeActiveLegacyPanelCount = null;
@@ -328,6 +391,7 @@ export async function syncHybridSceneRoute(
 }
 
 export async function clearHybridScene(): Promise<void> {
+    _blurActiveLegacyInputSafely();
     _syncHybridWarHudCoordinator(false);
     await UiBridges_LegacyScenePanelSync.clearScene();
 }

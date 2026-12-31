@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { loadInternalModules } from "./helpers/load-modules.mjs";
+import { loadInternalModules, loadLegacyInternalModules } from "./helpers/load-modules.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const srcDir = path.join(root, "src");
@@ -497,6 +497,13 @@ function createLegacyShellModeHarness(options = {}) {
         },
         AppSessions_ClientErrorReporter : { reportBootstrapError : () => false },
         UiBridges_AppUiBridge           : { confirmAsync : async () => false },
+        Helpers_InputGate               : {
+            subscribePointerBlocked : () => () => {},
+            isPointerBlocked        : () => false,
+        },
+        Ui_Components_UiTextInput : {
+            blurActiveInput : () => false,
+        },
     };
 
     const leaseCountsByOwner = new Map();
@@ -3080,6 +3087,13 @@ test("End-to-end hybrid route handoff integrates LegacyRuntime, LegacyUiShell, L
             },
         },
         GamePanels_Dict : { getDict : () => dict },
+        Helpers_InputGate : {
+            subscribePointerBlocked : () => () => {},
+            isPointerBlocked        : () => false,
+        },
+        Ui_Components_UiTextInput : {
+            blurActiveInput : () => false,
+        },
     };
 
     internal.Stages_EgretHost = {
@@ -3283,5 +3297,302 @@ test("End-to-end hybrid route handoff integrates LegacyRuntime, LegacyUiShell, L
         registry.resetForTest();
         activeWar.clearActiveWar();
         nav.resetForTest();
+    }
+});
+
+test("LegacyUiShell auto-blurs active Legacy UiTextInput via InputGate, React root focusin, clearHybridScene, and uninstallForTest", async () => {
+    const events = [];
+    const createMockNode = (id) => {
+        const node = {
+            id       : id,
+            children : [],
+            style    : {
+                visibility    : "",
+                pointerEvents : "none",
+                zIndex        : "",
+            },
+            appendChild : (child) => {
+                node.children.push(child);
+                return child;
+            },
+            contains : (target) => {
+                if (target === node) {
+                    return true;
+                }
+                return node.children.some((child) => child.contains(target));
+            },
+        };
+        return node;
+    };
+
+    const uiRoot = createMockNode("tw-ui-root");
+    const uiInput = uiRoot.appendChild(createMockNode("react-ui-input"));
+    const modalRoot = createMockNode("tw-modal-root");
+    const modalInput = modalRoot.appendChild(createMockNode("react-modal-input"));
+    const textInputContainer = createMockNode("TextInputContainer");
+    const textInputChild = textInputContainer.appendChild(createMockNode("legacy-dom-input"));
+    const body = createMockNode("body");
+    const unrelated = createMockNode("unrelated");
+
+    const focusInCaptureListeners = new Set();
+    const documentObj = {
+        body             : body,
+        activeElement    : null,
+        addEventListener : (type, listener, useCapture) => {
+            if (type === "focusin" && useCapture === true) {
+                focusInCaptureListeners.add(listener);
+            }
+        },
+        removeEventListener : (type, listener, useCapture) => {
+            if (type === "focusin" && useCapture === true) {
+                focusInCaptureListeners.delete(listener);
+            }
+        },
+        getElementById : (id) => {
+            if (id === "tw-ui-root") return uiRoot;
+            if (id === "tw-modal-root") return modalRoot;
+            if (id === "TextInputContainer") return textInputContainer;
+            return null;
+        },
+        querySelector : () => null,
+        createElement : () => createMockNode("el"),
+    };
+    const emitFocusIn = (target) => {
+        const event = {
+            type   : "focusin",
+            target : target,
+        };
+        for (const listener of Array.from(focusInCaptureListeners)) {
+            listener(event);
+        }
+    };
+
+    let blurCalls = 0;
+    const internal = {
+        Keyboard_KbManager : {
+            pushBlocker : () => () => {},
+        },
+        GamePanels_Manager : {
+            setYieldExemptPanelIds() {},
+            setModalExemptPanelIds() {},
+            clearLegacyForegroundPanelReport() {},
+            triggerTopLegacyModalBack       : () => "none",
+            getActiveLegacyPanelCount       : () => 0,
+            subscribeActiveLegacyPanelCount : () => () => {},
+        },
+        AppSessions_NavigationBackController : {
+            setLegacyModalBackHandler : () => () => {},
+        },
+        AppSessions_LocalSettingsController : { setStageScaleApplier() {} },
+        BaseWar_View_BwWarHudCoordinator    : {
+            init() {},
+            uninstallForTest() {},
+        },
+        UiBridges_LegacyUiBridgeAdapter : {
+            install() {},
+            uninstallForTest() {},
+        },
+        UiBridges_LegacyScenePanelSync : {
+            install    : () => () => {},
+            clearScene : async () => {
+                events.push("clearScene");
+            },
+        },
+        Stages_EgretHost : {
+            acquireRenderLease : () => () => {},
+            applyStageScale() {},
+            setScreenAdapterMode() {},
+            isBooted            : () => true,
+            ensureLegacyUiReady : async () => {},
+        },
+        Stages_StageManager : {
+            getScreenAdapterMode : () => "viewport",
+        },
+        Stages_BoardHost : {
+            captureCameraSnapshot : () => null,
+            restoreCameraSnapshot : () => false,
+        },
+        LocalData_Storage : {
+            getStageScale : () => 100,
+        },
+        UiBridges_MapPreviewBridge : {
+            getSnapshot : () => ({
+                isOpen        : false,
+                isReady       : false,
+                transformId   : 0,
+                safeAreaStage : {
+                    left : 0, right : 0, top : 0, bottom : 0,
+                },
+                backdropEnabled : false,
+                revision        : 0,
+            }),
+            subscribe : () => () => {},
+        },
+        UiBridges_PanelOverrideRegistry : {
+            hasOverride : () => false,
+        },
+        ResManager : {
+            setLegacySkinsUrl() {},
+        },
+        Ui_Components_UiTextInput : {
+            blurActiveInput : () => {
+                ++blurCalls;
+                events.push("blurActiveInput");
+                return true;
+            },
+        },
+    };
+
+    for (const [name, filename] of [
+        ["AuxiliaryTypes_ExternalStore", "auxiliaryTypes/ExternalStore.ts"],
+        ["UiBridges_CanvasSurfaceBridge", "uiBridges/CanvasSurfaceBridge.ts"],
+        ["Helpers_InputGate", "helpers/InputGate.ts"],
+        ["Stages_DomHost", "stages/DomHost.ts"],
+        ["UiBridges_LegacyUiShell", "uiBridges/LegacyUiShell.ts"],
+    ]) {
+        const compiled = ts.transpileModule(
+            readFileSync(path.join(srcDir, filename), "utf8"),
+            {
+                compilerOptions : {
+                    target : ts.ScriptTarget.ES2023,
+                    module : ts.ModuleKind.CommonJS,
+                },
+            },
+        ).outputText;
+        const ctx = {
+            exports  : {},
+            document : documentObj,
+            console  : {
+                ...console,
+                warn  : () => {},
+                error : () => {},
+            },
+            Error   : Error,
+            Map     : Map,
+            Set     : Set,
+            Array   : Array,
+            Object  : Object,
+            Boolean : Boolean,
+            Promise : Promise,
+            require : (specifier) => {
+                if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                    return { default : "/assets/AllSkins-mock.json" };
+                }
+                assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
+                return internal;
+            },
+        };
+        vm.runInNewContext(compiled, ctx);
+        internal[name] = ctx.exports;
+    }
+
+    const inputGate = internal.Helpers_InputGate;
+    const domHost = internal.Stages_DomHost;
+    const shell = internal.UiBridges_LegacyUiShell;
+
+    try {
+        // 1. Pre-existing pointer blocker triggers immediate blur on install().
+        const releasePreExisting = inputGate.pushPointerBlocker();
+        assert.equal(inputGate.isPointerBlocked(), true);
+        shell.install({ mode : "hybrid" });
+        assert.equal(blurCalls, 1);
+        assert.equal(focusInCaptureListeners.size, 1);
+
+        // Releasing pre-existing blocker does not blur again.
+        releasePreExisting();
+        assert.equal(blurCalls, 1);
+
+        // 2. pushPointerBlocker() triggers on false -> true only (nested acquire and releases do not trigger).
+        const releasePtr1 = inputGate.pushPointerBlocker();
+        assert.equal(blurCalls, 2);
+        const releasePtr2 = inputGate.pushPointerBlocker();
+        assert.equal(blurCalls, 2);
+        releasePtr1();
+        releasePtr2();
+        assert.equal(blurCalls, 2);
+
+        // 3. pushModalBlocker() triggers on false -> true only.
+        const releaseModal = inputGate.pushModalBlocker();
+        assert.equal(blurCalls, 3);
+        releaseModal();
+        assert.equal(blurCalls, 3);
+
+        // 4. Capture-phase focusin blurs for #tw-ui-root, #tw-modal-root, and descendants; ignores others.
+        emitFocusIn(uiRoot);
+        assert.equal(blurCalls, 4);
+        emitFocusIn(uiInput);
+        assert.equal(blurCalls, 5);
+        emitFocusIn(modalRoot);
+        assert.equal(blurCalls, 6);
+        emitFocusIn(modalInput);
+        assert.equal(blurCalls, 7);
+
+        emitFocusIn(textInputContainer);
+        emitFocusIn(textInputChild);
+        emitFocusIn(body);
+        emitFocusIn(unrelated);
+        emitFocusIn(null);
+        assert.equal(blurCalls, 7);
+
+        // 5. clearHybridScene() blurs strictly BEFORE LegacyScenePanelSync.clearScene().
+        events.length = 0;
+        await shell.clearHybridScene();
+        assert.deepEqual(events, ["blurActiveInput", "clearScene"]);
+        assert.equal(blurCalls, 8);
+
+        // 6. uninstallForTest() removes listeners, unsubscribes InputGate, and blurs once.
+        shell.uninstallForTest();
+        assert.equal(blurCalls, 9);
+        assert.equal(focusInCaptureListeners.size, 0);
+
+        // Repeated uninstallForTest(), blocker transitions, and focusin do not trigger blurActiveInput().
+        shell.uninstallForTest();
+        const releaseAfterUninstall = inputGate.pushPointerBlocker();
+        releaseAfterUninstall();
+        const releaseModalAfterUninstall = inputGate.pushModalBlocker();
+        releaseModalAfterUninstall();
+        emitFocusIn(uiInput);
+        emitFocusIn(modalInput);
+        assert.equal(blurCalls, 9);
+    } finally {
+        shell.uninstallForTest();
+        domHost.resetForTest();
+        inputGate.resetForTest();
+    }
+});
+
+test("LegacyUiShell integrates with real internalLegacy.ts barrel and real Ui_Components_UiTextInput without TDZ", async () => {
+    const loadLegacy = await loadLegacyInternalModules({
+        window : {
+            URL          : URL,
+            Number       : Number,
+            GAME_VERSION : "Legacy",
+        },
+    });
+    const shell = await loadLegacy(path.join(srcDir, "uiBridges", "LegacyUiShell.ts"));
+    const inputGate = await loadLegacy(path.join(srcDir, "helpers", "InputGate.ts"));
+    const uiTextInput = await loadLegacy(path.join(srcDir, "ui", "components", "UiTextInput.ts"));
+    const domHost = await loadLegacy(path.join(srcDir, "stages", "DomHost.ts"));
+
+    try {
+        assert.equal(typeof uiTextInput.hasActiveFocusedInput, "function");
+        assert.equal(typeof uiTextInput.blurActiveInput, "function");
+        assert.equal(uiTextInput.hasActiveFocusedInput(), false);
+        assert.equal(uiTextInput.blurActiveInput(), false);
+
+        domHost.setRuntimeAdapterForTest({
+            getEgretContainer : () => null,
+        });
+        shell.install({
+            mode           : "hybrid",
+            installDomHost : false,
+        });
+        const releaseBlocker = inputGate.pushPointerBlocker();
+        releaseBlocker();
+        shell.uninstallForTest();
+    } finally {
+        shell.uninstallForTest();
+        domHost.resetForTest();
+        inputGate.resetForTest();
     }
 });

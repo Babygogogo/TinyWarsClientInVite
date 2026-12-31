@@ -754,6 +754,13 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
             },
         },
         UiBridges_LegacyScenePanelSync      : { install : () => () => {} },
+        Helpers_InputGate                   : {
+            subscribePointerBlocked : () => () => {},
+            isPointerBlocked        : () => false,
+        },
+        Ui_Components_UiTextInput           : {
+            blurActiveInput : () => false,
+        },
     };
 
     let leaseCount = 0;
@@ -953,6 +960,13 @@ test("LegacyUiShell.install({ mode: 'full' }) and uninstallForTest() preserve ex
             uninstallForTest() {},
         },
         UiBridges_LegacyScenePanelSync : { install : () => () => {} },
+        Helpers_InputGate              : {
+            subscribePointerBlocked : () => () => {},
+            isPointerBlocked        : () => false,
+        },
+        Ui_Components_UiTextInput      : {
+            blurActiveInput : () => false,
+        },
         UiBridges_MapPreviewBridge     : {
             getSnapshot : () => ({
                 isOpen          : false,

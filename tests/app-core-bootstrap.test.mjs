@@ -1938,6 +1938,13 @@ function createLegacyShellHarness(overrides = {}) {
     ResManager: {
       setLegacySkinsUrl: () => {},
     },
+    Helpers_InputGate: {
+      subscribePointerBlocked: () => () => {},
+      isPointerBlocked: () => false,
+    },
+    Ui_Components_UiTextInput: {
+      blurActiveInput: () => false,
+    },
     Logger: {
       warn: (...args) => loggerWarnings.push(args),
       error: (...args) => consoleErrors.push(args),

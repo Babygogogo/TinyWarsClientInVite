@@ -130,6 +130,32 @@ function _deactivateTextInputContainer(input: UiTextInput): void {
     container.classList.remove(MobileBackdropActiveClassName);
 }
 
+export function hasActiveFocusedInput(): boolean {
+    return _activeFocusedInput != null;
+}
+
+export function blurActiveInput(): boolean {
+    const active = _activeFocusedInput;
+    if (active != null) {
+        active.blur();
+        if (_activeFocusedInput === active) {
+            _deactivateTextInputContainer(active);
+        }
+        return true;
+    }
+
+    const container = Stages_DomHost.getTextInputContainer();
+    if (container != null) {
+        const hasOrphanPointer  = container.style.pointerEvents === "auto";
+        const hasOrphanBackdrop = Boolean(container.classList?.contains(MobileBackdropActiveClassName));
+        if (hasOrphanPointer || hasOrphanBackdrop) {
+            container.style.pointerEvents = "none";
+            container.classList?.remove(MobileBackdropActiveClassName);
+        }
+    }
+    return false;
+}
+
 export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase implements Ui_Interfaces_IUiTextInput.IUiTextInput {
     private readonly _boundOnDomKeyDown = (e: KeyboardEvent) => {
         const dom = this._getDomInput();
@@ -447,7 +473,13 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
         this._setIsFocused(false);
         this._hasDispatchedFocusIn  = false;
 
-        this._getDomInput()?.blur();
+        const domInput = this._getDomInput();
+        if (domInput != null) {
+            const activeElement = (typeof document !== "undefined") ? (document.activeElement ?? null) : null;
+            if ((activeElement == null) || (activeElement === domInput)) {
+                domInput.blur();
+            }
+        }
         _deactivateTextInputContainer(this);    // 用于兜底，防止异常情况下界面完全卡死
         this._detachMobileViewportListeners();
         this._syncDomRenderAttrs();
