@@ -11,23 +11,38 @@ import type { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/
 import type { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 export interface AlertOptions {
-    getTitle          : () => string;
-    getContent        : () => string;
-    callback?         : () => unknown;
-    callbackOnClose?  : () => unknown;
+    getTitle              : () => string;
+    getContent            : () => string;
+    callback?             : () => unknown;
+    callbackOnClose?      : () => unknown;
+    preserveOnLoginReset? : boolean;
 }
 
 export interface ConfirmOptions {
-    getTitle?           : () => string;
-    getContent          : () => string;
-    callback            : () => unknown;
-    callbackOnCancel?   : () => unknown;
-    callbackOnClose?    : () => unknown;
-    getTextForConfirm?  : () => string;
-    getTextForCancel?   : () => string;
-    showButtonClose?    : boolean;
-    showRedConfirm?     : boolean;
+    getTitle?             : () => string;
+    getContent            : () => string;
+    callback              : () => unknown;
+    callbackOnCancel?     : () => unknown;
+    callbackOnClose?      : () => unknown;
+    getTextForConfirm?    : () => string;
+    getTextForCancel?     : () => string;
+    showButtonClose?      : boolean;
+    showRedConfirm?       : boolean;
+    preserveOnLoginReset? : boolean;
 }
+
+export interface ClearPendingDialogsOptions {
+    readonly preserveLoginReset? : boolean;
+    readonly clearActive?        : boolean;
+    readonly settleDropped?      : boolean;
+}
+
+export type DialogQueueSnapshot = Readonly<{
+    activeModalKind   : "alert" | "confirm" | null;
+    pendingModalCount : number;
+    hasActiveError    : boolean;
+    pendingErrorCount : number;
+}>;
 
 export interface BlockOptions {
     title   : string;
@@ -259,7 +274,7 @@ export interface AppUiBridgeHandler {
     showToastLang               : (textType: Lang_TextType.TextType) => void;
     showAlert                   : (options: AlertOptions) => void;
     showConfirm                 : (options: ConfirmOptions) => void;
-    showError                   : (content: string) => void;
+    showError                   : (content: string, onClose?: () => void) => void;
     openBlock                   : (options: BlockOptions) => void;
     closeBlock                  : () => void;
     showHelp                    : (options: HelpOptions) => void;
@@ -322,6 +337,32 @@ const _DEFAULT_HANDLER: AppUiBridgeHandler = {
     openRlwRunSummary         : () => {},
 };
 
+const MAX_PENDING_ERROR_QUEUE_SIZE = 5;
+
+interface QueuedAlertEntry {
+    readonly kind       : "alert";
+    readonly rawOptions : AlertOptions;
+    wrappedOptions      : AlertOptions;
+    settled             : boolean;
+}
+
+interface QueuedConfirmEntry {
+    readonly kind       : "confirm";
+    readonly rawOptions : ConfirmOptions;
+    wrappedOptions      : ConfirmOptions;
+    settled             : boolean;
+}
+
+type QueuedModalEntry = QueuedAlertEntry | QueuedConfirmEntry;
+
+interface QueuedErrorEntry {
+    readonly content               : string;
+    readonly rawOnClose?           : () => void;
+    readonly extraOnCloseCallbacks : Array<() => void>;
+    wrappedOnClose                 : () => void;
+    settled                        : boolean;
+}
+
 let _baseHandler: AppUiBridgeHandler = { ..._DEFAULT_HANDLER };
 let _handler: AppUiBridgeHandler     = { ..._DEFAULT_HANDLER };
 const _patchStack: Array<{ token: number; patch: Partial<AppUiBridgeHandler> }> = [];
@@ -329,6 +370,252 @@ let _nextPatchToken = 0;
 let _baseHandlerToken = 0;
 let _subscribedBlockStoreEpoch = -1;
 let _lastSyncedBlockSignature: string | null = null;
+let _activeModal: QueuedModalEntry | null = null;
+const _modalQueue: QueuedModalEntry[] = [];
+let _modalCallbackDepth = 0;
+let _isPumpingModalQueue = false;
+let _activeError: QueuedErrorEntry | null = null;
+const _errorQueue: QueuedErrorEntry[] = [];
+let _errorCallbackDepth = 0;
+let _isPumpingErrorQueue = false;
+
+function _invokeSafely(
+    callback?        : () => unknown,
+    onCallbackError? : (error: unknown) => void,
+): void {
+    if (callback == null) {
+        return;
+    }
+    try {
+        const result = callback();
+        if ((result != null) && (typeof (result as PromiseLike<unknown>).then === "function")) {
+            void Promise.resolve(result).catch((error: unknown) => {
+                onCallbackError?.(error);
+            });
+        }
+    } catch (error) {
+        onCallbackError?.(error);
+    }
+}
+
+function _resetDialogQueuesSilently(): void {
+    if (_activeModal != null) {
+        _activeModal.settled = true;
+        _activeModal = null;
+    }
+    for (const entry of _modalQueue) {
+        entry.settled = true;
+    }
+    _modalQueue.length = 0;
+    _modalCallbackDepth = 0;
+    _isPumpingModalQueue = false;
+
+    if (_activeError != null) {
+        _activeError.settled = true;
+        _activeError = null;
+    }
+    for (const entry of _errorQueue) {
+        entry.settled = true;
+    }
+    _errorQueue.length = 0;
+    _errorCallbackDepth = 0;
+    _isPumpingErrorQueue = false;
+}
+
+function _getModalDropCallback(entry: QueuedModalEntry): (() => unknown) | undefined {
+    return entry.kind === "confirm"
+        ? (entry.rawOptions.callbackOnClose ?? entry.rawOptions.callbackOnCancel)
+        : entry.rawOptions.callbackOnClose;
+}
+
+function _settleErrorEntryCallbacks(
+    entry            : QueuedErrorEntry,
+    onCallbackError? : (error: unknown) => void,
+): void {
+    _invokeSafely(entry.rawOnClose, onCallbackError);
+    for (const cb of [...entry.extraOnCloseCallbacks]) {
+        _invokeSafely(cb, onCallbackError);
+    }
+}
+
+function _createAlertEntry(rawOptions: AlertOptions): QueuedAlertEntry {
+    const entry: QueuedAlertEntry = {
+        kind           : "alert",
+        rawOptions     : rawOptions,
+        wrappedOptions : rawOptions,
+        settled        : false,
+    };
+    const settleAndRun = (fn?: () => unknown): unknown => {
+        if (entry.settled) {
+            return undefined;
+        }
+        entry.settled = true;
+        if (_activeModal === entry) {
+            _activeModal = null;
+        }
+        ++_modalCallbackDepth;
+        try {
+            return fn?.();
+        } finally {
+            --_modalCallbackDepth;
+            _pumpModalQueue();
+        }
+    };
+    entry.wrappedOptions = {
+        ...rawOptions,
+        callback        : () => settleAndRun(rawOptions.callback),
+        callbackOnClose : () => settleAndRun(rawOptions.callbackOnClose),
+    };
+    return entry;
+}
+
+function _createConfirmEntry(rawOptions: ConfirmOptions): QueuedConfirmEntry {
+    const entry: QueuedConfirmEntry = {
+        kind           : "confirm",
+        rawOptions     : rawOptions,
+        wrappedOptions : rawOptions,
+        settled        : false,
+    };
+    const settleAndRun = (fn?: () => unknown): unknown => {
+        if (entry.settled) {
+            return undefined;
+        }
+        entry.settled = true;
+        if (_activeModal === entry) {
+            _activeModal = null;
+        }
+        ++_modalCallbackDepth;
+        try {
+            return fn?.();
+        } finally {
+            --_modalCallbackDepth;
+            _pumpModalQueue();
+        }
+    };
+    entry.wrappedOptions = {
+        ...rawOptions,
+        callback         : () => settleAndRun(rawOptions.callback),
+        callbackOnCancel : () => settleAndRun(rawOptions.callbackOnCancel),
+        callbackOnClose  : () => settleAndRun(rawOptions.callbackOnClose),
+    };
+    return entry;
+}
+
+function _createErrorEntry(content: string, rawOnClose?: () => void): QueuedErrorEntry {
+    const entry: QueuedErrorEntry = {
+        content               : content,
+        rawOnClose            : rawOnClose,
+        extraOnCloseCallbacks : [],
+        wrappedOnClose        : () => {},
+        settled               : false,
+    };
+    entry.wrappedOnClose = (): void => {
+        if (entry.settled) {
+            return;
+        }
+        entry.settled = true;
+        if (_activeError === entry) {
+            _activeError = null;
+        }
+        ++_errorCallbackDepth;
+        try {
+            _settleErrorEntryCallbacks(entry);
+        } finally {
+            --_errorCallbackDepth;
+            _pumpErrorQueue();
+        }
+    };
+    return entry;
+}
+
+function _dispatchModalEntry(entry: QueuedModalEntry): void {
+    const handlerKey = entry.kind === "alert" ? "showAlert" : "showConfirm";
+    if (!_hasCustomHandler(handlerKey)) {
+        entry.settled = true;
+        ++_modalCallbackDepth;
+        try {
+            _invokeSafely(_getModalDropCallback(entry));
+        } finally {
+            --_modalCallbackDepth;
+        }
+        return;
+    }
+
+    _activeModal = entry;
+    try {
+        if (entry.kind === "alert") {
+            _handler.showAlert(entry.wrappedOptions);
+        } else {
+            _handler.showConfirm(entry.wrappedOptions);
+        }
+    } catch (error) {
+        entry.settled = true;
+        if (_activeModal === entry) {
+            _activeModal = null;
+        }
+        throw error;
+    }
+}
+
+function _pumpModalQueue(): void {
+    if (_isPumpingModalQueue || (_modalCallbackDepth > 0)) {
+        return;
+    }
+    _isPumpingModalQueue = true;
+    try {
+        while ((_activeModal == null) && (_modalCallbackDepth === 0) && (_modalQueue.length > 0)) {
+            const next = _modalQueue.shift()!;
+            if (next.settled) {
+                continue;
+            }
+            _dispatchModalEntry(next);
+        }
+    } finally {
+        _isPumpingModalQueue = false;
+    }
+}
+
+function _dispatchErrorEntry(entry: QueuedErrorEntry): void {
+    if (!_hasCustomHandler("showError")) {
+        entry.settled = true;
+        ++_errorCallbackDepth;
+        try {
+            _settleErrorEntryCallbacks(entry);
+        } finally {
+            --_errorCallbackDepth;
+        }
+        return;
+    }
+
+    _activeError = entry;
+    try {
+        _handler.showError(entry.content, entry.wrappedOnClose);
+    } catch (error) {
+        entry.settled = true;
+        if (_activeError === entry) {
+            _activeError = null;
+        }
+        throw error;
+    }
+}
+
+function _pumpErrorQueue(): void {
+    if (_isPumpingErrorQueue || (_errorCallbackDepth > 0)) {
+        return;
+    }
+    _isPumpingErrorQueue = true;
+    try {
+        while ((_activeError == null) && (_errorCallbackDepth === 0) && (_errorQueue.length > 0)) {
+            const next = _errorQueue.shift()!;
+            if (next.settled) {
+                continue;
+            }
+            _dispatchErrorEntry(next);
+        }
+    } finally {
+        _isPumpingErrorQueue = false;
+    }
+}
 
 export function getBaseHandlerToken(): number {
     return _baseHandlerToken;
@@ -447,6 +734,7 @@ function _createSettledPromise<T>(executor: (settle: (value: T) => void) => void
 }
 
 export function setHandler(handler: Partial<AppUiBridgeHandler> | null): void {
+    _resetDialogQueuesSilently();
     const nextBase: AppUiBridgeHandler = { ..._DEFAULT_HANDLER };
     if (handler != null) {
         _applyPartial(nextBase, handler);
@@ -502,16 +790,225 @@ export function showToastLang(textType: Lang_TextType.TextType): void {
     _handler.showToastLang(textType);
 }
 
+export function clearPendingDialogs(options?: ClearPendingDialogsOptions): void {
+    const preserveLoginReset = options?.preserveLoginReset ?? true;
+    const clearActive        = options?.clearActive ?? false;
+    const settleDropped      = options?.settleDropped ?? true;
+
+    const droppedModals: QueuedModalEntry[] = [];
+    if (
+        clearActive
+        && (_activeModal != null)
+        && (!(preserveLoginReset && (_activeModal.rawOptions.preserveOnLoginReset === true)))
+    ) {
+        droppedModals.push(_activeModal);
+        _activeModal = null;
+    }
+
+    const keptModals: QueuedModalEntry[] = [];
+    for (const entry of _modalQueue) {
+        if (preserveLoginReset && (entry.rawOptions.preserveOnLoginReset === true)) {
+            keptModals.push(entry);
+        } else {
+            droppedModals.push(entry);
+        }
+    }
+    _modalQueue.length = 0;
+    _modalQueue.push(...keptModals);
+
+    const droppedErrors: QueuedErrorEntry[] = [];
+    if (clearActive) {
+        if (_activeError != null) {
+            droppedErrors.push(_activeError);
+            _activeError = null;
+        }
+        if (_errorQueue.length > 0) {
+            droppedErrors.push(..._errorQueue);
+            _errorQueue.length = 0;
+        }
+    }
+
+    for (const entry of droppedModals) {
+        entry.settled = true;
+    }
+    for (const entry of droppedErrors) {
+        entry.settled = true;
+    }
+
+    if (settleDropped) {
+        if (droppedModals.length > 0) {
+            ++_modalCallbackDepth;
+            try {
+                for (const entry of droppedModals) {
+                    _invokeSafely(_getModalDropCallback(entry));
+                }
+            } finally {
+                --_modalCallbackDepth;
+            }
+        }
+        if (droppedErrors.length > 0) {
+            ++_errorCallbackDepth;
+            try {
+                for (const entry of droppedErrors) {
+                    _settleErrorEntryCallbacks(entry);
+                }
+            } finally {
+                --_errorCallbackDepth;
+            }
+        }
+    }
+
+    if ((_activeModal == null) && (_modalCallbackDepth === 0)) {
+        _pumpModalQueue();
+    }
+    if ((_activeError == null) && (_errorCallbackDepth === 0)) {
+        _pumpErrorQueue();
+    }
+}
+
+export function getDialogQueueSnapshot(): DialogQueueSnapshot {
+    return Object.freeze({
+        activeModalKind   : _activeModal?.kind ?? null,
+        pendingModalCount : _modalQueue.length,
+        hasActiveError    : _activeError != null,
+        pendingErrorCount : _errorQueue.length,
+    });
+}
+
+export function replayActiveModal(
+    kind           : "alert" | "confirm",
+    wrappedOptions : AlertOptions | ConfirmOptions,
+): boolean {
+    const entry = _activeModal;
+    if ((entry == null) || entry.settled || (entry.kind !== kind) || (entry.wrappedOptions !== wrappedOptions)) {
+        return false;
+    }
+    const handlerKey = kind === "alert" ? "showAlert" : "showConfirm";
+    if (!_hasCustomHandler(handlerKey)) {
+        settleActiveModalFallback(kind, wrappedOptions);
+        return false;
+    }
+    try {
+        if (entry.kind === "alert") {
+            _handler.showAlert(entry.wrappedOptions);
+        } else {
+            _handler.showConfirm(entry.wrappedOptions);
+        }
+    } catch (error) {
+        entry.settled = true;
+        if (_activeModal === entry) {
+            _activeModal = null;
+        }
+        throw error;
+    }
+    return true;
+}
+
+export function replayActiveError(wrappedOnClose?: () => void): boolean {
+    const entry = _activeError;
+    if ((entry == null) || entry.settled || (entry.wrappedOnClose !== wrappedOnClose)) {
+        return false;
+    }
+    if (!_hasCustomHandler("showError")) {
+        settleActiveErrorFallback(wrappedOnClose);
+        return false;
+    }
+    try {
+        _handler.showError(entry.content, entry.wrappedOnClose);
+    } catch (error) {
+        entry.settled = true;
+        if (_activeError === entry) {
+            _activeError = null;
+        }
+        throw error;
+    }
+    return true;
+}
+
+export function settleActiveModalFallback(
+    kind             : "alert" | "confirm",
+    wrappedOptions   : AlertOptions | ConfirmOptions,
+    onCallbackError? : (error: unknown) => void,
+): void {
+    const entry = _activeModal;
+    if ((entry == null) || entry.settled || (entry.kind !== kind) || (entry.wrappedOptions !== wrappedOptions)) {
+        return;
+    }
+    entry.settled = true;
+    _activeModal = null;
+    const fallbackCallback = entry.kind === "alert"
+        ? (entry.rawOptions.callbackOnClose ?? entry.rawOptions.callback)
+        : (entry.rawOptions.callbackOnClose ?? entry.rawOptions.callbackOnCancel);
+    ++_modalCallbackDepth;
+    try {
+        _invokeSafely(fallbackCallback, onCallbackError);
+    } finally {
+        --_modalCallbackDepth;
+        _pumpModalQueue();
+    }
+}
+
+export function settleActiveErrorFallback(
+    wrappedOnClose?  : () => void,
+    onCallbackError? : (error: unknown) => void,
+): void {
+    const entry = _activeError;
+    if ((entry == null) || entry.settled || (entry.wrappedOnClose !== wrappedOnClose)) {
+        return;
+    }
+    entry.settled = true;
+    _activeError = null;
+    ++_errorCallbackDepth;
+    try {
+        _settleErrorEntryCallbacks(entry, onCallbackError);
+    } finally {
+        --_errorCallbackDepth;
+        _pumpErrorQueue();
+    }
+}
+
 export function showAlert(options: AlertOptions): void {
-    _handler.showAlert(options);
+    if (!_hasCustomHandler("showAlert")) {
+        return;
+    }
+    _modalQueue.push(_createAlertEntry(options));
+    _pumpModalQueue();
 }
 
 export function showConfirm(options: ConfirmOptions): void {
-    _handler.showConfirm(options);
+    if (!_hasCustomHandler("showConfirm")) {
+        return;
+    }
+    _modalQueue.push(_createConfirmEntry(options));
+    _pumpModalQueue();
 }
 
-export function showError(content: string): void {
-    _handler.showError(content);
+export function showError(content: string, onClose?: () => void): void {
+    if (!_hasCustomHandler("showError")) {
+        return;
+    }
+    if ((_activeError != null) && (!_activeError.settled) && (_activeError.content === content)) {
+        if (onClose != null) {
+            _activeError.extraOnCloseCallbacks.push(onClose);
+        }
+        return;
+    }
+    const existingPending = _errorQueue.find(entry => (!entry.settled) && (entry.content === content));
+    if (existingPending != null) {
+        if (onClose != null) {
+            existingPending.extraOnCloseCallbacks.push(onClose);
+        }
+        return;
+    }
+    const isAtCapacity = _activeError != null
+        ? (_errorQueue.length >= MAX_PENDING_ERROR_QUEUE_SIZE)
+        : (_errorQueue.length > MAX_PENDING_ERROR_QUEUE_SIZE);
+    if (isAtCapacity) {
+        _invokeSafely(onClose);
+        return;
+    }
+    _errorQueue.push(_createErrorEntry(content, onClose));
+    _pumpErrorQueue();
 }
 
 export function acquireBlock(options: AppSessions_BlockStore.BlockAcquireOptions): () => void {

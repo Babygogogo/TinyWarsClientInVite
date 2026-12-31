@@ -63,10 +63,11 @@ function _handleVitePreloadError(event: Event): void {
     }
     _hasShownRuntimePreloadPrompt = true;
     _loadedCore.UiBridges_AppUiBridge.showConfirm({
-        getTitle        : () => "Update Available / 发现新版本",
-        getContent      : () => "New version assets are available. Refresh this page to continue?\n检测到新版本资源，是否刷新页面以继续？",
-        showButtonClose : true,
-        callback        : () => {
+        getTitle             : () => "Update Available / 发现新版本",
+        getContent           : () => "New version assets are available. Refresh this page to continue?\n检测到新版本资源，是否刷新页面以继续？",
+        showButtonClose      : true,
+        preserveOnLoginReset : true,
+        callback             : () => {
             window.location.reload();
         },
     });

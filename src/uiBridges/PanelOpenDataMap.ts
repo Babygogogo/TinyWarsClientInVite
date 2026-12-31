@@ -38,8 +38,8 @@ export interface DamageCalculatorData {
 
 export interface KnownPanelOpenDataMap {
     // AppUiBridge (28)
-    CommonAlertPanel                     : UiBridges_AppUiBridge.AlertOptions;
-    CommonConfirmPanel                   : UiBridges_AppUiBridge.ConfirmOptions;
+    CommonAlertPanel                     : Omit<UiBridges_AppUiBridge.AlertOptions, "preserveOnLoginReset">;
+    CommonConfirmPanel                   : Omit<UiBridges_AppUiBridge.ConfirmOptions, "preserveOnLoginReset">;
     CommonErrorPanel                     : { content : string; callback? : () => unknown };
     CommonBlockPanel                     : UiBridges_AppUiBridge.BlockOptions;
     CommonHelpPanel                      : UiBridges_AppUiBridge.HelpOptions;

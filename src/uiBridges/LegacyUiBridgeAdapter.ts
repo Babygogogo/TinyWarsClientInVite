@@ -12,7 +12,7 @@ export function install(): void {
         showToastLang             : textType => UiBridges_LegacyFloatText.showLang(textType),
         showAlert                 : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, options),
         showConfirm               : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, options),
-        showError                 : content => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, { content : content }),
+        showError                 : (content, onClose) => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, { content : content, callback : onClose }),
         openBlock                 : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, options),
         closeBlock                : () => GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel),
         showHelp                  : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, options),

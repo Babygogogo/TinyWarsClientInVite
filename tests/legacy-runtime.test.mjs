@@ -1901,7 +1901,10 @@ test("UiBridges_LegacyRuntime.installLazyBridgeFallback handles idempotency, pat
                 ++ensureReadyCalls;
                 currentMode = "hybrid";
                 app.setBaseHandler({
-                    showError        : (content) => baseCalls.push(["showError", content]),
+                    showError        : (content, onClose) => {
+                        baseCalls.push(["showError", content]);
+                        onClose?.();
+                    },
                     showHelp         : (opts) => baseCalls.push(["showHelp", opts.getContent()]),
                     chooseSingleCoId : (opts) => {
                         baseCalls.push(["chooseSingleCoId", opts.currentCoId]);
@@ -2254,6 +2257,193 @@ test("UiBridges_LegacyRuntime.installLazyBridgeFallback handles openBlock sync, 
         assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
         assert.equal(app.getBaseHandlerToken(), takenApp);
         assert.equal(war.getBaseHandlerToken(), takenWar);
+    } finally {
+        resetAll();
+    }
+});
+
+test("UiBridges_LegacyRuntime.installLazyBridgeFallback replays active Alert/Confirm/Error without deadlock, respects patches and clearPendingDialogs, and settles fallback from rawOptions", async () => {
+    const load = await loadInternalModules();
+    const internal = await load(path.join(srcDir, "internal.ts"));
+    const lr = internal.UiBridges_LegacyRuntime;
+    const app = internal.UiBridges_AppUiBridge;
+    const war = internal.UiBridges_WarUiBridge;
+    const blockStore = internal.AppSessions_BlockStore;
+
+    const resetAll = () => {
+        lr.resetForTest();
+        app.resetHandler();
+        war.resetHandler();
+        blockStore.resetForTest();
+    };
+
+    try {
+        // 1. Active Alert + queued Confirm + active Error + queued Error replay without deadlock;
+        //    second modal opens strictly after first closes.
+        resetAll();
+        const deferred = createDeferred();
+        const baseModals = [];
+        const baseErrors = [];
+        const events = [];
+
+        lr.registerLegacyLoader(() => deferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showAlert({
+            getTitle        : () => "A1",
+            getContent      : () => "alert-1",
+            callback        : () => events.push("A1:ok"),
+            callbackOnClose : () => events.push("A1:close"),
+        });
+        const c2Promise = app.confirmAsync({ getContent : () => "confirm-2" });
+        app.showError("err-1", () => events.push("err-1:closed"));
+        app.showError("err-2", () => events.push("err-2:closed"));
+
+        assert.equal(baseModals.length, 0);
+        assert.equal(baseErrors.length, 0);
+
+        deferred.resolve(createStubHandle("replay-ok", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    showAlert   : (opts) => baseModals.push({ kind : "alert", opts }),
+                    showConfirm : (opts) => baseModals.push({ kind : "confirm", opts }),
+                    showError   : (content, onClose) => baseErrors.push({ content, onClose }),
+                });
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        // Only active A1 and active err-1 were replayed; confirm-2 and err-2 remain queued.
+        assert.equal(baseModals.length, 1);
+        assert.equal(baseModals[0].kind, "alert");
+        assert.equal(baseModals[0].opts.getTitle(), "A1");
+        assert.equal(baseErrors.length, 1);
+        assert.equal(baseErrors[0].content, "err-1");
+        assert.equal(app.getDialogQueueSnapshot().pendingModalCount, 1);
+        assert.equal(app.getDialogQueueSnapshot().pendingErrorCount, 1);
+
+        baseModals[0].opts.callback();
+        assert.deepEqual(events, ["A1:ok"]);
+        assert.equal(baseModals.length, 2);
+        assert.equal(baseModals[1].kind, "confirm");
+        baseModals[1].opts.callback();
+        assert.equal(await c2Promise, true);
+
+        baseErrors[0].onClose();
+        assert.equal(baseErrors.length, 2);
+        assert.equal(baseErrors[1].content, "err-2");
+        baseErrors[1].onClose();
+        assert.deepEqual(events, ["A1:ok", "err-1:closed", "err-2:closed"]);
+
+        // 2. Mid-load patchHandler intercepts replayed active modal and error.
+        resetAll();
+        const patchDeferred = createDeferred();
+        const patchCalls = [];
+        const baseSkipped = [];
+        lr.registerLegacyLoader(() => patchDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showConfirm({
+            getContent : () => "patched-c",
+            callback   : () => patchCalls.push("confirmed"),
+        });
+        app.showError("patched-err", () => patchCalls.push("err-closed"));
+
+        const revokePatch = app.patchHandler({
+            showConfirm : (opts) => {
+                patchCalls.push(["patchConfirm", opts.getContent()]);
+                opts.callback();
+            },
+            showError : (content, onClose) => {
+                patchCalls.push(["patchError", content]);
+                onClose?.();
+            },
+        });
+        patchDeferred.resolve(createStubHandle("patch-ok", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    showConfirm : (opts) => baseSkipped.push(opts),
+                    showError   : (content) => baseSkipped.push(content),
+                });
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(baseSkipped, []);
+        assert.deepEqual(patchCalls, [
+            ["patchConfirm", "patched-c"],
+            "confirmed",
+            ["patchError", "patched-err"],
+            "err-closed",
+        ]);
+        revokePatch();
+
+        // 3. Mid-load clearPendingDialogs({ clearActive: true, preserveLoginReset: false }) cancels stale replay.
+        resetAll();
+        const cancelDeferred = createDeferred();
+        const staleRealCalls = [];
+        lr.registerLegacyLoader(() => cancelDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        const canceledConfirm = app.confirmAsync({ getContent : () => "stale-c" });
+        let staleErrClosed = 0;
+        app.showError("stale-err", () => { ++staleErrClosed; });
+        app.clearPendingDialogs({ clearActive : true, preserveLoginReset : false });
+        assert.equal(await canceledConfirm, false);
+        assert.equal(staleErrClosed, 1);
+
+        cancelDeferred.resolve(createStubHandle("cancel-ok", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    showConfirm : (opts) => staleRealCalls.push(["confirm", opts]),
+                    showError   : (content) => staleRealCalls.push(["error", content]),
+                });
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(staleRealCalls, []);
+
+        // 4. Chunk failure settles active Alert/Confirm/Error from rawOptions (never Confirm.callback) and pumps queued entries.
+        resetAll();
+        const failDeferred = createDeferred();
+        const fbEvents = [];
+        lr.registerLegacyLoader(() => failDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        app.showAlert({
+            getTitle        : () => "fb-a1",
+            getContent      : () => "fb-a1",
+            callback        : () => fbEvents.push("a1-ok"),
+            callbackOnClose : () => fbEvents.push("a1-close"),
+        });
+        const queuedConfirmPromise = app.confirmAsync({ getContent : () => "fb-c2" });
+        app.showError("fb-e1", () => fbEvents.push("e1-raw"));
+        app.showError("fb-e1", () => fbEvents.push("e1-extra"));
+        app.showError("fb-e2", () => fbEvents.push("e2-queued"));
+
+        failDeferred.reject(new Error("chunk-404"));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        assert.equal(await queuedConfirmPromise, false);
+        assert.deepEqual(fbEvents, ["a1-close", "e1-raw", "e1-extra", "e2-queued"]);
+        assert.deepEqual({ ...app.getDialogQueueSnapshot() }, {
+            activeModalKind   : null,
+            pendingModalCount : 0,
+            hasActiveError    : false,
+            pendingErrorCount : 0,
+        });
+
+        // Direct Confirm fallback uses callbackOnClose ?? callbackOnCancel and never callback.
+        const confirmFbEvents = [];
+        app.showConfirm({
+            getContent       : () => "fb-confirm",
+            callback         : () => confirmFbEvents.push("BAD-OK"),
+            callbackOnCancel : () => confirmFbEvents.push("cancel-used"),
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(confirmFbEvents, ["cancel-used"]);
     } finally {
         resetAll();
     }

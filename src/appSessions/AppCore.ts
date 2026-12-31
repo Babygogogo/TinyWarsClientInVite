@@ -614,6 +614,11 @@ export function resetForTest(): void {
     AppSessions_UserSettingsController.resetForTest();
     AppSessions_SessionDraftStore.resetForTest();
     AppSessions_BlockStore.resetForTest();
+    UiBridges_AppUiBridge.clearPendingDialogs?.({
+        preserveLoginReset : false,
+        clearActive        : true,
+        settleDropped      : false,
+    });
     AppSessions_NavigationStore.resetForTest();
     AppSessions_ActiveWarStore.reset();
     Lobby_BadgeController.resetForTest();
@@ -676,8 +681,9 @@ function _showClientUpdateConfirm(reason: AppSessions_NetworkStore.ClientCompati
             () => Lang_Utils.getText(Lang_TextType.TextType.B1573),
             "Later / 稍后",
         ),
-        showButtonClose : true,
-        callback        : () => {
+        showButtonClose      : true,
+        preserveOnLoginReset : true,
+        callback             : () => {
             _idbHealthRuntimeAdapter.reloadPage();
         },
     });
@@ -730,10 +736,11 @@ function _handleIdbHealthSnapshot(snapshot: LocalData_IndexedDbAccessor.IndexedD
     if (snapshot.needsRefresh && (!_hasNotifiedIdbNeedsRefresh)) {
         _hasNotifiedIdbNeedsRefresh = true;
         UiBridges_AppUiBridge.showConfirm({
-            getTitle        : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
-            getContent      : () => Lang_Utils.getText(Lang_TextType.TextType.A1082),
-            showButtonClose : true,
-            callback        : () => {
+            getTitle             : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
+            getContent           : () => Lang_Utils.getText(Lang_TextType.TextType.A1082),
+            showButtonClose      : true,
+            preserveOnLoginReset : true,
+            callback             : () => {
                 _idbHealthRuntimeAdapter.reloadPage();
             },
         });
@@ -1134,12 +1141,13 @@ function _onNotifyNetworkDisconnected(): void {
 function _onMsgCommonServerDisconnect(): void {
     _startServerHealthProbe();
     UiBridges_AppUiBridge.showConfirm({
-        getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
-        getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A1079),
-        getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B1570),
-        getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B1571),
-        showButtonClose   : true,
-        callback          : () => {
+        getTitle             : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
+        getContent           : () => Lang_Utils.getText(Lang_TextType.TextType.A1079),
+        getTextForConfirm    : () => Lang_Utils.getText(Lang_TextType.TextType.B1570),
+        getTextForCancel     : () => Lang_Utils.getText(Lang_TextType.TextType.B1571),
+        showButtonClose      : true,
+        preserveOnLoginReset : true,
+        callback             : () => {
             void triggerServerHealthProbeNow();
         },
     });
@@ -1265,6 +1273,7 @@ function _resetToLogin(): void {
     AppSessions_SessionDraftStore.clearAll();
     Chat_Provider.resetRefreshCooldown();
     AppSessions_AuthController.handleUserLogout();
+    UiBridges_AppUiBridge.clearPendingDialogs?.({ preserveLoginReset : true });
     Helpers_GameFlow.gotoLogin();
 }
 

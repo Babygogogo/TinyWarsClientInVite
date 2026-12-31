@@ -329,6 +329,26 @@ test('LogoutTypeId defines explicit 0..6 values and maps all 7 reasons to exact 
     env.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 999 } })
     assert.deepEqual(env.toastLangs, [])
     assert.equal(env.navStore.getCurrentRoute().type, 'Login')
+
+    // Queued non-preserved confirm is dropped & settled (false) on MsgUserLogout, while preserveOnLoginReset survives.
+    env.confirms.length = 0
+    const activeWarConfirm = env.internal.UiBridges_AppUiBridge.confirmAsync({ getContent: () => 'active' })
+    const queuedWarConfirm = env.internal.UiBridges_AppUiBridge.confirmAsync({ getContent: () => 'queued-war' })
+    let preservedConfirmed = 0
+    env.internal.UiBridges_AppUiBridge.showConfirm({
+      getContent: () => 'queued-system',
+      preserveOnLoginReset: true,
+      callback: () => { ++preservedConfirmed },
+    })
+    env.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => L.SelfRequest } })
+    assert.equal(await queuedWarConfirm, false)
+    assert.equal(env.confirms.length, 1)
+    env.confirms[0].callbackOnCancel()
+    assert.equal(await activeWarConfirm, false)
+    assert.equal(env.confirms.length, 2)
+    assert.equal(env.confirms[1].getContent(), 'queued-system')
+    env.confirms[1].callback()
+    assert.equal(preservedConfirmed, 1)
   } finally {
     env.cleanup()
   }
@@ -472,6 +492,7 @@ test('AppCore /healthz probe enforces backoff, jitter, URL/fetch options, failur
     assert.equal(env.confirms[0].getTextForConfirm(), 'btn-reconnect')
     assert.equal(env.confirms[0].getTextForCancel(), 'btn-wait')
     assert.equal(env.confirms[0].showButtonClose, true)
+    assert.equal(env.confirms[0].preserveOnLoginReset, true)
 
     // Backoff schedule at random=0.5: 5000, 10000, 15000, 30000, 30000.
     const expectedDelays = [5000, 10000, 15000, 30000, 30000]

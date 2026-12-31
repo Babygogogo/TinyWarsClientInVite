@@ -3080,6 +3080,83 @@ test('AppCore.resetForTest clears BlockStore and login reset preserves only pres
   }
 })
 
+test('AppCore _resetToLogin clears queued non-preserved dialogs while preserving system confirms, and resetForTest clears active and pending dialogs silently', async () => {
+  const env = createIsolatedAppCore()
+  const shownModals = []
+  const shownErrors = []
+  try {
+    env.uiBridge.setHandler({
+      showConfirm: opts => shownModals.push(opts),
+      showError: (content, onClose) => shownErrors.push({ content, onClose }),
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+
+    // 1. MsgUserLogout (_resetToLogin) drops queued war confirm (resolving false, never calling callback)
+    //    and keeps queued preserveOnLoginReset: true system confirm.
+    const activeConfirm = env.uiBridge.confirmAsync({ getContent: () => 'active-confirm' })
+    const queuedWarConfirm = env.uiBridge.confirmAsync({ getContent: () => 'queued-war' })
+    let directWarOk = 0
+    let directWarCancel = 0
+    env.uiBridge.showConfirm({
+      getContent: () => 'direct-war',
+      callback: () => { ++directWarOk },
+      callbackOnCancel: () => { ++directWarCancel },
+    })
+    let sysKeepOk = 0
+    env.uiBridge.showConfirm({
+      getContent: () => 'sys-keep',
+      preserveOnLoginReset: true,
+      callback: () => { ++sysKeepOk },
+    })
+    assert.equal(env.uiBridge.getDialogQueueSnapshot().pendingModalCount, 3)
+
+    env.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(await queuedWarConfirm, false)
+    assert.equal(directWarOk, 0)
+    assert.equal(directWarCancel, 1)
+    assert.equal(env.uiBridge.getDialogQueueSnapshot().activeModalKind, 'confirm')
+    assert.equal(env.uiBridge.getDialogQueueSnapshot().pendingModalCount, 1)
+
+    shownModals[0].callbackOnCancel()
+    assert.equal(await activeConfirm, false)
+    assert.equal(shownModals.length, 2)
+    assert.equal(shownModals[1].getContent(), 'sys-keep')
+    shownModals[1].callback()
+    assert.equal(sysKeepOk, 1)
+
+    // 2. resetForTest clears active + pending modals and errors silently (settleDropped: false).
+    let silentCb = 0
+    env.uiBridge.showConfirm({
+      getContent: () => 'silent-active',
+      preserveOnLoginReset: true,
+      callbackOnClose: () => { ++silentCb },
+    })
+    env.uiBridge.showConfirm({
+      getContent: () => 'silent-pending',
+      preserveOnLoginReset: true,
+      callbackOnClose: () => { ++silentCb },
+    })
+    env.uiBridge.showError('silent-err', () => { ++silentCb })
+    env.core.resetForTest()
+    assert.equal(silentCb, 0)
+    assert.deepEqual({ ...env.uiBridge.getDialogQueueSnapshot() }, {
+      activeModalKind: null,
+      pendingModalCount: 0,
+      hasActiveError: false,
+      pendingErrorCount: 0,
+    })
+  } finally {
+    env.core.resetForTest()
+    env.uiBridge.resetHandler()
+  }
+})
+
 test('AppCore.bootstrap() prefetches HTTP bootstrap in parallel non-blockingly, warms latest config after IDB init, supports opt-out, ignores failure, and cancels stale warmup on resetForTest', async () => {
   const flush = async (count = 10) => {
     for (let i = 0; i < count; ++i) {
@@ -3387,6 +3464,7 @@ test('AppCore.resetForTest clears health-probe timers/adapter and repeated boots
     assert.equal(netListeners.length, 1)
     netListeners[0].callback()
     assert.equal(confirms.length, 1)
+    assert.equal(confirms[0].preserveOnLoginReset, true)
     assert.equal(timers.size, 1)
 
     // Dispatching GameHidden then GameShown must trigger exactly 1 fetch (no duplicate listener leak).
@@ -3452,6 +3530,7 @@ test('AppCore IDB health prompts show A1082 confirm once, A1083 toast once, igno
     assert.equal(confirms[0].getTitle(), `text:${5}`)
     assert.equal(confirms[0].getContent(), `text:${1082}`)
     assert.equal(confirms[0].showButtonClose, true)
+    assert.equal(confirms[0].preserveOnLoginReset, true)
     assert.equal(toasts.length, 0)
 
     // Subsequent versionError does not pop a second confirm
@@ -3884,6 +3963,7 @@ test('Main.ts handles vite:preloadError in startup phase with 30s cooldown and i
     assert.equal(runtimeEnv.getReloadCalls(), 0)
     assert.equal(runtimeEnv.confirms.length, 1)
     assert.equal(runtimeEnv.confirms[0].showButtonClose, true)
+    assert.equal(runtimeEnv.confirms[0].preserveOnLoginReset, true)
     assert.match(runtimeEnv.confirms[0].getTitle(), /Update Available/)
     assert.match(runtimeEnv.confirms[0].getTitle(), /发现新版本/)
     assert.match(runtimeEnv.confirms[0].getContent(), /Refresh this page/)
@@ -3951,6 +4031,7 @@ test('AppCore applies bootstrap compatibility to NetworkStore, refreshes on Netw
     assert.equal(confirms[0].getTextForConfirm(), 'text:2672')
     assert.equal(confirms[0].getTextForCancel(), 'text:2673')
     assert.equal(confirms[0].showButtonClose, true)
+    assert.equal(confirms[0].preserveOnLoginReset, true)
     assert.deepEqual({
       ...env.networkStorePatches.at(-1),
       disabledReactSlices: Array.from(env.networkStorePatches.at(-1).disabledReactSlices),
@@ -4008,6 +4089,7 @@ test('AppCore applies bootstrap compatibility to NetworkStore, refreshes on Netw
     await flush()
 
     assert.equal(confirms.length, 1)
+    assert.equal(confirms[0].preserveOnLoginReset, true)
     assert.match(confirms[0].getTitle(), /Update Available/)
     assert.match(confirms[0].getContent(), /protocol version/i)
     assert.match(confirms[0].getTextForConfirm(), /Refresh/)

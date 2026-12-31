@@ -323,6 +323,11 @@ const runtime = (async () => {
       closedPanels.length = 0
       runningPanels.clear()
       flowEvents.length = 0
+      internal.UiBridges_AppUiBridge.clearPendingDialogs({
+        preserveLoginReset: false,
+        clearActive: true,
+        settleDropped: false,
+      })
     },
   }
 })()

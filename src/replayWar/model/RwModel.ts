@@ -297,13 +297,14 @@ export async function loadWar(warData: SerialWar, replayId: number): Promise<Rep
         unloadWar();
     }
 
-    const normalMapId = Helpers_ProtoSchema_WarSerialization_SerialWar.getNormalMapId(warData);
+    const workingWarData = warData.clone();
+    const normalMapId = Helpers_ProtoSchema_WarSerialization_SerialWar.getNormalMapId(workingWarData);
     if (normalMapId != null) {
         const mapRawData    = Helpers_Misc.getExisted(await NormalMap_Model_NormalMapModel.getRawData(normalMapId));
         const unitDataArray = mapRawData.getUnitDataArray();
-        const field         = Helpers_Misc.getExisted(warData.getField());
+        const field         = Helpers_Misc.getExisted(workingWarData.getField());
 
-        warData.setSeedRandomCurrentState(warData.getSeedRandomInitialState()?.clone());
+        workingWarData.setSeedRandomCurrentState(workingWarData.getSeedRandomInitialState()?.clone());
         field.setTileMap(SerialTileMap.fromJson({
             tiles               : mapRawData.getTileDataArray().map(v => v.toJson()),
             tileCustomNameArray : mapRawData.getTileCustomNameArray().map(v => v.toJson()),
@@ -315,26 +316,26 @@ export async function loadWar(warData: SerialWar, replayId: number): Promise<Rep
         }));
     }
     {
-        const settingsForMfw = warData.getSettingsForMfw();
+        const settingsForMfw = workingWarData.getSettingsForMfw();
         if (settingsForMfw) {
             const initialWarData            = Helpers_Misc.getExisted(settingsForMfw.getInitialWarData());
             const seedRandomInitialState    = initialWarData.getSeedRandomInitialState();
-            warData.setRemainingVotesForDraw(initialWarData.getRemainingVotesForDraw());
-            warData.setDrawVoteManager(initialWarData.getDrawVoteManager()?.clone());
-            warData.setWeatherManager(initialWarData.getWeatherManager()?.clone());
-            warData.setWarEventManager(initialWarData.getWarEventManager()?.clone());
-            warData.setPlayerManager(initialWarData.getPlayerManager()?.clone());
-            warData.setTurnManager(initialWarData.getTurnManager()?.clone());
-            warData.setField(initialWarData.getField()?.clone());
-            warData.setSeedRandomInitialState(seedRandomInitialState?.clone());
-            warData.setSeedRandomCurrentState(seedRandomInitialState?.clone());
-            warData.setTaskObjectiveManager(initialWarData.getTaskObjectiveManager()?.clone());
+            workingWarData.setRemainingVotesForDraw(initialWarData.getRemainingVotesForDraw());
+            workingWarData.setDrawVoteManager(initialWarData.getDrawVoteManager()?.clone());
+            workingWarData.setWeatherManager(initialWarData.getWeatherManager()?.clone());
+            workingWarData.setWarEventManager(initialWarData.getWarEventManager()?.clone());
+            workingWarData.setPlayerManager(initialWarData.getPlayerManager()?.clone());
+            workingWarData.setTurnManager(initialWarData.getTurnManager()?.clone());
+            workingWarData.setField(initialWarData.getField()?.clone());
+            workingWarData.setSeedRandomInitialState(seedRandomInitialState?.clone());
+            workingWarData.setSeedRandomCurrentState(seedRandomInitialState?.clone());
+            workingWarData.setTaskObjectiveManager(initialWarData.getTaskObjectiveManager()?.clone());
         }
     }
 
     const war = new ReplayWar_Model_RwWar.RwWar(true);
     war.setReplayId(replayId);
-    war.init(warData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())));
+    war.init(workingWarData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(workingWarData.getSettingsForCommon()?.getConfigVersion())));
     war.startRunning().startRunningView();
     _war = war;
     return _war;

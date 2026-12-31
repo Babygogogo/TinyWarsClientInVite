@@ -506,10 +506,40 @@ export function installLazyBridgeFallback(): () => void {
     const lazyAppHandler: UiBridges_AppUiBridge.AppUiBridgeHandler = {
         showToast     : text => _runLazyAppReplay(state, "showToast", () => UiBridges_AppUiBridge.showToast(text)),
         showToastLang : textType => _runLazyAppReplay(state, "showToastLang", () => UiBridges_AppUiBridge.showToastLang(textType)),
-        showAlert     : options => _runLazyAppReplay(state, "showAlert", () => UiBridges_AppUiBridge.showAlert(options), () => _safeInvokeFallbackCallback("showAlert", options.callbackOnClose ?? options.callback)),
-        showConfirm   : options => _runLazyAppReplay(state, "showConfirm", () => UiBridges_AppUiBridge.showConfirm(options), () => _safeInvokeFallbackCallback("showConfirm", options.callbackOnClose ?? options.callbackOnCancel)),
-        showError     : content => _runLazyAppReplay(state, "showError", () => UiBridges_AppUiBridge.showError(content)),
-        openBlock     : () => {
+        showAlert     : options => _runLazyAppReplay(
+            state,
+            "showAlert",
+            () => {
+                UiBridges_AppUiBridge.replayActiveModal("alert", options);
+            },
+            () => UiBridges_AppUiBridge.settleActiveModalFallback("alert", options, error => {
+                Logger.warn("[LegacyRuntime] lazy bridge fallback callback threw in showAlert.", error);
+            }),
+        ),
+        showConfirm : options => _runLazyAppReplay(
+            state,
+            "showConfirm",
+            () => {
+                UiBridges_AppUiBridge.replayActiveModal("confirm", options);
+            },
+            () => UiBridges_AppUiBridge.settleActiveModalFallback("confirm", options, error => {
+                Logger.warn("[LegacyRuntime] lazy bridge fallback callback threw in showConfirm.", error);
+            }),
+        ),
+        showError : (content, onClose) => {
+            void content;
+            _runLazyAppReplay(
+                state,
+                "showError",
+                () => {
+                    UiBridges_AppUiBridge.replayActiveError(onClose);
+                },
+                () => UiBridges_AppUiBridge.settleActiveErrorFallback(onClose, error => {
+                    Logger.warn("[LegacyRuntime] lazy bridge fallback callback threw in showError.", error);
+                }),
+            );
+        },
+        openBlock : () => {
             if (isInstalling) {
                 void Promise.resolve().then(() => {
                     if ((_lazyFallbackActive === state) && (UiBridges_AppUiBridge.getBaseHandlerToken() === state.appToken)) {
