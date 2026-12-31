@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0D-6e**（双仓联动：`TinyWarsGameServerCs` + `TinyWarsClientInVite`；**零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `CommonProto.dll` / **零** `ErrorCodeGenerator` / **零** `langTextGenerator` / **零** `TextType.ts` / **零** `CommonText.{0,1,2}.json` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** `index.html` / **零** `package.json` / **零** `tsconfig.json` / **零** `eslint.config.ts` / **零** `vite.config.ts` / **零** `GamePanels_Manager.ts` / **零** 三份 Barrel 改动 / **零** Legacy 业务面板改动 / **零** Orleans Grain 接口签名变动；**仅 1 项**启动期平滑列扩容 `ALTER TABLE User MODIFY COLUMN lastLoginIp VARCHAR(45)`）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1C / 2A / 3A / 4A / 5A`**（见 §1.2）；**待实施**（本轮仅落盘本文档，未修改双仓业务源码或测试文件）。
+> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1C / 2A / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（`TinyWarsGameServerCs` `refactor_for_ui`：`eed41659` + `be3931e1`；`TinyWarsClientInVite` `refactor_for_ui_2`：`6d4fe3a5` + `de71e66d` + 本次 Phase 4 验收回写；`TinyWarsExternals` `refactor_for_ui`：`4ec80997e` 零改动；详见 §8.4）。
 >
 > **前置基线**：`0A`～`0E-4g`、`0D-1`～`0D-6d` 已全部完成（三仓工作区均干净）：
 > - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`78c97a01`
@@ -519,9 +519,44 @@ public const int  ActiveSessionTouchBatchSize       = 200;
 5. **C# 默认接口方法兼容性**：`INetService.getActiveSessionIds()` 与 `IServerConfigurationManager.getHotConfiguration()` 必须提供默认实现，严禁修改另外 7 个无关测试替身。
 6. **客户端 `ClientErrorReporter` 零二次异常与 TDZ**：`_resolveReactSlice()` / `_resolveUiMode()` 须包在 `try/catch` 中；`NetworkStore.selectMaintenanceNoticeText()` 严禁在模块顶层读取 `Lang_Constants`（L252 > L26）。
 
-### 8.4 Phase 4 验收结果记录（待实施）
+### 8.4 Phase 4 验收结果记录（2026-12-31）
 
-- [ ] Phase 1：Server 热重载 + 维护公告 + Session 批量续期 + `lastLoginIp VARCHAR(45)` + `ClientErrorReport` 告警增强及单测
-- [ ] Phase 2：Server 4 组 Push 修复 + `NmhUserSetSettings` 校验 / `GrainUser` 冗余写库 / 错位错误码 + 21 项限流放宽及单测
-- [ ] Phase 3：Client `Provider` / `NetworkStore` / `AppCore` / `ClientErrorReporter` 及 4 份单测
-- [ ] Phase 4：双仓门禁全绿（`dotnet build`、`dotnet test`、`npx eslint .`、`npm run check`、`npm test`、`npm run build`）+ `chrome-devtools-local` MCP 真机冒烟通过
+- [x] Phase 1：Server 热重载 + 维护公告 + Session 批量续期 + `lastLoginIp VARCHAR(45)` + `ClientErrorReport` 告警增强及单测（Server `eed41659`）
+- [x] Phase 2：Server 4 组 Push 修复 + `NmhUserSetSettings` 校验 / `GrainUser` 冗余写库 / 错位错误码 + 21 项限流放宽及单测（Server `be3931e1`）
+- [x] Phase 3：Client `Provider` / `NetworkStore` / `AppCore` / `ClientErrorReporter` 及 4 份单测（Client `de71e66d`）
+- [x] Phase 4：双仓门禁全绿（`dotnet build`、`dotnet test`、ESLint 变动文件与全仓忽略核验、`npm run check`、`npm run testEgretCircleRef`、定向测试、全量 `npm test`、`npm run build` 与 `dist/` 核验）+ `chrome-devtools-local` MCP 真机冒烟与双仓联调 E2E 通过
+
+#### 实测明细
+
+- **三仓提交基线（零 `TinyWarsExternals` / 零 `CommonProto.proto` / 零根 `README.md` 改动）**：
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`eed41659`（Phase 1）、`be3931e1`（Phase 2），工作区干净。
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`6d4fe3a5`（设计文档）、`de71e66d`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（零改动，工作区干净）。
+- **服务端自动化门禁（`TinyWarsGameServerCs`）**：
+  - `dotnet build TinyWarsGameServerCs.sln --no-restore -m:1 --verbosity quiet`（`Debug`）：exit `0`（`0` 警告，`0` 错误，`44.29s`）。
+  - `dotnet test TinyWarsGameServerCs.sln --no-restore --no-build -m:1 --verbosity normal`（`Debug`）：exit `0`，**237 / 237** 通过（`8.9278s`，`0` 警告，`0` 错误）。
+    - Phase 0D-6e 相关测试类：`HotReloadAndMaintenanceNoticeTests`（`4`）、`HttpBootstrapAndConfigTests`（`12`）、`UserSessionStoreTests`（`8`）、`ClientErrorReportTests`（`11`）、`UserSettingsValidationAndRoomPushTests`（`7`）、`FuzzyNicknameSearchAndInteractiveLimiterTests`（`16`）。
+- **客户端自动化门禁（`TinyWarsClientInVite`）**：
+  - Phase 3 变动 8 文件 ESLint：exit `0`（`0` error / `0` warning）。
+  - 全仓 ESLint 汇总：`totalFiles: 2940`、`distFiles: 0`（确认 `dist/**` 已忽略）、`filesWithIssues: 1820`、`totalErrors: 35006`、`totalWarnings: 166`。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`12202.93 ms`）。
+  - 定向 6 文件测试矩阵（`http-bootstrap-and-config`、`network-lang-store`、`app-core-bootstrap`、`client-error-reporter`、`internal-modules`、`constant-map-inlining`）：exit `0`，**71 / 71** 通过（`0` 失败，`0` 跳过，`16292.20 ms`）。
+  - 全量 `npm test`：exit `0`，**1149 / 1149** 通过（`0` 失败，`0` 取消，`0` 跳过，`219621.56 ms`）。
+    - 架构不变量确认：`DomainReadModelRegistry = 84`、`KnownPanelOpenDataMap = 134`、Push 监听器 = `97` 条唯一消息、`CommonBlockPanel` = `8` 文件白名单、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` / 零 `Ui_Utils_UiSizerHelpers`。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3237` modules，`2.56s`，零 sourcemap 警告）。
+- **`dist/` 产物与 Hidden SourceMap 核验**：
+  - `dist/index.html`：`htmlHasMap: false`，`htmlPreloads: ["/favicon.ico", "/favicon.ico"]`（零 `board-` / `legacy-` / `AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，均 `hasSourceMappingUrl: false`、`hasLocalhost4000: false`）：`rolldown-runtime-XKyaHtl9.js`（`726 B`）、`index-Dqg6TzJL.js`（`5,095 B`）、`board-Sa3-JcsE.js`（`516,366 B`）、`legacy-BiUwSA9M.js`（`2,714,998 B`，唯一引用 `AllSkins-`）、`core-VUrsmn-8.js`（`5,034,528 B`）。
+  - `dist/assets/*.js.map`（4 份，均 `version: 3` 且 `hasMappings: true`）：`index-Dqg6TzJL.js.map`（`10,202 B`，`2` sources）、`board-Sa3-JcsE.js.map`（`2,124,443 B`，`52` sources）、`legacy-BiUwSA9M.js.map`（`10,523,565 B`，`417` sources）、`core-VUrsmn-8.js.map`（`23,137,888 B`，`2710` sources）。
+- **真实 Chrome（`chrome-devtools-local` MCP）验收**：
+  - **Stage A — `vite preview` 生产冒烟（`http://127.0.0.1:4173/`，`isolatedContext: "phase0d6e-preview"`，tab `94`）**：`<canvas>` `1280×720` 正常挂载；`0` 个 `*.js.map` 请求；`0` 个 `127.0.0.1:4173` 失败请求；`AllSkins-BTNAzpvL.json`（`reqid=12`，`startTime: 259`）晚于 `legacy-BiUwSA9M.js`（`reqid=8`，`startTime: 172`）加载；`0` 个本地 JS 运行时错误（仅生产 `ws_legacy.tinywars.online` 跨域 `/api/bootstrap` CORS 与 `wss://` 握手预期报错，并已回退）。
+  - **Stage B — 本地双仓联调 E2E（`Twgs.MainServer` `4012` / Orleans `11122` & `30022` + `vite dev` `5182`，`isolatedContext: "phase0d6e-live-e2e"`，tab `95`）**：
+    - 服务端启动日志实证：`StoreForUser|[Init] Expanding User.lastLoginIp from VARCHAR(30) to VARCHAR(45).` 平滑扩容成功（零错误）；`UserSessionCleanupHostedService|[ExecuteAsync] Start! InitialUtcDate=12/31/2026, TouchInterval=00:15:00`。
+    - `GET http://127.0.0.1:4012/api/bootstrap` 返回 `200`（`schemaVersion: 1`，`disabledReactSlices: ["settings"]`，`maintenanceNotice: { messageZh: "计划维护测试", messageEn: "Planned maintenance test", messageEs: "Mantenimiento programado", estimatedEndTimestamp: 1893456000 }`）；`GET /api/config/A0000000.bin?h=7f152b6cda25` 返回 `200`。
+    - 客户端 `Networks_Manager.getServerUrl()` 为 `"ws://127.0.0.1:4012"`；`AppSessions_NetworkStore.getSnapshot()` 与 `UiBridges_PanelOverrideRegistry.getDisabledSlices()` 同步一致；`selectMaintenanceNoticeText` 对 `Chinese / English / Spanish` 分别返回 `"计划维护测试"` / `"Planned maintenance test"` / `"Mantenimiento programado"`。
+    - `POST http://127.0.0.1:4012/api/client-error`：合法载荷（`reactSlice: "settings"`、`uiMode: "hybrid"`、`componentStack: "at SettingsView\nat AppShell"`）返回 `204`；非法 `uiMode: "invalid-mode"` 负面探针返回 `400`；真实调用 `AppSessions_ClientErrorReporter.reportReactError(...)` 触发 beacon 返回 `204`。服务端 `Twgs.MainServer/bin/Debug/net10.0/logs/client-errors-2026-12-31.jsonl` 写入 2 条记录，均包含 `"reactSlice":"settings","uiMode":"hybrid"` 与 `"componentStack":"at SettingsView\nat AppShell"`，非法 `400` 请求未落盘。
+    - 控制台除刻意发送的 `400` 负面探针（`msgid=13`）外 `0` 报错，网络请求零非预期失败。
+- **红线与清理确认**：
+  - `TinyWarsClientInVite`（`78c97a01..HEAD`）、`TinyWarsGameServerCs`（`50328c55..HEAD`）与 `TinyWarsExternals`（`4ec80997e..HEAD`）红线路径 diff 均为空；`TinyWarsGameServerCs` 与 `TinyWarsExternals` `git status --short` 均为空。
+  - 已关闭临时 Chrome 标签页 `94`、`95`（保留预存标签页 `4`）；已停止本次启动的临时后台服务（`4173`、`4012`、`5182`），`manage_task(list)` 为空。
