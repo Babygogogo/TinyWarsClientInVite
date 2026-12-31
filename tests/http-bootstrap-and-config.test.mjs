@@ -808,6 +808,7 @@ test("GameConfigs_Provider bootstrap version negotiation, compatibility evaluati
         // 6. disabledReactSlices defaults to frozen [] when absent and trims/deduplicates/sorts/freezes when present.
         assert.deepEqual(Array.from(legacyInfo.disabledReactSlices), []);
         assert.equal(Object.isFrozen(legacyInfo.disabledReactSlices), true);
+        assert.equal(legacyInfo.maintenanceNotice, null);
         payloadFactory = () => createJsonResponse({
             schemaVersion       : 1,
             serverVersion       : "1.0.3",
@@ -819,6 +820,109 @@ test("GameConfigs_Provider bootstrap version negotiation, compatibility evaluati
         const withDisabled = await provider.fetchHttpBootstrap({ forceRefresh : true });
         assert.equal(Object.isFrozen(withDisabled.disabledReactSlices), true);
         assert.deepEqual(Array.from(withDisabled.disabledReactSlices), ["*", "lobby", "settings"]);
+        assert.equal(withDisabled.maintenanceNotice, null);
+
+        // 7. maintenanceNotice parsing: explicit null, valid trilingual (trimmed & frozen), partial/optional fields, all-empty -> null, and invalid shapes -> null payload.
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.4",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_006,
+            configHashes        : { D0000000 : hash2 },
+            maintenanceNotice   : null,
+        });
+        assert.equal((await provider.fetchHttpBootstrap({ forceRefresh : true })).maintenanceNotice, null);
+
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.5",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_007,
+            configHashes        : { D0000000 : hash2 },
+            maintenanceNotice   : {
+                messageZh             : "  维护中  ",
+                messageEn             : "  Maintenance  ",
+                messageEs             : "  Mantenimiento  ",
+                estimatedEndTimestamp : 1_700_003_600,
+            },
+        });
+        const withNotice = await provider.fetchHttpBootstrap({ forceRefresh : true });
+        assert.equal(Object.isFrozen(withNotice.maintenanceNotice), true);
+        assert.deepEqual(
+            { ...withNotice.maintenanceNotice },
+            {
+                messageZh             : "维护中",
+                messageEn             : "Maintenance",
+                messageEs             : "Mantenimiento",
+                estimatedEndTimestamp : 1_700_003_600,
+            },
+        );
+
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.6",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_008,
+            configHashes        : { D0000000 : hash2 },
+            maintenanceNotice   : {
+                messageEn             : "  English only  ",
+                estimatedEndTimestamp : null,
+            },
+        });
+        const withPartialNotice = await provider.fetchHttpBootstrap({ forceRefresh : true });
+        assert.deepEqual(
+            { ...withPartialNotice.maintenanceNotice },
+            {
+                messageZh             : "",
+                messageEn             : "English only",
+                messageEs             : "",
+                estimatedEndTimestamp : null,
+            },
+        );
+
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.7",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_009,
+            configHashes        : { D0000000 : hash2 },
+            maintenanceNotice   : {
+                messageZh             : "   ",
+                messageEn             : "",
+                estimatedEndTimestamp : 1_700_003_600,
+            },
+        });
+        assert.equal((await provider.fetchHttpBootstrap({ forceRefresh : true })).maintenanceNotice, null);
+
+        const invalidNotices = [
+            "maintenance",
+            123,
+            [],
+            { messageZh : 123 },
+            { messageEn : null },
+            { messageEs : {} },
+            { messageEn : "ok", estimatedEndTimestamp : 0 },
+            { messageEn : "ok", estimatedEndTimestamp : -1 },
+            { messageEn : "ok", estimatedEndTimestamp : 1.5 },
+            { messageEn : "ok", estimatedEndTimestamp : "1700000000" },
+            { messageEn : "ok", estimatedEndTimestamp : Number.MAX_SAFE_INTEGER + 1 },
+            { messageZh : "", estimatedEndTimestamp : -1 },
+        ];
+        for (const maintenanceNotice of invalidNotices) {
+            payloadFactory = () => createJsonResponse({
+                schemaVersion       : 1,
+                serverVersion       : "1.0.8",
+                latestConfigVersion : "D0000000",
+                serverTimestamp     : 1_700_000_010,
+                configHashes        : { D0000000 : hash2 },
+                maintenanceNotice   : maintenanceNotice,
+            });
+            assert.equal(
+                await provider.fetchHttpBootstrap({ forceRefresh : true }),
+                null,
+                `Expected null for invalid maintenanceNotice ${JSON.stringify(maintenanceNotice)}`,
+            );
+        }
     } finally {
         provider.resetForTest();
     }

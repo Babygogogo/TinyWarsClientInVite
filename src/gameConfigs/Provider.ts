@@ -17,6 +17,13 @@ import { FullConfig } from "../proto/schema/CommonProto/Config/FullConfig.ts";
 
 export const CLIENT_PROTOCOL_VERSION = 1;
 
+export interface HttpBootstrapMaintenanceNotice {
+    readonly messageZh             : string;
+    readonly messageEn             : string;
+    readonly messageEs             : string;
+    readonly estimatedEndTimestamp : number | null;
+}
+
 export interface HttpBootstrapInfo {
     readonly schemaVersion       : number;
     readonly serverVersion       : string;
@@ -26,6 +33,7 @@ export interface HttpBootstrapInfo {
     readonly minClientVersion    : string;
     readonly protocolVersion     : number | null;
     readonly disabledReactSlices : readonly string[];
+    readonly maintenanceNotice   : HttpBootstrapMaintenanceNotice | null;
 }
 
 export interface ClientCompatibilityResult {
@@ -190,6 +198,59 @@ function _extractSha256FromETag(headers: Headers | null | undefined): string | n
     return normalized.length > 0 ? normalized : null;
 }
 
+function _parseMaintenanceNotice(
+    raw: unknown,
+): { readonly ok : true; readonly value : HttpBootstrapMaintenanceNotice | null } | { readonly ok : false } {
+    if ((raw === undefined) || (raw === null)) {
+        return { ok : true, value : null };
+    }
+    if ((typeof raw !== "object") || Array.isArray(raw)) {
+        return { ok : false };
+    }
+
+    const obj = raw as Record<string, unknown>;
+    const messages = {
+        messageZh : "",
+        messageEn : "",
+        messageEs : "",
+    };
+    for (const key of ["messageZh", "messageEn", "messageEs"] as const) {
+        const value = obj[key];
+        if (value !== undefined) {
+            if (typeof value !== "string") {
+                return { ok : false };
+            }
+            messages[key] = value.trim();
+        }
+    }
+
+    let estimatedEndTimestamp: number | null = null;
+    if ((obj.estimatedEndTimestamp !== undefined) && (obj.estimatedEndTimestamp !== null)) {
+        if (
+            (typeof obj.estimatedEndTimestamp !== "number")
+            || (!Number.isSafeInteger(obj.estimatedEndTimestamp))
+            || (obj.estimatedEndTimestamp <= 0)
+        ) {
+            return { ok : false };
+        }
+        estimatedEndTimestamp = obj.estimatedEndTimestamp;
+    }
+
+    if ((messages.messageZh.length === 0) && (messages.messageEn.length === 0) && (messages.messageEs.length === 0)) {
+        return { ok : true, value : null };
+    }
+
+    return {
+        ok    : true,
+        value : Object.freeze({
+            messageZh             : messages.messageZh,
+            messageEn             : messages.messageEn,
+            messageEs             : messages.messageEs,
+            estimatedEndTimestamp : estimatedEndTimestamp,
+        }),
+    };
+}
+
 function _parseHttpBootstrapPayload(raw: unknown): HttpBootstrapInfo | null {
     if ((raw == null) || (typeof raw !== "object") || Array.isArray(raw)) {
         return null;
@@ -263,6 +324,11 @@ function _parseHttpBootstrapPayload(raw: unknown): HttpBootstrapInfo | null {
             : Object.freeze(Array.from(uniqueSlices).sort());
     }
 
+    const parsedMaintenanceNotice = _parseMaintenanceNotice(obj.maintenanceNotice);
+    if (!parsedMaintenanceNotice.ok) {
+        return null;
+    }
+
     return Object.freeze({
         schemaVersion       : 1,
         serverVersion       : obj.serverVersion,
@@ -272,6 +338,7 @@ function _parseHttpBootstrapPayload(raw: unknown): HttpBootstrapInfo | null {
         minClientVersion    : minClientVersion,
         protocolVersion     : protocolVersion,
         disabledReactSlices : disabledReactSlices,
+        maintenanceNotice   : parsedMaintenanceNotice.value,
     });
 }
 

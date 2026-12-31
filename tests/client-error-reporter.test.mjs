@@ -257,7 +257,13 @@ test('ClientErrorReporter enforces UTF-8 <= 7500 byte budget safely with multiby
     const hugeErr = Object.assign(new Error('异常🚀"引号"\n'.repeat(200)), {
       stack: 'at 游戏函数 (https://example.com/a.js:1:1) 🔥\n'.repeat(200),
     })
-    assert.equal(reporter.reportReactError(hugeErr, '组件栈🌟\n'.repeat(500)), true)
+    assert.equal(
+      reporter.reportReactError(hugeErr, '组件栈🌟\n'.repeat(500), {
+        reactSlice: 'lobby-settings-slice',
+        uiMode: 'hybrid',
+      }),
+      true,
+    )
     assert.equal(rawBodies.length, 1)
 
     const body = rawBodies[0]
@@ -267,11 +273,183 @@ test('ClientErrorReporter enforces UTF-8 <= 7500 byte budget safely with multiby
 
     const parsed = JSON.parse(body)
     assert.equal(parsed.schemaVersion, 1)
+    assert.equal(parsed.reactSlice, 'lobby-settings-slice')
+    assert.equal(parsed.uiMode, 'hybrid')
     assert.ok(parsed.message.trim().length > 0)
     assert.equal(hasLoneSurrogate(parsed.message), false)
     assert.equal(hasLoneSurrogate(parsed.stack), false)
     assert.equal(hasLoneSurrogate(parsed.componentStack), false)
   } finally {
+    reporter.resetForTest()
+    appEnv.resetForTest()
+  }
+})
+
+test('ClientErrorReporter infers reactSlice and uiMode across all 4 branches and honors explicit overrides', async () => {
+  const load = await loadInternalModules({ URL, TextEncoder })
+  const reporter = await load(path.join(srcDir, 'appSessions', 'ClientErrorReporter.ts'))
+  const appEnv = await load(path.join(srcDir, 'helpers', 'AppEnv.ts'))
+  const navStore = await load(path.join(srcDir, 'appSessions', 'NavigationStore.ts'))
+  const panelOverrideRegistry = await load(path.join(srcDir, 'uiBridges', 'PanelOverrideRegistry.ts'))
+  const legacyRuntime = await load(path.join(srcDir, 'uiBridges', 'LegacyRuntime.ts'))
+
+  const sent = []
+  let seq = 0
+  let unregRoute = null
+  let unregPanel = null
+  let unregHandle = null
+  let unsubHybrid = null
+
+  const resetReporterAndDeps = () => {
+    unsubHybrid?.()
+    unsubHybrid = null
+    unregHandle?.()
+    unregHandle = null
+    unregRoute?.()
+    unregRoute = null
+    unregPanel?.()
+    unregPanel = null
+    legacyRuntime.resetForTest()
+    panelOverrideRegistry.resetForTest()
+    navStore.resetForTest()
+    reporter.resetForTest()
+    appEnv.setEnvForTest({ clientVersion: 'PROD', gameVersion: 'Legacy' })
+    reporter.configure({ enabled: true, getServerUrl: () => 'wss://ws_legacy.tinywars.online' })
+    reporter.setRuntimeAdapterForTest({
+      now: () => 1_700_000_000_000,
+      sendBeacon: (_url, body) => {
+        sent.push(JSON.parse(body))
+        return true
+      },
+    })
+  }
+
+  const nextErr = label => new Error(`${label}-${++seq}`)
+  const makeStubHandle = () => ({
+    startLegacyApp: async () => {},
+    install: () => {},
+    uninstallForTest: () => {},
+    getInstalledMode: () => 'hybrid',
+    ensureLegacyEmbeddedReady: async () => {},
+    openPanelById: async () => true,
+    closePanelById: async () => true,
+    checkIsPanelOpenById: () => false,
+    syncHybridSceneRoute: async () => true,
+    clearHybridScene: async () => {},
+  })
+
+  try {
+    // Branch 4: Early boot (Boot route, no legacy handle, no React registrations) -> reactSlice="", uiMode="legacy".
+    resetReporterAndDeps()
+    assert.equal(navStore.getCurrentRoute().type, 'Boot')
+    assert.equal(reporter.reportBootstrapError('earlyBoot', nextErr('boot')), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'legacy')
+
+    // With React registrations present during early boot (no legacy handle, route not React-owned) -> uiMode="".
+    unregRoute = panelOverrideRegistry.registerReactRoute('Lobby', { sliceId: 'lobby' })
+    assert.equal(reporter.reportBootstrapError('earlyBootWithReact', nextErr('boot-react')), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, '')
+
+    // Branch 1: Route owned by React (explicit sliceId) with no legacy handle -> reactSlice="lobby", uiMode="react".
+    navStore.resetRoute({ type: 'Lobby' }, { force: true })
+    assert.equal(reporter.reportManualError(nextErr('react-route-only')), true)
+    assert.equal(sent.at(-1).reactSlice, 'lobby')
+    assert.equal(sent.at(-1).uiMode, 'react')
+
+    // Default sliceId falls back to route.type when registerReactRoute omits sliceId.
+    unregRoute()
+    unregRoute = panelOverrideRegistry.registerReactRoute('Login')
+    navStore.resetRoute({ type: 'Login' }, { force: true })
+    assert.equal(reporter.reportManualError(nextErr('react-route-default-slice')), true)
+    assert.equal(sent.at(-1).reactSlice, 'Login')
+    assert.equal(sent.at(-1).uiMode, 'react')
+
+    // Same React-owned route with LegacyRuntime handle registered -> uiMode="hybrid".
+    unregHandle = legacyRuntime.registerHandle(makeStubHandle())
+    assert.equal(reporter.reportManualError(nextErr('react-route-with-legacy')), true)
+    assert.equal(sent.at(-1).reactSlice, 'Login')
+    assert.equal(sent.at(-1).uiMode, 'hybrid')
+
+    // Disabling the React slice via kill-switch clears reactSlice and falls back to legacy (no remaining active React registrations).
+    panelOverrideRegistry.setDisabledSlices(['Login'])
+    assert.equal(reporter.reportManualError(nextErr('disabled-slice')), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'legacy')
+
+    // Branch 2: reactErrorBoundary on a non-React route -> reactSlice="", uiMode="react" without handle, "hybrid" with handle.
+    resetReporterAndDeps()
+    navStore.resetRoute({ type: 'Login' }, { force: true })
+    assert.equal(reporter.reportReactError(nextErr('boundary-no-legacy'), 'in Modal'), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'react')
+
+    unregHandle = legacyRuntime.registerHandle(makeStubHandle())
+    assert.equal(reporter.reportReactError(nextErr('boundary-with-legacy'), 'in Modal'), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'hybrid')
+
+    // Branch 3: Legacy handle active on non-React route -> "hybrid" with React panel/route active, "legacy" when none or all disabled.
+    assert.equal(reporter.reportWindowError({ message: 'legacy-only', err: nextErr('legacy-only') }), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'legacy')
+
+    unregPanel = panelOverrideRegistry.registerOverride('CommonAlertPanel', { open: () => {}, close: () => {} })
+    assert.equal(reporter.reportManualError(nextErr('legacy-plus-panel-override')), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'hybrid')
+
+    panelOverrideRegistry.setDisabledSlices(['*'])
+    assert.equal(reporter.reportManualError(nextErr('legacy-all-disabled')), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'legacy')
+
+    // Explicit overrides across reportReactError, reportBootstrapError, reportWebGlUnrecoverable, reportManualError (including sanitize + 64-char UTF-16 safe truncation).
+    resetReporterAndDeps()
+    unregRoute = panelOverrideRegistry.registerReactRoute('Lobby', { sliceId: 'lobby' })
+    navStore.resetRoute({ type: 'Lobby' }, { force: true })
+
+    const longSlice = `  ${'a'.repeat(63)}🚀tail  `
+    assert.equal(reporter.reportReactError(nextErr('override-react'), 'in X', { reactSlice: longSlice, uiMode: 'hybrid' }), true)
+    assert.equal(sent.at(-1).reactSlice.length, 63)
+    assert.equal(hasLoneSurrogate(sent.at(-1).reactSlice), false)
+    assert.equal(sent.at(-1).uiMode, 'hybrid')
+
+    assert.equal(reporter.reportBootstrapError('stage', nextErr('override-boot'), { reactSlice: '  boot\nSlice\u0000 ', uiMode: 'react' }), true)
+    assert.equal(sent.at(-1).reactSlice, 'boot Slice')
+    assert.equal(sent.at(-1).uiMode, 'react')
+
+    assert.equal(reporter.reportWebGlUnrecoverable({ reactSlice: 'board-webgl', uiMode: 'legacy' }), true)
+    assert.equal(sent.at(-1).reactSlice, 'board-webgl')
+    assert.equal(sent.at(-1).uiMode, 'legacy')
+
+    // Invalid runtime uiMode falls back to auto-inference; blank explicit reactSlice falls back to route sliceId.
+    assert.equal(reporter.reportManualError(nextErr('invalid-override'), { reactSlice: '   ', uiMode: 'invalid' }), true)
+    assert.equal(sent.at(-1).reactSlice, 'lobby')
+    assert.equal(sent.at(-1).uiMode, 'react')
+
+    // Hybrid scene status active triggers "hybrid" on React-owned route.
+    resetReporterAndDeps()
+    navStore.resetRoute({ type: 'Login' }, { force: true })
+    legacyRuntime.registerLegacyLoader(async () => makeStubHandle())
+    unsubHybrid = legacyRuntime.installHybridSceneSync()
+    for (let i = 0; i < 40; ++i) {
+      await Promise.resolve()
+    }
+    assert.equal(legacyRuntime.getSnapshot().hybridSceneStatus, 'active')
+    unregRoute = panelOverrideRegistry.registerReactRoute('Lobby', { sliceId: 'lobby' })
+    assert.equal(reporter.reportManualError(nextErr('hybrid-legacy-route')), true)
+    assert.equal(sent.at(-1).reactSlice, '')
+    assert.equal(sent.at(-1).uiMode, 'hybrid')
+  } finally {
+    unsubHybrid?.()
+    unregHandle?.()
+    unregRoute?.()
+    unregPanel?.()
+    legacyRuntime.resetForTest()
+    panelOverrideRegistry.resetForTest()
+    navStore.resetForTest()
     reporter.resetForTest()
     appEnv.resetForTest()
   }

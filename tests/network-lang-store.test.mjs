@@ -89,6 +89,7 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       requiredMinClientVersion: s0.requiredMinClientVersion,
       serverProtocolVersion: s0.serverProtocolVersion,
       disabledReactSlices: Array.from(s0.disabledReactSlices),
+      maintenanceNotice: s0.maintenanceNotice,
       revision: s0.revision,
     },
     {
@@ -106,6 +107,7 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       requiredMinClientVersion: null,
       serverProtocolVersion: null,
       disabledReactSlices: [],
+      maintenanceNotice: null,
       revision: 0,
     },
   )
@@ -222,12 +224,36 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
   assert.deepEqual(Array.from(sDisabledCleared.disabledReactSlices), [])
   assert.equal(seen.length, 8)
 
+  // maintenanceNotice freezes nested copy, deduplicates equal values (no revision bump), updates on change, and clears explicitly to null.
+  assert.equal(store.updateState({ maintenanceNotice: null }), sDisabledCleared)
+  const notice1 = {
+    messageZh: '维护通知',
+    messageEn: 'Maintenance notice',
+    messageEs: 'Aviso de mantenimiento',
+    estimatedEndTimestamp: 1_700_003_600,
+  }
+  const sNotice = store.updateState({ maintenanceNotice: notice1 })
+  assert.equal(sNotice.revision, 9)
+  assert.equal(Object.isFrozen(sNotice.maintenanceNotice), true)
+  assert.notEqual(sNotice.maintenanceNotice, notice1)
+  assert.deepEqual({ ...sNotice.maintenanceNotice }, notice1)
+  assert.equal(store.updateState({ maintenanceNotice: { ...notice1 } }), sNotice)
+  const sNoticeUpdated = store.updateState({
+    maintenanceNotice: { ...notice1, estimatedEndTimestamp: null },
+  })
+  assert.equal(sNoticeUpdated.revision, 10)
+  assert.equal(sNoticeUpdated.maintenanceNotice.estimatedEndTimestamp, null)
+  const sNoticeCleared = store.updateState({ maintenanceNotice: null })
+  assert.equal(sNoticeCleared.revision, 11)
+  assert.equal(sNoticeCleared.maintenanceNotice, null)
+  assert.equal(seen.length, 11)
+
   // Idempotent unsubscribe.
   unsub()
   unsub()
   const s3 = store.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
-  assert.equal(s3.revision, 9)
-  assert.equal(seen.length, 8)
+  assert.equal(s3.revision, 12)
+  assert.equal(seen.length, 11)
 
   // reset() restores initial snapshot and clears listeners.
   let calledAfterReset = false
@@ -235,8 +261,83 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
   const resetSnap = store.reset()
   assert.equal(resetSnap, s0)
   assert.equal(store.getSnapshot(), s0)
+  assert.equal(store.getSnapshot().maintenanceNotice, null)
   store.updateState({ status: 'connecting' })
   assert.equal(calledAfterReset, false)
+  store.reset()
+})
+
+test('AppSessions_NetworkStore.selectMaintenanceNoticeText applies trilingual fallback order and skips blank text', async () => {
+  const load = await loadInternalModules()
+  const store = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+  const langConstants = await load(path.join(srcDir, 'lang', 'Constants.ts'))
+
+  store.reset()
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Chinese), null)
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.English), null)
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Spanish), null)
+
+  // All three languages present.
+  store.updateState({
+    maintenanceNotice: {
+      messageZh: '  中文公告  ',
+      messageEn: '  English notice  ',
+      messageEs: '  Aviso español  ',
+      estimatedEndTimestamp: null,
+    },
+  })
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Chinese), '中文公告')
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.English), 'English notice')
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Spanish), 'Aviso español')
+
+  // Chinese fallback: zh -> en -> es.
+  store.updateState({
+    maintenanceNotice: {
+      messageZh: '   ',
+      messageEn: '  EN fallback  ',
+      messageEs: '  ES fallback  ',
+      estimatedEndTimestamp: null,
+    },
+  })
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Chinese), 'EN fallback')
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Spanish), 'ES fallback')
+
+  store.updateState({
+    maintenanceNotice: {
+      messageZh: '',
+      messageEn: ' ',
+      messageEs: '  ES only  ',
+      estimatedEndTimestamp: null,
+    },
+  })
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Chinese), 'ES only')
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.English), 'ES only')
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Spanish), 'ES only')
+
+  // English fallback: en -> zh -> es; Spanish fallback: es -> en -> zh.
+  store.updateState({
+    maintenanceNotice: {
+      messageZh: '  ZH only  ',
+      messageEn: '',
+      messageEs: '   ',
+      estimatedEndTimestamp: null,
+    },
+  })
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.English), 'ZH only')
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Spanish), 'ZH only')
+
+  // All blank returns null.
+  store.updateState({
+    maintenanceNotice: {
+      messageZh: '   ',
+      messageEn: '',
+      messageEs: '\t\n',
+      estimatedEndTimestamp: 1_700_003_600,
+    },
+  })
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Chinese), null)
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.English), null)
+  assert.equal(store.selectMaintenanceNoticeText(store.getSnapshot(), langConstants.LanguageType.Spanish), null)
   store.reset()
 })
 

@@ -9,6 +9,8 @@ import {
     Lang_Constants,
     Networks_Manager,
     UiBridges_CanvasSurfaceBridge,
+    UiBridges_LegacyRuntime,
+    UiBridges_PanelOverrideRegistry,
     Urls_Utils,
 } from "../internal.ts";
 
@@ -20,6 +22,8 @@ export type ClientErrorKind =
     | "webglUnrecoverable"
     | "manual";
 
+export type ClientErrorUiMode = "react" | "hybrid" | "legacy";
+
 export interface ClientErrorReporterConfig {
     readonly enabled?        : boolean;
     readonly allowInDevelop? : boolean;
@@ -30,6 +34,8 @@ export interface ClientErrorReportExtra {
     readonly errorCode?  : number | string | null;
     readonly routeHint?  : string;
     readonly rawMessage? : string;
+    readonly reactSlice? : string;
+    readonly uiMode?     : ClientErrorUiMode;
 }
 
 export interface ClientErrorReportPayload {
@@ -46,6 +52,8 @@ export interface ClientErrorReportPayload {
     readonly route          : string;
     readonly networkStatus  : string;
     readonly webglState     : string;
+    readonly reactSlice     : string;
+    readonly uiMode         : ClientErrorUiMode | "";
     readonly reportedUserId : number | null;
     readonly language       : string;
     readonly isApk          : boolean;
@@ -86,6 +94,7 @@ const MAX_GAME_VERSION_LEN      = 32;
 const MAX_ROUTE_LEN             = 128;
 const MAX_NETWORK_STATUS_LEN    = 32;
 const MAX_WEBGL_STATE_LEN       = 32;
+const MAX_REACT_SLICE_LEN       = 64;
 const MAX_LANGUAGE_LEN          = 16;
 const MAX_USER_AGENT_LEN        = 300;
 const MIN_FALLBACK_MESSAGE      = "Error";
@@ -216,6 +225,8 @@ export function reportReactError(
         componentStack : typeof componentStack === "string" ? componentStack : "",
         errorCode      : extra?.errorCode !== undefined ? _normalizeErrorCode(extra.errorCode) : extracted.errorCode,
         routeHint      : extra?.routeHint,
+        reactSlice     : extra?.reactSlice,
+        uiMode         : extra?.uiMode,
     });
 }
 
@@ -236,6 +247,8 @@ export function reportBootstrapError(
         componentStack : "",
         errorCode      : extra?.errorCode !== undefined ? _normalizeErrorCode(extra.errorCode) : extracted.errorCode,
         routeHint      : extra?.routeHint,
+        reactSlice     : extra?.reactSlice,
+        uiMode         : extra?.uiMode,
     });
 }
 
@@ -248,6 +261,8 @@ export function reportWebGlUnrecoverable(extra?: ClientErrorReportExtra): boolea
         componentStack : "",
         errorCode      : extra?.errorCode !== undefined ? _normalizeErrorCode(extra.errorCode) : null,
         routeHint      : extra?.routeHint,
+        reactSlice     : extra?.reactSlice,
+        uiMode         : extra?.uiMode,
     });
 }
 
@@ -261,6 +276,8 @@ export function reportManualError(error: unknown, extra?: ClientErrorReportExtra
         componentStack : "",
         errorCode      : extra?.errorCode !== undefined ? _normalizeErrorCode(extra.errorCode) : extracted.errorCode,
         routeHint      : extra?.routeHint,
+        reactSlice     : extra?.reactSlice,
+        uiMode         : extra?.uiMode,
     });
 }
 
@@ -287,6 +304,8 @@ function _report(params: {
     readonly componentStack : string;
     readonly errorCode      : number | string | null;
     readonly routeHint?     : string;
+    readonly reactSlice?    : string;
+    readonly uiMode?        : ClientErrorUiMode;
 }): boolean {
     try {
         if (!_enabled) {
@@ -329,6 +348,8 @@ function _report(params: {
             errorCode      : cleanErrorCode,
             signature      : signature,
             routeHint      : params.routeHint,
+            reactSlice     : params.reactSlice,
+            uiMode         : params.uiMode,
             timestampMs    : now,
         });
 
@@ -354,6 +375,8 @@ function _buildPayload(params: {
     readonly errorCode      : number | string | null;
     readonly signature      : string;
     readonly routeHint?     : string;
+    readonly reactSlice?    : string;
+    readonly uiMode?        : ClientErrorUiMode;
     readonly timestampMs    : number;
 }): ClientErrorReportPayload {
     return {
@@ -370,6 +393,8 @@ function _buildPayload(params: {
         route          : _resolveRoute(params.routeHint),
         networkStatus  : _safeReadString(() => AppSessions_NetworkStore.getSnapshot().status, MAX_NETWORK_STATUS_LEN),
         webglState     : _safeReadString(() => UiBridges_CanvasSurfaceBridge.getSnapshot().webglContextState, MAX_WEBGL_STATE_LEN),
+        reactSlice     : _resolveReactSlice(params.reactSlice),
+        uiMode         : _resolveUiMode(params.kind, params.uiMode),
         reportedUserId : _resolveReportedUserId(),
         language       : _resolveLanguage(),
         isApk          : _resolveIsApk(),
@@ -553,6 +578,87 @@ function _resolveRoute(routeHint?: string): string {
         () => formatRouteSummary(AppSessions_NavigationStore.getCurrentRoute()),
         MAX_ROUTE_LEN,
     );
+}
+
+function _normalizeUiMode(value: unknown): ClientErrorUiMode | null {
+    if ((value === "react") || (value === "hybrid") || (value === "legacy")) {
+        return value;
+    }
+    return null;
+}
+
+function _resolveReactSlice(explicitReactSlice?: string): string {
+    if (typeof explicitReactSlice === "string") {
+        const sanitized = _sanitizeString(explicitReactSlice.trim(), MAX_REACT_SLICE_LEN, false).trim();
+        if (sanitized.length > 0) {
+            return sanitized;
+        }
+    }
+
+    try {
+        const currentRoute = AppSessions_NavigationStore.getCurrentRoute();
+        if (UiBridges_PanelOverrideRegistry?.isRouteOwnedByReact?.(currentRoute) !== true) {
+            return "";
+        }
+        const sliceId = UiBridges_PanelOverrideRegistry?.getMatchedReactRouteSliceId?.(currentRoute);
+        if (typeof sliceId !== "string") {
+            return "";
+        }
+        return _sanitizeString(sliceId.trim(), MAX_REACT_SLICE_LEN, false).trim();
+    } catch {
+        return "";
+    }
+}
+
+function _safeIsCurrentRouteOwnedByReact(): boolean {
+    try {
+        const currentRoute = AppSessions_NavigationStore.getCurrentRoute();
+        return UiBridges_PanelOverrideRegistry?.isRouteOwnedByReact?.(currentRoute) === true;
+    } catch {
+        return false;
+    }
+}
+
+function _safeHasAnyReactRegistrations(): boolean {
+    try {
+        const snapshot = UiBridges_PanelOverrideRegistry?.getSnapshot?.();
+        return (snapshot != null)
+            && ((snapshot.registeredRouteTypes.length > 0) || (snapshot.registeredPanelIds.length > 0));
+    } catch {
+        return false;
+    }
+}
+
+function _safeGetLegacyRuntimeSnapshot(): UiBridges_LegacyRuntime.LegacyRuntimeSnapshot | null {
+    try {
+        return UiBridges_LegacyRuntime?.getSnapshot?.() ?? null;
+    } catch {
+        return null;
+    }
+}
+
+function _resolveUiMode(kind: ClientErrorKind, explicitUiMode?: ClientErrorUiMode): ClientErrorUiMode | "" {
+    const normalizedExplicit = _normalizeUiMode(explicitUiMode);
+    if (normalizedExplicit !== null) {
+        return normalizedExplicit;
+    }
+
+    const legacySnapshot  = _safeGetLegacyRuntimeSnapshot();
+    const hasLegacyHandle = legacySnapshot?.hasHandle === true;
+    const isLegacyActive  = hasLegacyHandle || (legacySnapshot?.hybridSceneStatus === "active");
+
+    if (_safeIsCurrentRouteOwnedByReact()) {
+        return isLegacyActive ? "hybrid" : "react";
+    }
+    if (kind === "reactErrorBoundary") {
+        return isLegacyActive ? "hybrid" : "react";
+    }
+
+    const hasReactRegistrations = _safeHasAnyReactRegistrations();
+    if (hasLegacyHandle) {
+        return hasReactRegistrations ? "hybrid" : "legacy";
+    }
+    return hasReactRegistrations ? "" : "legacy";
 }
 
 function _resolveReportedUserId(): number | null {

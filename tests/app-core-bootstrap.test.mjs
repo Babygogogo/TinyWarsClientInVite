@@ -3960,6 +3960,7 @@ test('AppCore applies bootstrap compatibility to NetworkStore, refreshes on Netw
       requiredMinClientVersion: '26.1230.0001',
       serverProtocolVersion: 1,
       disabledReactSlices: [],
+      maintenanceNotice: null,
     })
 
     // Reconnect refreshes with 15_000ms cooldown, ensures latest config, and does NOT show duplicate confirm.
@@ -4087,6 +4088,111 @@ test('AppCore syncs disabledReactSlices on bootstrap and reconnect, wires UserSe
   env.core.resetForTest()
   assert.equal(env.getUserSettingsControllerResetCalls(), 1)
   assert.deepEqual(env.panelOverrideDisabledSlicesHistory.at(-1), [])
+})
+
+test('AppCore syncs maintenanceNotice on bootstrap and reconnect (including null compatibility branch), preserves across logout, and resets on resetForTest', async () => {
+  const flush = async (count = 10) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  const initialNotice = {
+    messageZh: '服务器维护',
+    messageEn: 'Server maintenance',
+    messageEs: 'Mantenimiento del servidor',
+    estimatedEndTimestamp: 1_700_003_600,
+  }
+  const updatedNotice = {
+    messageZh: '维护即将结束',
+    messageEn: 'Maintenance ending soon',
+    messageEs: '',
+    estimatedEndTimestamp: null,
+  }
+
+  // 1. Normal compatibility branch: initial sync, reconnect update, logout preserves, reconnect clear, resetForTest resets.
+  {
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: async () => ({
+        latestConfigVersion: 'D0000000',
+        minClientVersion: '',
+        protocolVersion: 1,
+        disabledReactSlices: [],
+        maintenanceNotice: initialNotice,
+      }),
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+    })
+    await flush()
+
+    assert.deepEqual(env.networkStorePatches.at(-1).maintenanceNotice, initialNotice)
+
+    // User logout must NOT reset server-level NetworkStore / maintenanceNotice.
+    const resetsBeforeLogout = env.getNetworkStoreResetCalls()
+    env.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(env.getNetworkStoreResetCalls(), resetsBeforeLogout)
+
+    // Reconnect updates maintenanceNotice.
+    env.setFetchHttpBootstrapImpl(async () => ({
+      latestConfigVersion: 'D0000000',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: [],
+      maintenanceNotice: updatedNotice,
+    }))
+    env.dispatcher.dispatch('NetworkConnected')
+    await flush()
+    assert.deepEqual(env.networkStorePatches.at(-1).maintenanceNotice, updatedNotice)
+
+    // Reconnect clears maintenanceNotice to null when absent.
+    env.setFetchHttpBootstrapImpl(async () => ({
+      latestConfigVersion: 'D0000000',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: [],
+    }))
+    env.dispatcher.dispatch('NetworkConnected')
+    await flush()
+    assert.equal(env.networkStorePatches.at(-1).maintenanceNotice, null)
+
+    env.core.resetForTest()
+    assert.equal(env.getNetworkStoreResetCalls(), resetsBeforeLogout + 1)
+  }
+
+  // 2. compatibility == null branch still syncs maintenanceNotice.
+  {
+    const env = createIsolatedAppCore({
+      evaluateBootstrapCompatibility: () => null,
+      fetchHttpBootstrap: async () => ({
+        latestConfigVersion: 'D0000000',
+        disabledReactSlices: ['lobby'],
+        maintenanceNotice: initialNotice,
+      }),
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+    })
+    await flush()
+
+    assert.deepEqual(
+      {
+        disabledReactSlices: Array.from(env.networkStorePatches.at(-1).disabledReactSlices),
+        maintenanceNotice: { ...env.networkStorePatches.at(-1).maintenanceNotice },
+      },
+      {
+        disabledReactSlices: ['lobby'],
+        maintenanceNotice: initialNotice,
+      },
+    )
+    env.core.resetForTest()
+  }
 })
 
 test('AppCore.bootstrap() supports bounded awaitHttpBootstrapTimeoutMs without blocking, leaking timers, or applying stale responses', async () => {

@@ -687,6 +687,7 @@ function _applyBootstrapInfo(info: GameConfigs_Provider.HttpBootstrapInfo): void
     const disabledReactSlices = Array.isArray(info.disabledReactSlices)
         ? info.disabledReactSlices
         : [];
+    const maintenanceNotice = info.maintenanceNotice ?? null;
     UiBridges_PanelOverrideRegistry.setDisabledSlices(disabledReactSlices);
 
     const compatibility = GameConfigs_Provider.evaluateBootstrapCompatibility?.(
@@ -696,6 +697,7 @@ function _applyBootstrapInfo(info: GameConfigs_Provider.HttpBootstrapInfo): void
     if (compatibility == null) {
         AppSessions_NetworkStore.updateState({
             disabledReactSlices : disabledReactSlices,
+            maintenanceNotice   : maintenanceNotice,
         });
         return;
     }
@@ -706,6 +708,7 @@ function _applyBootstrapInfo(info: GameConfigs_Provider.HttpBootstrapInfo): void
         requiredMinClientVersion  : compatibility.requiredMinClientVersion,
         serverProtocolVersion     : compatibility.serverProtocolVersion,
         disabledReactSlices       : disabledReactSlices,
+        maintenanceNotice         : maintenanceNotice,
     });
 
     if (compatibility.status === "updateRecommended") {
