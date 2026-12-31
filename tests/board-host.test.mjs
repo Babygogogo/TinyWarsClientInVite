@@ -107,24 +107,6 @@ function createIsolatedBoardHost() {
   let stagePointToGridImpl = () => null
 
   const internal = {
-    BaseWar_Model_BwHudHelpers: {
-      extractPersistentTextLines: war => {
-        if (!war?.getIsRunning()) {
-          return []
-        }
-        const warEventManager = war.getWarEventManager()
-        const textArray = []
-        for (const actionId of warEventManager.getOpaIdArray()) {
-          const action = warEventManager.getWarEventAction(actionId).getWeaPersistentShowText()
-          if (action) {
-            textArray.push(warEventManager.handleEscapeText(
-              fakeDeps.Lang_Utils.getLanguageText({ textArray: action.getTextArray() }) ?? fakeDeps.Lang_Constants.UndefinedError,
-            ))
-          }
-        }
-        return textArray
-      },
-    },
     Egret_Egret: { Event: { RESIZE: 'resize' } },
     Geometries_Constants: { BoardViewTransformId: { Identity: 0 } },
     Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
