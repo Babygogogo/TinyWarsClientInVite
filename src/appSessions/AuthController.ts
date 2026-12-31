@@ -231,6 +231,11 @@ export function syncFromStorage(): void {
     _syncSnapshot(prevPhase === "submitting" ? { phase : "submitting" } : undefined);
 }
 
+export function handleUserLogout(): void {
+    _lastPasswordResetCodeRequestTimestamp = 0;
+    _syncSnapshot();
+}
+
 export function resetForTest(): void {
     _removeNotifyListeners?.();
     _removeNotifyListeners = null;

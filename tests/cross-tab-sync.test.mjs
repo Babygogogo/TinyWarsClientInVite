@@ -862,7 +862,6 @@ test('Two tabs sync session snapshot without plaintext tokens, never kick logged
     // Non-sync keys must produce zero BroadcastChannel messages
     hub.posted.length = 0
     tabA.storage.setAccount('remembered-input-only')
-    tabA.storage.setIsAutoTourneyNotified(12, true)
     tabA.storage.setMpwOverridingSkinIdArray(7, [1, 2])
     tabA.storage.setMpwBoardViewTransformId(7, 1)
     await flushMicrotasks()
@@ -1466,5 +1465,60 @@ test('Malformed messages, transport errors, install idempotency, and resetForTes
     assert.equal(tab.getStorageListenerCount(), 0)
   } finally {
     tab.cleanup()
+  }
+})
+
+test('CrossTabSync syncs IsAutoTourneyNotified via v=1 BroadcastChannel coalescing and window.storage fallback', async () => {
+  // Part A: BroadcastChannel coalescing + no loopback
+  const hub = createBroadcastChannelHub()
+  const backingStorage = createSharedBackingStorage()
+  const tabA = await createSimulatedTab({ tabId: 'at-A', hub, backingStorage })
+  const tabB = await createSimulatedTab({ tabId: 'at-B', hub, backingStorage })
+  const tabAEvents = []
+  const tabBEvents = []
+  const unsubA = tabA.dispatcher.addEventListener('AutoTourneyRegistrationNotifiedChanged', () => tabAEvents.push(true))
+  const unsubB = tabB.dispatcher.addEventListener('AutoTourneyRegistrationNotifiedChanged', () => tabBEvents.push(true))
+
+  try {
+    hub.posted.length = 0
+    tabB.storageWrites.length = 0
+    tabA.storage.setIsAutoTourneyNotified(10, true)
+    tabA.storage.setIsAutoTourneyNotified(11, true)
+    await flushMicrotasks()
+
+    assert.equal(hub.posted.length, 1)
+    assert.equal(hub.posted[0].data.v, 1)
+    assert.deepEqual(hub.posted[0].data.payload, { kind: 'autoTourneyNotifiedChanged' })
+    assert.equal(tabAEvents.length, 0)
+    assert.equal(tabBEvents.length, 1)
+    assert.equal(tabB.storageWrites.length, 0)
+  } finally {
+    unsubA()
+    unsubB()
+    tabA.cleanup()
+    tabB.cleanup()
+  }
+
+  // Part B: window.storage fallback without BroadcastChannel (prefix key + key === null)
+  const fallbackStorage = createSharedBackingStorage()
+  const fbA = await createSimulatedTab({ tabId: 'fb-A', backingStorage: fallbackStorage, emitStorageEvents: true, broadcastChannelCtor: null })
+  const fbB = await createSimulatedTab({ tabId: 'fb-B', backingStorage: fallbackStorage, emitStorageEvents: true, broadcastChannelCtor: null })
+  const fbBEvents = []
+  const unsubFbB = fbB.dispatcher.addEventListener('AutoTourneyRegistrationNotifiedChanged', () => fbBEvents.push(true))
+
+  try {
+    fbA.storage.setIsAutoTourneyNotified(12, true)
+    await flushMicrotasks()
+    assert.equal(fbBEvents.length, 1)
+    assert.equal(fbB.storage.getIsAutoTourneyNotified(12), true)
+
+    fallbackStorage.map.clear()
+    fbB.emitStorageEvent({ key: null, oldValue: null, newValue: null })
+    await flushMicrotasks()
+    assert.equal(fbBEvents.length, 2)
+  } finally {
+    unsubFbB()
+    fbA.cleanup()
+    fbB.cleanup()
   }
 })

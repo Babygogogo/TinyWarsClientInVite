@@ -363,11 +363,17 @@ test('Chat_Provider delegates to Chat_Store, keeps toast side effects out of sto
   let chatPanelOpen = false
   let selfUserId = 100
   let followingUserIds = [200]
+  let blockingUserIds = []
   const internal = {
     Logger: { warn: () => {} },
     Users_Model: {
       getSelfUserId: () => selfUserId,
       getFollowingUserIdArray: () => followingUserIds,
+      getSelfInfo: () => ({
+        getUserRelationInfo: () => ({
+          getBlockingUserIdArray: () => blockingUserIds,
+        }),
+      }),
       getUserNickname: async (id) => `User${id}`,
     },
     UiBridges_AppUiBridge: {
@@ -536,6 +542,42 @@ test('Chat_Provider delegates to Chat_Store, keeps toast side effects out of sto
   }), false)
   assert.equal(observed.length, countBeforeLogout + 2)
 
+  // resetRefreshCooldown resets next-refresh timestamp to 0.
+  Chat_Provider.setTimestampForNextReqAllMessages(123456)
+  assert.equal(Chat_Provider.getTimestampForNextReqAllMessages(), 123456)
+  Chat_Provider.resetRefreshCooldown()
+  assert.equal(Chat_Provider.getTimestampForNextReqAllMessages(), 0)
+
+  // Blocking filter propagates through Chat_Provider unread helpers.
+  Chat_Store.clear()
+  Chat_Provider.setAllMessages([
+    ChatMessage.fromJson({
+      messageId: 201,
+      fromUserId: 900,
+      toCategory: Chat_Constants.ToCategoryId.Private,
+      toTarget: 100,
+      content: 'blocked pm',
+      timestamp: 500,
+    }),
+    ChatMessage.fromJson({
+      messageId: 202,
+      fromUserId: 900,
+      toCategory: Chat_Constants.ToCategoryId.WarAndSelf,
+      toTarget: 77,
+      content: 'war self msg',
+      timestamp: 600,
+    }),
+  ])
+  blockingUserIds = []
+  assert.equal(Chat_Provider.checkHasUnreadMessage(), true)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForTarget(Chat_Constants.ToCategoryId.Private, 900), true)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForMainCategory(Chat_Constants.MainCategoryId.War), true)
+  blockingUserIds = [900]
+  assert.equal(Chat_Provider.checkHasUnreadMessage(), false)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForTarget(Chat_Constants.ToCategoryId.Private, 900), false)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForMainCategory(Chat_Constants.MainCategoryId.War), false)
+  blockingUserIds = []
+
   // resetAllForTest resets state and clears listeners.
   registry.resetAllForTest()
   assert.equal(Chat_Store.getSnapshot().messagesByCategory.size, 0)
@@ -558,4 +600,70 @@ test('Real internal.ts registers Chat_Store as user scope in DomainReadModelRegi
   const registry = await load(path.join(srcDir, 'appSessions', 'DomainReadModelRegistry.ts'))
   const entry = registry.getRegisteredEntries().find(e => e.id === 'Chat_Store')
   assert.deepEqual(entry ? { id: entry.id, scope: entry.scope } : null, { id: 'Chat_Store', scope: 'user' })
+})
+
+test('Chat_Store blocking selectors and MainCategoryId.War WarAndSelf fix work with fast path', async () => {
+  const load = await loadInternalModules()
+  const Chat_Constants = await load(path.join(srcDir, 'chat', 'Constants.ts'))
+  const Chat_Store = await load(path.join(srcDir, 'chat', 'Store.ts'))
+
+  Chat_Store.resetForTest()
+  const s = Chat_Store.setAllMessages([
+    {
+      toCategory: Chat_Constants.ToCategoryId.Private,
+      bucketTarget: 50,
+      message: { messageId: 1, fromUserId: 50, toCategory: Chat_Constants.ToCategoryId.Private, toTarget: 1, content: 'pm', timestamp: 100 },
+    },
+    {
+      toCategory: Chat_Constants.ToCategoryId.PublicChannel,
+      bucketTarget: 3,
+      message: { messageId: 2, fromUserId: 60, toCategory: Chat_Constants.ToCategoryId.PublicChannel, toTarget: 3, content: 'visible', timestamp: 200 },
+    },
+    {
+      toCategory: Chat_Constants.ToCategoryId.PublicChannel,
+      bucketTarget: 3,
+      message: { messageId: 3, fromUserId: 70, toCategory: Chat_Constants.ToCategoryId.PublicChannel, toTarget: 3, content: 'blocked', timestamp: 300 },
+    },
+    {
+      toCategory: Chat_Constants.ToCategoryId.WarAndSelf,
+      bucketTarget: 99,
+      message: { messageId: 4, fromUserId: 80, toCategory: Chat_Constants.ToCategoryId.WarAndSelf, toTarget: 99, content: 'self-war', timestamp: 400 },
+    },
+  ])
+  const sRead = Chat_Store.setReadProgress({ toCategory: Chat_Constants.ToCategoryId.PublicChannel, toTarget: 3, timestamp: 200 })
+
+  const following = new Set()
+  const blocked = new Set([50, 70])
+
+  // Empty/null blocking set uses O(1) precomputed fast path.
+  assert.equal(Chat_Store.selectHasAnyUnread(sRead, null), true)
+  assert.equal(Chat_Store.selectHasAnyUnread(sRead, new Set()), true)
+  assert.equal(Chat_Store.selectHasUnreadForTarget(sRead, Chat_Constants.ToCategoryId.Private, 50, null), true)
+  assert.equal(Chat_Store.selectHasUnreadForTarget(sRead, Chat_Constants.ToCategoryId.PublicChannel, 3, new Set()), true)
+
+  // Private message from blocked user is ignored.
+  assert.equal(Chat_Store.selectHasUnreadForTarget(sRead, Chat_Constants.ToCategoryId.Private, 50, blocked), false)
+  assert.equal(Chat_Store.selectHasUnreadForMainCategory(sRead, following, Chat_Constants.MainCategoryId.Stranger, blocked), false)
+
+  // Group chat where latest message is from blocked user falls back to latest visible timestamp (200 <= read 200 -> false).
+  assert.equal(Chat_Store.selectHasUnreadForTarget(sRead, Chat_Constants.ToCategoryId.PublicChannel, 3, blocked), false)
+  assert.equal(Chat_Store.selectHasUnreadForMainCategory(sRead, following, Chat_Constants.MainCategoryId.PublicChannel, blocked), false)
+
+  // MainCategoryId.War detects WarAndSelf unread.
+  assert.equal(Chat_Store.selectHasUnreadForMainCategory(sRead, following, Chat_Constants.MainCategoryId.War, blocked), true)
+  assert.equal(Chat_Store.selectHasAnyUnread(sRead, blocked), true)
+
+  // Blocking WarAndSelf sender clears War and global unread.
+  const allBlocked = new Set([50, 70, 80])
+  assert.equal(Chat_Store.selectHasUnreadForMainCategory(sRead, following, Chat_Constants.MainCategoryId.War, allBlocked), false)
+  assert.equal(Chat_Store.selectHasAnyUnread(sRead, allBlocked), false)
+
+  // If latest visible message is newer than read progress, still unread even if tail message is blocked.
+  const sUnreadBefore = Chat_Store.setReadProgress({ toCategory: Chat_Constants.ToCategoryId.PublicChannel, toTarget: 3, timestamp: 150 })
+  assert.equal(Chat_Store.selectHasUnreadForTarget(sUnreadBefore, Chat_Constants.ToCategoryId.PublicChannel, 3, blocked), true)
+  assert.equal(Chat_Store.selectHasAnyUnread(sUnreadBefore, allBlocked), true)
+
+  // Sanity check original snapshot remains immutable.
+  assert.equal(s.hasAnyUnread, true)
+  Chat_Store.resetForTest()
 })

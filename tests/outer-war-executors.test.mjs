@@ -227,6 +227,9 @@ test('ending a turn forwards the execution mode before refreshing visibility', a
       state.action.getWarEventId = () => 42
       state.dependencies.Lang_TextType = { TextType: { B0451: 'event' } }
       state.dependencies.Lang_Utils = { getText: () => 'event' }
+      state.dependencies.Notifications_Dispatcher = {
+        dispatch: (type, data) => state.events.push(['dispatch', type, data?.war === state.war]),
+      }
       state.dependencies.UiBridges_AppUiBridge = { showToast: text => state.events.push(['desc', text]) }
       state.war.getView = () => ({ updatePersistentText: () => state.events.push(['text']) })
       state.war.getWarEventManager = () => ({
@@ -240,7 +243,7 @@ test('ending a turn forwards the execution mode before refreshing visibility', a
       assert.deepEqual(state.events, [
         ...isFast ? [] : [['desc', 'event (E42)']],
         ['count', 42], ['event', isFast], ['visibility', isFast],
-        ...isFast ? [] : [['text']],
+        ...isFast ? [] : [['text'], ['dispatch', 'BwPersistentTextChanged', true]],
       ])
     }
   })

@@ -9,6 +9,7 @@ import {
     LocalData_Storage,
     LocalData_Utils,
     Logger,
+    Notifications_Dispatcher,
 } from "../internal.ts";
 
 export const CROSS_TAB_PROTOCOL_VERSION = 1 as const;
@@ -18,7 +19,8 @@ export type CrossTabMessagePayload =
     | { readonly kind : "sessionChanged" }
     | { readonly kind : "languageChanged"; readonly language : Lang_Constants.LanguageType }
     | { readonly kind : "settingsChanged"; readonly patch : AppSessions_LocalSettingsStore.LocalSettingsPatchInput }
-    | { readonly kind : "idbMutated"; readonly event : LocalData_IndexedDbAccessor.IndexedDbMutationEvent };
+    | { readonly kind : "idbMutated"; readonly event : LocalData_IndexedDbAccessor.IndexedDbMutationEvent }
+    | { readonly kind : "autoTourneyNotifiedChanged" };
 
 export interface CrossTabEnvelope {
     readonly v        : typeof CROSS_TAB_PROTOCOL_VERSION;
@@ -117,6 +119,7 @@ let _pendingFlushScheduled                                         = false;
 let _pendingSessionChanged                                         = false;
 let _pendingLanguage: Lang_Constants.LanguageType | null           = null;
 let _pendingSettingsPatch: MutableSettingsPatch | null             = null;
+let _pendingAutoTourneyNotifiedChanged                             = false;
 
 function _buildSettingsKeyToSliceMap(): Map<string, LocalData_Storage.LocalSettingsSyncSlice> {
     const map = new Map<string, LocalData_Storage.LocalSettingsSyncSlice>();
@@ -169,6 +172,7 @@ function _clearPendingBroadcasts(): void {
     _pendingSessionChanged = false;
     _pendingLanguage = null;
     _pendingSettingsPatch = null;
+    _pendingAutoTourneyNotifiedChanged = false;
 }
 
 function _runWithRemoteGuard(fn: () => void): void {
@@ -550,6 +554,8 @@ function _parseEnvelope(raw: unknown): CrossTabEnvelope | null {
                 event : event,
             };
         }
+    } else if (kind === "autoTourneyNotifiedChanged") {
+        payload = { kind : "autoTourneyNotifiedChanged" };
     }
 
     if (payload == null) {
@@ -586,6 +592,7 @@ function _flushPendingBroadcasts(): void {
     const sessionChanged = _pendingSessionChanged;
     const language = _pendingLanguage;
     const settingsPatch = _pendingSettingsPatch;
+    const autoTourneyNotifiedChanged = _pendingAutoTourneyNotifiedChanged;
     _clearPendingBroadcasts();
 
     if (sessionChanged) {
@@ -603,6 +610,9 @@ function _flushPendingBroadcasts(): void {
             kind  : "settingsChanged",
             patch : settingsPatch as AppSessions_LocalSettingsStore.LocalSettingsPatchInput,
         });
+    }
+    if (autoTourneyNotifiedChanged) {
+        _postEnvelope({ kind : "autoTourneyNotifiedChanged" });
     }
 }
 
@@ -633,6 +643,12 @@ function _handleLocalKeyWrite(event: LocalData_Storage.LocalKeyWriteEvent): void
 
     if (event.key === LocalData_Storage.LANGUAGE_SYNC_KEY) {
         _pendingLanguage = LocalData_Storage.getLanguageType();
+        _scheduleFlush();
+        return;
+    }
+
+    if (event.key.startsWith(LocalData_Storage.AUTO_TOURNEY_NOTIFICATION_SYNC_KEY_PREFIX)) {
+        _pendingAutoTourneyNotifiedChanged = true;
         _scheduleFlush();
         return;
     }
@@ -686,6 +702,9 @@ function _handleChannelMessage(event: { readonly data : unknown }): void {
             case "idbMutated":
                 LocalData_Storage.invalidateIdbStoreCache(envelope.payload.event);
                 break;
+            case "autoTourneyNotifiedChanged":
+                Notifications_Dispatcher.dispatch("AutoTourneyRegistrationNotifiedChanged");
+                break;
         }
     });
 }
@@ -700,6 +719,7 @@ function _handleStorageEvent(event: StorageEvent): void {
             AppSessions_AuthController.syncFromStorage();
             void Lang_Utils.applyRemoteLanguageType(LocalData_Storage.getLanguageType());
             AppSessions_LocalSettingsController.applyRemoteSettings(_readAllSettingsFromStorage());
+            Notifications_Dispatcher.dispatch("AutoTourneyRegistrationNotifiedChanged");
         });
         return;
     }
@@ -721,6 +741,10 @@ function _handleStorageEvent(event: StorageEvent): void {
         }
         if (logicalKey === LocalData_Storage.LANGUAGE_SYNC_KEY) {
             void Lang_Utils.applyRemoteLanguageType(LocalData_Storage.getLanguageType());
+            return;
+        }
+        if (logicalKey.startsWith(LocalData_Storage.AUTO_TOURNEY_NOTIFICATION_SYNC_KEY_PREFIX)) {
+            Notifications_Dispatcher.dispatch("AutoTourneyRegistrationNotifiedChanged");
             return;
         }
         const slice = _LOCAL_SETTINGS_KEY_TO_SLICE.get(logicalKey);

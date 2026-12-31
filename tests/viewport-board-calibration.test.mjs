@@ -387,6 +387,24 @@ function createWarViewHarness({
     }
 
     const internal = {
+        BaseWar_Model_BwHudHelpers : {
+            extractPersistentTextLines : function (war) {
+                if (!war?.getIsRunning()) {
+                    return [];
+                }
+                const warEventManager = war.getWarEventManager();
+                const textArray = [];
+                for (const actionId of warEventManager.getOpaIdArray()) {
+                    const action = warEventManager.getWarEventAction(actionId).getWeaPersistentShowText();
+                    if (action) {
+                        textArray.push(warEventManager.handleEscapeText(
+                            internal.Lang_Utils.getLanguageText({ textArray : action.getTextArray() }) ?? internal.Lang_Constants.UndefinedError,
+                        ));
+                    }
+                }
+                return textArray;
+            },
+        },
         Egret_Egret : {
             Event      : { ENTER_FRAME : "enterFrame", RESIZE : "resize" },
             setTimeout : function () {

@@ -8,13 +8,12 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiZoomableComponent,
     type Ui_Types_UiListener,
+    BaseWar_Model_BwHudHelpers,
     Egret_Egret,
     Geometries_Constants,
     Geometries_Utils_BoardViewTransform,
     Graphics_Utils,
     Helpers_Misc,
-    Lang_Constants,
-    Lang_Utils,
     MapEditor_Models_MeWar,
     Notifications_Dispatcher,
     Numbers_Utils,
@@ -497,7 +496,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
             return;
         }
 
-        const text = extractPersistentTextLines(war).join(`\n`);
+        const text = BaseWar_Model_BwHudHelpers.extractPersistentTextLines(war).join(`\n`);
         label.setText(text);
         label.setIsVisible(this._isLegacyPersistentTextVisible && (text.trim() !== ``));
     }
@@ -576,25 +575,6 @@ function _normalizePadding(padding: WarViewPadding): WarViewPadding {
         top    : Number.isFinite(padding.top) ? Math.max(0, padding.top) : 0,
         bottom : Number.isFinite(padding.bottom) ? Math.max(0, padding.bottom) : 0,
     });
-}
-
-// Local until M5 moves this helper into WarHudStore as the single source of truth.
-function extractPersistentTextLines(war: BaseWar_Model_War.War): readonly string[] {
-    if (!war.getIsRunning()) {
-        return [];
-    }
-
-    const warEventManager = war.getWarEventManager();
-    const textArray       : string[] = [];
-    for (const actionId of warEventManager.getOpaIdArray()) {
-        const action = warEventManager.getWarEventAction(actionId).getWeaPersistentShowText();
-        if (action) {
-            textArray.push(warEventManager.handleEscapeText(
-                Lang_Utils.getLanguageText({ textArray : action.getTextArray() }) ?? Lang_Constants.UndefinedError,
-            ));
-        }
-    }
-    return textArray;
 }
 
 function getPadding(war: BaseWar_Model_War.War): WarViewPadding {

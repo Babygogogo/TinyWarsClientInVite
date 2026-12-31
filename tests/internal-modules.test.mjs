@@ -639,6 +639,17 @@ test("Source index.html declares interactive-widget=resizes-visual in viewport m
     assertExactSingleOccurrence(html, 'window.CLIENT_VERSION = "DEVELOP";', "CLIENT_VERSION marker in source index.html");
     assertExactSingleOccurrence(html, 'window.GAME_VERSION = "Legacy";', "GAME_VERSION marker in source index.html");
     assertExactSingleOccurrence(html, "<title>TinyWars</title>", "title marker in source index.html");
+    for (const marker of [
+        "--tw-safe-top",
+        "--tw-safe-right",
+        "--tw-safe-bottom",
+        "--tw-safe-left",
+        "--tw-font-sans",
+    ]) {
+        assert.equal(html.includes(marker), true, `Expected source index.html to contain "${marker}"`);
+    }
+    assert.match(html, /#TextInputContainer\s*>\s*input\b/, "Expected PC input preflight guard in source index.html");
+    assert.match(html, /#TextInputContainer\s*>\s*textarea\b/, "Expected PC textarea preflight guard in source index.html");
 });
 
 test("Production dist index and core preload graph never preload board or legacy chunks", (t) => {
@@ -673,6 +684,11 @@ test("Production dist index and core preload graph never preload board or legacy
         "--tw-z-canvas-overlay:25",
         "--tw-z-legacy-input-overlay:26",
         "--tw-z-legacy-touch-overlay:27",
+        "--tw-safe-top",
+        "--tw-safe-right",
+        "--tw-safe-bottom",
+        "--tw-safe-left",
+        "--tw-font-sans",
         ".egret-player canvas",
         "#outLoadingLayer a.clickme",
         "#outLoadingLayer button",
@@ -680,6 +696,8 @@ test("Production dist index and core preload graph never preload board or legacy
     ]) {
         assert.equal(html.includes(marker), true, `Expected dist/index.html to contain "${marker}"`);
     }
+    assert.match(html, /#TextInputContainer\s*>\s*input\b/, "Expected PC input preflight guard in dist/index.html");
+    assert.match(html, /#TextInputContainer\s*>\s*textarea\b/, "Expected PC textarea preflight guard in dist/index.html");
 
     const entryChunkPath = path.join(distAssetsDir, entryMatch[1]);
     const entryCode = readFileSync(entryChunkPath, "utf8");

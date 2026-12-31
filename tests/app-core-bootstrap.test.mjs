@@ -262,6 +262,11 @@ function createIsolatedAppCore(options = {}) {
         events.push('Chat_Gateway.resetForTest')
       },
     },
+    Chat_Provider: {
+      resetRefreshCooldown: () => {
+        events.push('Chat_Provider.resetRefreshCooldown')
+      },
+    },
     Users_Model: {
       init: () => { events.push('Users_Model.init') },
       getIsLoggedIn: () => isLoggedIn,
@@ -277,6 +282,7 @@ function createIsolatedAppCore(options = {}) {
     },
     AppSessions_AuthController: {
       init: () => { events.push('AppSessions_AuthController.init') },
+      handleUserLogout: () => { events.push('AppSessions_AuthController.handleUserLogout') },
       resetForTest: () => { events.push('AppSessions_AuthController.resetForTest') },
       attemptAutoRelogin: async () => {
         events.push('AppSessions_AuthController.attemptAutoRelogin')
@@ -957,14 +963,21 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getRegistryDisconnectCalls(), 1)
 
   // Logout resets to Login.
+  const pinnedDraftId = env.draftStore.putDraft({ keep: true }, { prefix: 'pin', pinned: true })
+  const normalDraftId = env.draftStore.putDraft({ temp: true })
   events.length = 0
   dispatcher.dispatch('MsgUserLogout')
   assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.equal(env.draftStore.hasDraft(pinnedDraftId), false)
+  assert.equal(env.draftStore.hasDraft(normalDraftId), false)
+  assert.equal(env.draftStore.getSize(), 0)
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
     'AppSessions_DomainReadModelRegistry.handleUserLogout',
     'AppSessions_UserSettingsController.handleUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
+    'Chat_Provider.resetRefreshCooldown',
+    'AppSessions_AuthController.handleUserLogout',
     'gotoLogin',
   ])
   assert.equal(env.getRegistryLogoutCalls(), 1)
@@ -1054,6 +1067,8 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
     'AppSessions_DomainReadModelRegistry.handleUserLogout',
     'AppSessions_UserSettingsController.handleUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
+    'Chat_Provider.resetRefreshCooldown',
+    'AppSessions_AuthController.handleUserLogout',
     'gotoLogin',
   ])
 

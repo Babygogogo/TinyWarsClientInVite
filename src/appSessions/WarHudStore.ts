@@ -151,13 +151,14 @@ export interface WarHudOverlaysSlice {
 }
 
 export interface WarHudSnapshot {
-    readonly activeWarKind : SupportedWarHudKind | null;
-    readonly header        : WarHudHeaderSlice | null;
-    readonly sideActions   : WarHudSideActionsSlice | null;
-    readonly cursorBrief   : WarHudCursorBriefSlice | null;
-    readonly actionPlanner : WarHudActionPlannerSlice | null;
-    readonly overlays      : WarHudOverlaysSlice;
-    readonly revision      : number;
+    readonly activeWarKind       : SupportedWarHudKind | null;
+    readonly header              : WarHudHeaderSlice | null;
+    readonly sideActions         : WarHudSideActionsSlice | null;
+    readonly cursorBrief         : WarHudCursorBriefSlice | null;
+    readonly actionPlanner       : WarHudActionPlannerSlice | null;
+    readonly overlays            : WarHudOverlaysSlice;
+    readonly persistentTextLines : readonly string[];
+    readonly revision            : number;
 }
 
 export type WarHudListener = AuxiliaryTypes_ExternalStore.StoreListener<WarHudSnapshot>;
@@ -166,11 +167,12 @@ export type WarHudSelectorListener<S> = AuxiliaryTypes_ExternalStore.SelectorLis
 type SupportedActiveWarEntry = Extract<AppSessions_NavigationTypes.ActiveWarEntry, { readonly kind : SupportedWarHudKind }>;
 
 interface DirtySlices {
-    header?        : boolean;
-    sideActions?   : boolean;
-    cursorBrief?   : boolean;
-    actionPlanner? : boolean;
-    overlays?      : boolean;
+    header?         : boolean;
+    sideActions?    : boolean;
+    cursorBrief?    : boolean;
+    actionPlanner?  : boolean;
+    overlays?       : boolean;
+    persistentText? : boolean;
 }
 
 const _EMPTY_OVERLAYS: WarHudOverlaysSlice = Object.freeze({
@@ -181,6 +183,7 @@ const _EMPTY_OVERLAYS: WarHudOverlaysSlice = Object.freeze({
 
 const _EMPTY_TASK_OBJECTIVES: readonly WarHudTaskObjectiveSummary[] = Object.freeze([]);
 const _EMPTY_LOCATION_IDS: readonly number[] = Object.freeze([]);
+const _EMPTY_STRING_ARRAY: readonly string[] = Object.freeze([]);
 const _EMPTY_UNITS: readonly WarHudCursorUnitBrief[] = Object.freeze([]);
 const _ZERO_IDLE_UNIT_COUNTS: Readonly<{ ground: number; air: number; naval: number }> = Object.freeze({
     ground : 0,
@@ -189,13 +192,14 @@ const _ZERO_IDLE_UNIT_COUNTS: Readonly<{ ground: number; air: number; naval: num
 });
 
 const _INITIAL_SNAPSHOT: WarHudSnapshot = Object.freeze({
-    activeWarKind : null,
-    header        : null,
-    sideActions   : null,
-    cursorBrief   : null,
-    actionPlanner : null,
-    overlays      : _EMPTY_OVERLAYS,
-    revision      : 0,
+    activeWarKind       : null,
+    header              : null,
+    sideActions         : null,
+    cursorBrief         : null,
+    actionPlanner       : null,
+    overlays            : _EMPTY_OVERLAYS,
+    persistentTextLines : _EMPTY_STRING_ARRAY,
+    revision            : 0,
 });
 
 const _store = AuxiliaryTypes_ExternalStore.createExternalStore<WarHudSnapshot>(_INITIAL_SNAPSHOT);
@@ -224,6 +228,21 @@ function _isSameNumberArray(a: readonly number[], b: readonly number[]): boolean
     }
     for (let i = 0; i < a.length; ++i) {
         if (!Object.is(a[i], b[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function _isSameStringArray(a: readonly string[], b: readonly string[]): boolean {
+    if (a === b) {
+        return true;
+    }
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; ++i) {
+        if (a[i] !== b[i]) {
             return false;
         }
     }
@@ -811,11 +830,12 @@ function _applyDirtySlices(dirty: DirtySlices, overrideStateId?: ActionPlanners_
     }
 
     _store.update(prev => {
-        let nextHeader        = prev.header;
-        let nextSideActions   = prev.sideActions;
-        let nextCursorBrief   = prev.cursorBrief;
-        let nextActionPlanner = prev.actionPlanner;
-        let nextOverlays      = prev.overlays;
+        let nextHeader              = prev.header;
+        let nextSideActions         = prev.sideActions;
+        let nextCursorBrief         = prev.cursorBrief;
+        let nextActionPlanner       = prev.actionPlanner;
+        let nextOverlays            = prev.overlays;
+        let nextPersistentTextLines = prev.persistentTextLines;
 
         if (dirty.header) {
             const candidate = _buildHeaderSlice(entry);
@@ -839,6 +859,10 @@ function _applyDirtySlices(dirty: DirtySlices, overrideStateId?: ActionPlanners_
                 : (entry.war.getActionPlanner()?.getStateId() ?? null);
             nextOverlays = _buildOverlaysSlice(entry, stateId, prev.overlays);
         }
+        if (dirty.persistentText) {
+            const candidate = BaseWar_Model_BwHudHelpers.extractPersistentTextLines(entry.war);
+            nextPersistentTextLines = _isSameStringArray(prev.persistentTextLines, candidate) ? prev.persistentTextLines : candidate;
+        }
 
         if (
             (prev.activeWarKind === entry.kind)
@@ -847,18 +871,20 @@ function _applyDirtySlices(dirty: DirtySlices, overrideStateId?: ActionPlanners_
             && (nextCursorBrief === prev.cursorBrief)
             && (nextActionPlanner === prev.actionPlanner)
             && (nextOverlays === prev.overlays)
+            && (nextPersistentTextLines === prev.persistentTextLines)
         ) {
             return prev;
         }
 
         return Object.freeze({
-            activeWarKind : entry.kind,
-            header        : nextHeader,
-            sideActions   : nextSideActions,
-            cursorBrief   : nextCursorBrief,
-            actionPlanner : nextActionPlanner,
-            overlays      : nextOverlays,
-            revision      : prev.revision + 1,
+            activeWarKind       : entry.kind,
+            header              : nextHeader,
+            sideActions         : nextSideActions,
+            cursorBrief         : nextCursorBrief,
+            actionPlanner       : nextActionPlanner,
+            overlays            : nextOverlays,
+            persistentTextLines : nextPersistentTextLines,
+            revision            : prev.revision + 1,
         });
     });
 }
@@ -1032,6 +1058,20 @@ function _onNotifyBwDamagePreviewSettingsChanged(data: Notifications_Mapping.Map
     _applyDirtySlices({ actionPlanner : true });
 }
 
+function _onNotifyBwPersistentTextChanged(data: Notifications_Mapping.Mapping["BwPersistentTextChanged"]): void {
+    if (_isForeignWarEvent(data)) {
+        return;
+    }
+    _applyDirtySlices({ persistentText : true });
+}
+
+function _onNotifyLanguageChanged(): void {
+    if (_activeEntry == null) {
+        return;
+    }
+    _applyDirtySlices({ persistentText : true });
+}
+
 function _onNotifyTileChanged(): void {
     _applyDirtySlices({
         cursorBrief   : true,
@@ -1091,6 +1131,8 @@ const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "ActionPlannerMovePathChanged",      callback : _onNotifyActionPlannerMovePathChanged },
     { type : "ActionPlannerPreviewFilterChanged", callback : _onNotifyActionPlannerPreviewFilterChanged },
     { type : "BwDamagePreviewSettingsChanged",    callback : _onNotifyBwDamagePreviewSettingsChanged },
+    { type : "BwPersistentTextChanged",           callback : _onNotifyBwPersistentTextChanged },
+    { type : "LanguageChanged",                   callback : _onNotifyLanguageChanged },
     { type : "BwTileChanged",                     callback : _onNotifyTileChanged },
     { type : "BwTileBuffChanged",                 callback : _onNotifyTileBriefChanged },
     { type : "BwTileHasLocationIdSet",            callback : _onNotifyTileBriefChanged },
@@ -1117,24 +1159,26 @@ function _syncActiveWar(rawEntry: AppSessions_NavigationTypes.ActiveWarEntry | n
                 return prev;
             }
             return Object.freeze({
-                activeWarKind : null,
-                header        : null,
-                sideActions   : null,
-                cursorBrief   : null,
-                actionPlanner : null,
-                overlays      : _EMPTY_OVERLAYS,
-                revision      : prev.revision + 1,
+                activeWarKind       : null,
+                header              : null,
+                sideActions         : null,
+                cursorBrief         : null,
+                actionPlanner       : null,
+                overlays            : _EMPTY_OVERLAYS,
+                persistentTextLines : _EMPTY_STRING_ARRAY,
+                revision            : prev.revision + 1,
             });
         });
         return;
     }
 
     _applyDirtySlices({
-        header        : true,
-        sideActions   : true,
-        cursorBrief   : true,
-        actionPlanner : true,
-        overlays      : true,
+        header         : true,
+        sideActions    : true,
+        cursorBrief    : true,
+        actionPlanner  : true,
+        overlays       : true,
+        persistentText : true,
     });
 }
 

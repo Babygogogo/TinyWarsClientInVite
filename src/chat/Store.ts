@@ -643,25 +643,78 @@ export function selectReadProgressTimestamp(
     return snapshot.readProgressByCategory.get(toCategory)?.get(toTarget) ?? 0;
 }
 
-export function selectHasUnreadForTarget(
-    snapshot   : ChatStoreSnapshot,
-    toCategory : Chat_Constants.ToCategoryId,
-    toTarget   : number,
+function _hasUnreadForTargetWithBlocking(
+    snapshot          : ChatStoreSnapshot,
+    toCategory        : Chat_Constants.ToCategoryId,
+    toTarget          : number,
+    blockingUserIdSet : ReadonlySet<number> | null | undefined,
 ): boolean {
-    return !!snapshot.unreadByCategory.get(toCategory)?.get(toTarget);
+    if ((blockingUserIdSet == null) || (blockingUserIdSet.size === 0)) {
+        return !!snapshot.unreadByCategory.get(toCategory)?.get(toTarget);
+    }
+    if ((toCategory === Chat_Constants.ToCategoryId.Private) && blockingUserIdSet.has(toTarget)) {
+        return false;
+    }
+    const messages = snapshot.messagesByCategory.get(toCategory)?.get(toTarget);
+    if ((messages == null) || (messages.length === 0)) {
+        return false;
+    }
+    const readTimestamp = snapshot.readProgressByCategory.get(toCategory)?.get(toTarget) ?? 0;
+    for (let i = messages.length - 1; i >= 0; --i) {
+        const msg = messages[i];
+        if (blockingUserIdSet.has(msg.fromUserId)) {
+            continue;
+        }
+        return readTimestamp < msg.timestamp;
+    }
+    return false;
+}
+
+export function selectHasAnyUnread(
+    snapshot           : ChatStoreSnapshot,
+    blockingUserIdSet? : ReadonlySet<number> | null,
+): boolean {
+    if ((blockingUserIdSet == null) || (blockingUserIdSet.size === 0)) {
+        return snapshot.hasAnyUnread;
+    }
+    if (!snapshot.hasAnyUnread) {
+        return false;
+    }
+    for (const [toCategory, unreadTargetMap] of snapshot.unreadByCategory) {
+        for (const [toTarget, isUnread] of unreadTargetMap) {
+            if (isUnread && _hasUnreadForTargetWithBlocking(snapshot, toCategory, toTarget, blockingUserIdSet)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+export function selectHasUnreadForTarget(
+    snapshot           : ChatStoreSnapshot,
+    toCategory         : Chat_Constants.ToCategoryId,
+    toTarget           : number,
+    blockingUserIdSet? : ReadonlySet<number> | null,
+): boolean {
+    return _hasUnreadForTargetWithBlocking(snapshot, toCategory, toTarget, blockingUserIdSet);
 }
 
 function _selectHasUnreadForChatCategory(
-    snapshot   : ChatStoreSnapshot,
-    toCategory : Chat_Constants.ToCategoryId,
-    predicate  : ((toTarget: number) => boolean) | null,
+    snapshot          : ChatStoreSnapshot,
+    toCategory        : Chat_Constants.ToCategoryId,
+    predicate         : ((toTarget: number) => boolean) | null,
+    blockingUserIdSet : ReadonlySet<number> | null | undefined,
 ): boolean {
     const unreadTargetMap = snapshot.unreadByCategory.get(toCategory);
     if (unreadTargetMap == null) {
         return false;
     }
     for (const [toTarget, isUnread] of unreadTargetMap) {
-        if (isUnread && ((predicate == null) || predicate(toTarget))) {
+        if (
+            isUnread
+            && ((predicate == null) || predicate(toTarget))
+            && _hasUnreadForTargetWithBlocking(snapshot, toCategory, toTarget, blockingUserIdSet)
+        ) {
             return true;
         }
     }
@@ -672,26 +725,28 @@ export function selectHasUnreadForMainCategory(
     snapshot           : ChatStoreSnapshot,
     followingUserIdSet : ReadonlySet<number>,
     mainCategory       : Chat_Constants.MainCategoryId,
+    blockingUserIdSet? : ReadonlySet<number> | null,
 ): boolean {
     if (mainCategory === Chat_Constants.MainCategoryId.PublicChannel) {
-        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.PublicChannel, null);
+        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.PublicChannel, null, blockingUserIdSet);
 
     } else if (mainCategory === Chat_Constants.MainCategoryId.War) {
-        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.WarAndTeam, null);
+        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.WarAndTeam, null, blockingUserIdSet)
+            || _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.WarAndSelf, null, blockingUserIdSet);
 
     } else if (mainCategory === Chat_Constants.MainCategoryId.Room) {
-        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.CcrRoom, null)
-            || _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.McrRoom, null)
-            || _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.MfrRoom, null);
+        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.CcrRoom, null, blockingUserIdSet)
+            || _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.McrRoom, null, blockingUserIdSet)
+            || _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.MfrRoom, null, blockingUserIdSet);
 
     } else if (mainCategory === Chat_Constants.MainCategoryId.Following) {
-        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.Private, toTarget => followingUserIdSet.has(toTarget));
+        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.Private, toTarget => followingUserIdSet.has(toTarget), blockingUserIdSet);
 
     } else if (mainCategory === Chat_Constants.MainCategoryId.Stranger) {
-        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.Private, toTarget => !followingUserIdSet.has(toTarget));
+        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.Private, toTarget => !followingUserIdSet.has(toTarget), blockingUserIdSet);
 
     } else if (mainCategory === Chat_Constants.MainCategoryId.MapReview) {
-        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.MapReview, null);
+        return _selectHasUnreadForChatCategory(snapshot, Chat_Constants.ToCategoryId.MapReview, null, blockingUserIdSet);
 
     } else {
         throw Helpers_Misc.newError(`Invalid mainCategory: ${mainCategory}`);

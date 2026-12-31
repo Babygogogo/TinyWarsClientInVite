@@ -267,8 +267,11 @@ function _buildSnapshot(
     const mailSnap = Mail_Model_MailStore.getSnapshot();
     const unreadMailCount = mailSnap.unreadCount;
     const hasUnreadMail = mailSnap.hasUnread;
-    const hasUnreadChat = Chat_Store.getSnapshot().hasAnyUnread;
-    const isSilentAccount = AppSessions_AuthUserStore.getSnapshot().auth.isSilentAccount;
+    const authSnap = AppSessions_AuthUserStore.getSnapshot();
+    const blockingUserIdArray = authSnap.relations.blockingUserIdArray;
+    const blockingSet = blockingUserIdArray.length > 0 ? new Set(blockingUserIdArray) : null;
+    const hasUnreadChat = Chat_Store.selectHasAnyUnread(Chat_Store.getSnapshot(), blockingSet);
+    const isSilentAccount = authSnap.auth.isSilentAccount;
     const unnotifiedRegistrationTourneyIds = _computeUnnotifiedRegistrationTourneyIds(server.registrationTourneyIdArray);
 
     const isServerEqual = _areServerSummariesEqual(prev.server, server);

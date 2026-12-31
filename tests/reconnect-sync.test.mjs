@@ -115,6 +115,7 @@ function createReconnectAppCoreHarness() {
     GameConfigs_Gateway: { init: () => {} },
     GameConfigs_Provider: { init: () => {} },
     Chat_Gateway: { init: () => {}, reqChatAddMessage: () => {}, resetForTest: () => {} },
+    Chat_Provider: { resetRefreshCooldown: () => { calls.push('Chat_Provider.resetRefreshCooldown') } },
     Users_Model: {
       init: () => {},
       getIsLoggedIn: () => isLoggedIn,
@@ -126,6 +127,7 @@ function createReconnectAppCoreHarness() {
     },
     AppSessions_AuthController: {
       init: () => {},
+      handleUserLogout: () => { calls.push('AuthController.handleUserLogout') },
       resetForTest: () => {},
       attemptAutoRelogin: () => {
         calls.push('AuthController.attemptAutoRelogin')
@@ -409,6 +411,8 @@ test('AppCore NetworkConnected uses single-track attemptAutoRelogin and only res
     'Users_Model.updateOnMsgUserLogout',
     'Registry.handleUserLogout',
     'Rlw.resetUserSaveCache',
+    'Chat_Provider.resetRefreshCooldown',
+    'AuthController.handleUserLogout',
     'gotoLogin',
   ])
 
@@ -625,6 +629,8 @@ test('AppCore auto-relogin generation guard ignores stale invalidToken, preserve
       'Users_Model.updateOnMsgUserLogout',
       'Registry.handleUserLogout',
       'Rlw.resetUserSaveCache',
+      'Chat_Provider.resetRefreshCooldown',
+      'AuthController.handleUserLogout',
       'gotoLogin',
     ])
     h.core.resetForTest()

@@ -418,6 +418,7 @@ export type Mapping = {
     RwShowAllUnitsChanged: { war: ReplayWar_Model_RwWar.RwWar; isShowAllUnits: boolean };
     ActionPlannerPreviewFilterChanged: { war: BaseWar_Model_War.War };
     BwDamagePreviewSettingsChanged: { war: BaseWar_Model_War.War };
+    BwPersistentTextChanged: { war: BaseWar_Model_War.War };
 
     ReplayAutoReplayChanged: undefined;
     ReplayTick: undefined;

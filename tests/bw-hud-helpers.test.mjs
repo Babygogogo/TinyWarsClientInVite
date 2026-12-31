@@ -124,6 +124,10 @@ function createFixture(overrides = {}) {
         }
       },
     },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Lang_Utils: {
+      getLanguageText: ({ textArray }) => textArray?.[0]?.text ?? null,
+    },
     Notifications_Dispatcher: {
       dispatch: (type, data) => dispatched.push({ type, data }),
     },
@@ -553,4 +557,42 @@ test('cheatAddUnitOnMap destroys existing unit, increments nextUnitId, refreshes
   assert.equal(f.dispatched.length, 1)
   assert.equal(f.dispatched[0].type, 'BwUnitChanged')
   assert.equal(f.dispatched[0].data.gridIndex, grid)
+})
+
+test('extractPersistentTextLines handles null/stopped wars, filters persistent actions, falls back to UndefinedError, and escapes text', () => {
+  const f = createFixture()
+
+  assert.equal(f.helpers.extractPersistentTextLines(null).length, 0)
+  assert.equal(Object.isFrozen(f.helpers.extractPersistentTextLines(null)), true)
+  assert.equal(Object.is(f.helpers.extractPersistentTextLines(null), f.helpers.extractPersistentTextLines(undefined)), true)
+
+  const stoppedWar = { getIsRunning: () => false }
+  assert.equal(Object.is(f.helpers.extractPersistentTextLines(stoppedWar), f.helpers.extractPersistentTextLines(null)), true)
+
+  const noPersistentWar = {
+    getIsRunning: () => true,
+    getWarEventManager: () => ({
+      getOpaIdArray: () => [1],
+      getWarEventAction: () => ({ getWeaPersistentShowText: () => null }),
+      handleEscapeText: t => t,
+    }),
+  }
+  assert.equal(Object.is(f.helpers.extractPersistentTextLines(noPersistentWar), f.helpers.extractPersistentTextLines(null)), true)
+
+  const actions = new Map([
+    [1, { getWeaPersistentShowText: () => ({ getTextArray: () => [{ text: 'Line 1' }] }) }],
+    [2, { getWeaPersistentShowText: () => null }],
+    [3, { getWeaPersistentShowText: () => ({ getTextArray: () => [] }) }],
+  ])
+  const activeWar = {
+    getIsRunning: () => true,
+    getWarEventManager: () => ({
+      getOpaIdArray: () => [1, 2, 3],
+      getWarEventAction: id => actions.get(id),
+      handleEscapeText: t => `[${t}]`,
+    }),
+  }
+  const lines = f.helpers.extractPersistentTextLines(activeWar)
+  assert.equal(Object.isFrozen(lines), true)
+  assert.deepEqual([...lines], ['[Line 1]', '[ERR]'])
 })

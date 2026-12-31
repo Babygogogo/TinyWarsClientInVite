@@ -444,6 +444,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
         this.startRunning().startRunningView();
         this.updateTilesAndUnitsOnVisibilityChanged(false);
         this.getView()?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : this });
         Sounds_SoundPlayer.playCoBgmWithWar({
             war                            : this,
             force                          : false,
@@ -470,6 +471,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
         this.startRunning().startRunningView();
         this.updateTilesAndUnitsOnVisibilityChanged(false);
         this.getView()?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : this });
         Sounds_SoundPlayer.playCoBgmWithWar({
             war                            : this,
             force                          : false,

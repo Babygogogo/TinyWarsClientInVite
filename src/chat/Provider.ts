@@ -142,6 +142,9 @@ export function setTimestampForNextReqAllMessages(timestamp: number): void {
 export function getTimestampForNextReqAllMessages(): number {
     return _timestampForNextSetAllMessages;
 }
+export function resetRefreshCooldown(): void {
+    _timestampForNextSetAllMessages = 0;
+}
 
 export function updateOnAddMessage(msg: ChatMessage, showFloatText: boolean): void {
     const entry = _toMessageBucketEntry(msg);
@@ -197,16 +200,25 @@ export function getReadProgressTimestamp(toCategory: Chat_Constants.ToCategoryId
     return Chat_Store.selectReadProgressTimestamp(Chat_Store.getSnapshot(), toCategory, toTarget);
 }
 
+function _getBlockingUserIdSet(): ReadonlySet<number> | null {
+    const blockingUserIdArray = Users_Model.getSelfInfo?.()?.getUserRelationInfo?.()?.getBlockingUserIdArray?.();
+    if ((blockingUserIdArray == null) || (blockingUserIdArray.length === 0)) {
+        return null;
+    }
+    return new Set(blockingUserIdArray);
+}
+
 export function checkHasUnreadMessage(): boolean {
-    return Chat_Store.getSnapshot().hasAnyUnread;
+    return Chat_Store.selectHasAnyUnread(Chat_Store.getSnapshot(), _getBlockingUserIdSet());
 }
 export function checkHasUnreadMessageForTarget(toCategory: Chat_Constants.ToCategoryId, toTarget: number): boolean {
-    return Chat_Store.selectHasUnreadForTarget(Chat_Store.getSnapshot(), toCategory, toTarget);
+    return Chat_Store.selectHasUnreadForTarget(Chat_Store.getSnapshot(), toCategory, toTarget, _getBlockingUserIdSet());
 }
 export function checkHasUnreadMessageForMainCategory(mainCategory: Chat_Constants.MainCategoryId): boolean {
     return Chat_Store.selectHasUnreadForMainCategory(
         Chat_Store.getSnapshot(),
         new Set(Users_Model.getFollowingUserIdArray() ?? []),
         mainCategory,
+        _getBlockingUserIdSet(),
     );
 }

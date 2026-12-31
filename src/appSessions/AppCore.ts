@@ -30,6 +30,7 @@ import {
     Campaigns_Managements_Gateway,
     ChangeLogs_Gateway,
     Chat_Gateway,
+    Chat_Provider,
     Common_Model_CommonModel,
     Common_Model_CommonProxy,
     CoopCustomRoom_Model_CcrModel,
@@ -1258,6 +1259,9 @@ function _resetToLogin(): void {
     AppSessions_DomainReadModelRegistry.handleUserLogout();
     AppSessions_UserSettingsController.handleUserLogout();
     RogueLike_Mains_Provider.resetUserSaveCache();
+    AppSessions_SessionDraftStore.clearAll();
+    Chat_Provider.resetRefreshCooldown();
+    AppSessions_AuthController.handleUserLogout();
     Helpers_GameFlow.gotoLogin();
 }
 

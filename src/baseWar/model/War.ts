@@ -210,6 +210,7 @@ export abstract class War {
         this.startRunning().startRunningView();
         this.updateTilesAndUnitsOnVisibilityChanged(false);
         warView?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : this });
 
         Sounds_SoundPlayer.playCoBgmWithWar({
             war                            : this,

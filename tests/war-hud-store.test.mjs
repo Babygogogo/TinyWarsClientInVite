@@ -93,6 +93,7 @@ function createEnvironment() {
       calculateUnitCombatBonuses: unit => ({ totalAttackBonus: unit._atkBonus ?? 0, totalDefenseBonus: unit._defBonus ?? 0 }),
       calculateDamagePreview: () => damagePreviewCalcResult,
       getVisibleTaskObjectives: (_war, isMain) => (isMain ? mainObjectives : subObjectives),
+      extractPersistentTextLines: war => Object.freeze([...(war?._persistentTextLines ?? [])]),
     },
     Helpers_Collection: {
       deleteElementFromList: (arr, val) => {
@@ -202,6 +203,7 @@ function createEnvironment() {
     const war = Object.assign(new WarClass(), {
       _state: state,
       _unitsByGrid: new Map(),
+      _persistentTextLines: opts.persistentTextLines ?? [],
       getIsRunning: () => state.isRunning,
       getIsExecutingAction: () => state.isExecutingAction,
       getTurnManager: () => ({
@@ -884,4 +886,217 @@ test('Real War damage preview mutators and model setters dispatch only on actual
   for (const e of dispatched) {
     assert.equal(e.data.war, apWar)
   }
+})
+
+test('WarHudStore tracks persistentTextLines across active war lifecycle, BwPersistentTextChanged, LanguageChanged, foreign events, and equal-value ref reuse', () => {
+  const env = createEnvironment()
+  env.store.install()
+
+  const initSnap = env.store.getSnapshot()
+  assert.deepEqual([...initSnap.persistentTextLines], [])
+  assert.equal(Object.isFrozen(initSnap.persistentTextLines), true)
+
+  const warA = env.makeMockWar(env.classes.SpwWar, { persistentTextLines: ['Objective A'] })
+  const warB = env.makeMockWar(env.classes.SpwWar, { persistentTextLines: ['Objective B'] })
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: warA })
+
+  const snap1 = env.store.getSnapshot()
+  assert.deepEqual([...snap1.persistentTextLines], ['Objective A'])
+  assert.equal(Object.isFrozen(snap1.persistentTextLines), true)
+
+  // Foreign war event is ignored.
+  warA._persistentTextLines = ['Should Not Read Yet']
+  env.dispatcher.dispatch('BwPersistentTextChanged', { war: warB })
+  assert.equal(env.store.getSnapshot(), snap1)
+
+  // Matching war event updates persistentTextLines.
+  env.dispatcher.dispatch('BwPersistentTextChanged', { war: warA })
+  const snap2 = env.store.getSnapshot()
+  assert.deepEqual([...snap2.persistentTextLines], ['Should Not Read Yet'])
+
+  // Equal values reuse existing array reference and do not bump revision.
+  warA._persistentTextLines = ['Should Not Read Yet']
+  env.dispatcher.dispatch('BwPersistentTextChanged', { war: warA })
+  assert.equal(env.store.getSnapshot(), snap2)
+  assert.equal(Object.is(env.store.getSnapshot().persistentTextLines, snap2.persistentTextLines), true)
+
+  // LanguageChanged recomputes persistentTextLines for the active war.
+  warA._persistentTextLines = ['目标 A']
+  env.dispatcher.dispatch('LanguageChanged')
+  const snap3 = env.store.getSnapshot()
+  assert.deepEqual([...snap3.persistentTextLines], ['目标 A'])
+
+  // Clearing active war resets persistentTextLines to frozen empty array.
+  env.activeWarStore.clearActiveWar()
+  const clearedSnap = env.store.getSnapshot()
+  assert.deepEqual([...clearedSnap.persistentTextLines], [])
+  assert.equal(Object.isFrozen(clearedSnap.persistentTextLines), true)
+  assert.equal(Object.is(clearedSnap.persistentTextLines, initSnap.persistentTextLines), true)
+
+  env.store.resetForTest()
+})
+
+test('War.fastLoadState, RwWarBase action steps, and SystemCallWarEvent dispatch BwPersistentTextChanged', async () => {
+  const dispatched = []
+  const deps = {
+    ActionPlanners_ActionPlanner: {},
+    AuxiliaryTypes_ChangedThingsForWarOperation: {},
+    AuxiliaryTypes_GridIndex: {},
+    AuxiliaryTypes_MapSize: {},
+    AuxiliaryTypes_VisibleThings: {},
+    BaseWar_Model_BwCommonSettingManager: {},
+    BaseWar_Model_BwDrawVoteManager: {},
+    BaseWar_Model_BwWarStatisticsManager: {},
+    BootTimers_Constants: {},
+    Campaigns_Wars_War: {},
+    Fields_Field: {},
+    FogMaps_FogMap: {},
+    HalfwayReplayWar_Model_HrwWar: {},
+    Helpers_Misc: { getExisted: v => v },
+    Helpers_ProtoSchema_WarSerialization_SerialWar: {},
+    Lang_Constants: {},
+    Lang_TextType: { TextType: { B0451: 1 } },
+    Lang_Utils: { getText: () => 'evt' },
+    LocalData_Storage: {},
+    MapEditor_Models_MeWar: {},
+    MultiPlayerWar_Model_MpwWar: {},
+    NormalMap_Model_NormalMapModel: {},
+    Notifications_Dispatcher: { dispatch: (type, data) => dispatched.push({ type, data }) },
+    Players_Constants: {},
+    Players_Player: {},
+    Players_PlayerManager: {},
+    Players_Utils_Common: {},
+    RandomNumbers_Manager: {},
+    ReplayWar_Model_RwWar: {},
+    RogueLike_War: {},
+    SingleCustomWars_War: {},
+    SingleFreeWars_War: {},
+    SinglePlayerWars_War: { War: class {} },
+    SingleRankedWars_War: {},
+    Sounds_SoundPlayer: { playCoBgmWithWar: () => {} },
+    TaskObjectives_Manager: {},
+    TestWar_Model_TwWar: {},
+    Timer_TimerModel: {},
+    Turns_Manager: {},
+    UiBridges_AppUiBridge: { showToast: () => {} },
+    UiBridges_BoardViewFactory: {},
+    Units_Constants: {},
+    Units_Unit: {},
+    Units_Utils_Common: {},
+    Users_Model: { getSelfSettingsCoBgmCodeArray: () => [] },
+    Users_Utils: {},
+    Utils_ClientErrorCode: {},
+    Visibilities_Constants: {},
+    Visibilities_Utils: {},
+    WarEvents_Manager: {},
+    WarOperations_ExecutedWarOpManager: {},
+    WarOperations_Executors_Executor: {},
+    WarOperations_Executors_Types: {},
+    WarOperations_Executors_Utils_Common: {},
+    WarTypes_Constants: {},
+    Weathers_Manager: {},
+  }
+
+  // 1. War.fastLoadState
+  const warMod = loadTsModule('baseWar/model/War.ts', deps)
+  const noopFastInit = { fastInit: () => {} }
+  const warViewStub = { fastInit: () => {}, updatePersistentText: () => {} }
+  const fakeWar = Object.assign(Object.create(warMod.War.prototype), {
+    stopRunning: () => {},
+    getGcData: () => ({}),
+    getPlayerManager: () => ({ ...noopFastInit, getTotalPlayersCount: () => 2 }),
+    getWeatherManager: () => noopFastInit,
+    getTurnManager: () => noopFastInit,
+    getWarEventManager: () => noopFastInit,
+    getField: () => noopFastInit,
+    getDrawVoteManager: () => noopFastInit,
+    getRandomNumberManager: () => ({ init: () => {} }),
+    getWarStatisticsManager: () => noopFastInit,
+    getTaskObjectiveManager: () => noopFastInit,
+    getExecutedOperationManager: () => noopFastInit,
+    setIsEnded: () => {},
+    getView: () => warViewStub,
+    startRunning: () => ({ startRunningView: () => {} }),
+    updateTilesAndUnitsOnVisibilityChanged: () => {},
+    getPlayerInTurn: () => ({ getCoCategoryId: () => 1 }),
+  })
+  const warData = {
+    getWeatherManager: () => null,
+    getPlayerManager: () => ({}),
+    getTurnManager: () => ({}),
+    getWarEventManager: () => ({}),
+    getField: () => ({}),
+    getRemainingVotesForDraw: () => 0,
+    getDrawVoteManager: () => null,
+    getSeedRandomInitialState: () => null,
+    getSeedRandomCurrentState: () => null,
+    getWarStatisticsManager: () => null,
+    getTaskObjectiveManager: () => null,
+    getExecutedOperationManager: () => null,
+    getIsEnded: () => false,
+  }
+  dispatched.length = 0
+  fakeWar.fastLoadState(warData)
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'BwPersistentTextChanged')
+  assert.equal(dispatched[0].data.war, fakeWar)
+
+  // 2. RwWarBase.loadPreviousAction & loadNextAction
+  deps.BaseWar_Model_War = warMod
+  const rwBaseMod = loadTsModule('replayWar/model/RwWarBase.ts', deps)
+  const fakeRwBase = Object.assign(Object.create(rwBaseMod.RwWarBase.prototype), {
+    checkIsInBeginning: () => false,
+    checkIsInEnd: () => false,
+    getIsExecutingAction: () => false,
+    getIsRunning: () => true,
+    getIsTickingReplay: () => false,
+    _setIsTickingReplay: () => {},
+    getNextOperationId: () => 1,
+    _doLoadPreviousCheckpoint: async () => {},
+    setIsBatchExecuteAction: () => {},
+    _executeNextAction: async () => {},
+    _fastInitView: () => {},
+    startRunning: () => ({ startRunningView: () => {} }),
+    updateTilesAndUnitsOnVisibilityChanged: () => {},
+    getView: () => warViewStub,
+    getPlayerInTurn: () => ({ getCoCategoryId: () => 1 }),
+  })
+  dispatched.length = 0
+  await fakeRwBase.loadPreviousAction()
+  assert.deepEqual(dispatched.map(e => e.type), ['BwPersistentTextChanged', 'ReplayTick'])
+  assert.equal(dispatched[0].data.war, fakeRwBase)
+
+  dispatched.length = 0
+  await fakeRwBase.loadNextAction()
+  assert.deepEqual(dispatched.map(e => e.type), ['BwPersistentTextChanged', 'ReplayTick'])
+  assert.equal(dispatched[0].data.war, fakeRwBase)
+
+  // 3. SystemCallWarEvent.executeAsOuterWar & executeAsUnifiedWar
+  const evtMod = loadTsModule('warOperations/executors/utils/SystemCallWarEvent.ts', deps)
+  const evtWar = {
+    getWarEventManager: () => ({
+      updateWarEventCalledCountOnCall: () => {},
+      callWarEventAsOuterWar: async () => {},
+      callWarEventAsUnifiedWar: async () => {},
+    }),
+    updateTilesAndUnitsOnVisibilityChanged: () => {},
+    getView: () => warViewStub,
+  }
+  const evtAction = { getWarEventId: () => 7, getNodeAndActionsIndex: () => 0 }
+
+  dispatched.length = 0
+  await evtMod.executeAsOuterWar(evtWar, evtAction, true)
+  assert.equal(dispatched.length, 0)
+  await evtMod.executeAsOuterWar(evtWar, evtAction, false)
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'BwPersistentTextChanged')
+  assert.equal(dispatched[0].data.war, evtWar)
+
+  dispatched.length = 0
+  await evtMod.executeAsUnifiedWar(evtWar, evtAction, true)
+  assert.equal(dispatched.length, 0)
+  await evtMod.executeAsUnifiedWar(evtWar, evtAction, false)
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'BwPersistentTextChanged')
+  assert.equal(dispatched[0].data.war, evtWar)
 })

@@ -669,3 +669,109 @@ export async function preloadSpriteKeys(keys: readonly string[]): Promise<void> 
         await Promise.all(tasks);
     }
 }
+
+export interface SpriteFrameCssLayoutOptions {
+    readonly scale?        : number;
+    readonly targetWidth?  : number;
+    readonly targetHeight? : number;
+    readonly fit?          : "contain" | "cover" | "stretch";
+    readonly pixelated?    : boolean;
+}
+
+export type SpriteFrameCssLayout = Readonly<{
+    outerWidth           : number;
+    outerHeight          : number;
+    innerLeft            : number;
+    innerTop             : number;
+    innerWidth           : number;
+    innerHeight          : number;
+    backgroundImage      : string;
+    backgroundPositionX  : number;
+    backgroundPositionY  : number;
+    backgroundSizeWidth  : number | null;
+    backgroundSizeHeight : number | null;
+    scaleX               : number;
+    scaleY               : number;
+    imageRendering       : "pixelated" | "auto";
+}>;
+
+function _normalizeZero(value: number): number {
+    return value === 0 ? 0 : value;
+}
+
+export function computeSpriteFrameCssLayout(
+    frame    : SpriteSheetFrameDescriptor,
+    options? : SpriteFrameCssLayoutOptions,
+): SpriteFrameCssLayout {
+    const x       = Number.isFinite(frame.x) ? frame.x : 0;
+    const y       = Number.isFinite(frame.y) ? frame.y : 0;
+    const offX    = Number.isFinite(frame.offX) ? frame.offX : 0;
+    const offY    = Number.isFinite(frame.offY) ? frame.offY : 0;
+    const w       = (Number.isFinite(frame.w) && (frame.w > 0)) ? frame.w : 0;
+    const h       = (Number.isFinite(frame.h) && (frame.h > 0)) ? frame.h : 0;
+    const sourceW = (Number.isFinite(frame.sourceW) && (frame.sourceW > 0)) ? frame.sourceW : w;
+    const sourceH = (Number.isFinite(frame.sourceH) && (frame.sourceH > 0)) ? frame.sourceH : h;
+
+    const targetWidth     = options?.targetWidth;
+    const targetHeight    = options?.targetHeight;
+    const hasTargetWidth  = (typeof targetWidth === "number") && Number.isFinite(targetWidth) && (targetWidth > 0);
+    const hasTargetHeight = (typeof targetHeight === "number") && Number.isFinite(targetHeight) && (targetHeight > 0);
+    const rawScale        = (typeof options?.scale === "number") && Number.isFinite(options.scale) && (options.scale > 0)
+        ? options.scale
+        : 1;
+
+    let scaleX: number;
+    let scaleY: number;
+    if (hasTargetWidth && hasTargetHeight) {
+        const sx  = sourceW > 0 ? (targetWidth / sourceW) : 1;
+        const sy  = sourceH > 0 ? (targetHeight / sourceH) : 1;
+        const fit = options?.fit ?? "contain";
+        if (fit === "stretch") {
+            scaleX = sx;
+            scaleY = sy;
+        } else if (fit === "cover") {
+            const s = (sourceW > 0) && (sourceH > 0) ? Math.max(sx, sy) : 1;
+            scaleX = s;
+            scaleY = s;
+        } else {
+            const s = (sourceW > 0) && (sourceH > 0) ? Math.min(sx, sy) : 1;
+            scaleX = s;
+            scaleY = s;
+        }
+    } else if (hasTargetWidth) {
+        const s = sourceW > 0 ? (targetWidth / sourceW) : 1;
+        scaleX = s;
+        scaleY = s;
+    } else if (hasTargetHeight) {
+        const s = sourceH > 0 ? (targetHeight / sourceH) : 1;
+        scaleX = s;
+        scaleY = s;
+    } else {
+        scaleX = rawScale;
+        scaleY = rawScale;
+    }
+
+    const backgroundSizeWidth = (typeof frame.sheetW === "number") && Number.isFinite(frame.sheetW) && (frame.sheetW > 0)
+        ? _normalizeZero(frame.sheetW * scaleX)
+        : null;
+    const backgroundSizeHeight = (typeof frame.sheetH === "number") && Number.isFinite(frame.sheetH) && (frame.sheetH > 0)
+        ? _normalizeZero(frame.sheetH * scaleY)
+        : null;
+
+    return Object.freeze({
+        outerWidth           : _normalizeZero(sourceW * scaleX),
+        outerHeight          : _normalizeZero(sourceH * scaleY),
+        innerLeft            : _normalizeZero(offX * scaleX),
+        innerTop             : _normalizeZero(offY * scaleY),
+        innerWidth           : _normalizeZero(w * scaleX),
+        innerHeight          : _normalizeZero(h * scaleY),
+        backgroundImage      : `url("${frame.imageUrl}")`,
+        backgroundPositionX  : _normalizeZero(-x * scaleX),
+        backgroundPositionY  : _normalizeZero(-y * scaleY),
+        backgroundSizeWidth  : backgroundSizeWidth,
+        backgroundSizeHeight : backgroundSizeHeight,
+        scaleX               : _normalizeZero(scaleX),
+        scaleY               : _normalizeZero(scaleY),
+        imageRendering       : options?.pixelated === true ? "pixelated" : "auto",
+    });
+}

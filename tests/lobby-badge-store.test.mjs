@@ -304,3 +304,85 @@ test('Lobby_BadgeStore composes local Mail/Chat/Guest/AutoTourneyNotified state 
     AuthUserStore.reset()
   }
 })
+
+test('Lobby_BadgeStore filters blocked chat senders and updates synchronously when blocking list changes', async () => {
+  const load = await loadInternalModules({
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      CLIENT_VERSION: 'TEST',
+      localStorage: createStorageMock(),
+    },
+  })
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const BadgeStore = internal.Lobby_BadgeStore
+  const BadgeController = internal.Lobby_BadgeController
+  const ChatStore = internal.Chat_Store
+  const AuthUserStore = internal.AppSessions_AuthUserStore
+  const ToCategoryId = internal.Chat_Constants.ToCategoryId
+
+  BadgeController.resetForTest()
+  ChatStore.resetForTest()
+  AuthUserStore.reset()
+  BadgeController.init()
+
+  try {
+    ChatStore.setAllMessages([
+      {
+        toCategory: ToCategoryId.Private,
+        bucketTarget: 555,
+        message: {
+          messageId: 1,
+          fromUserId: 555,
+          toCategory: ToCategoryId.Private,
+          toTarget: 1,
+          content: 'spam pm',
+          timestamp: 100,
+        },
+      },
+      {
+        toCategory: ToCategoryId.PublicChannel,
+        bucketTarget: 3,
+        message: {
+          messageId: 2,
+          fromUserId: 666,
+          toCategory: ToCategoryId.PublicChannel,
+          toTarget: 3,
+          content: 'spam pub',
+          timestamp: 200,
+        },
+      },
+    ])
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, true)
+    assert.equal(BadgeStore.getSnapshot().hasStartButtonRed, true)
+
+    // Block both senders -> red dot clears synchronously via AuthUserStore subscription.
+    const prevAuth = AuthUserStore.getSnapshot()
+    AuthUserStore.applyProjection({
+      ...prevAuth,
+      relations: {
+        ...prevAuth.relations,
+        blockingUserIdArray: [555, 666],
+      },
+    })
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, false)
+    assert.equal(BadgeStore.getSnapshot().hasStartButtonRed, false)
+
+    // Unblock sender 666 -> red dot reappears synchronously.
+    const blockedAuth = AuthUserStore.getSnapshot()
+    AuthUserStore.applyProjection({
+      ...blockedAuth,
+      relations: {
+        ...blockedAuth.relations,
+        blockingUserIdArray: [555],
+      },
+    })
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, true)
+    assert.equal(BadgeStore.getSnapshot().hasStartButtonRed, true)
+  } finally {
+    BadgeController.resetForTest()
+    ChatStore.resetForTest()
+    AuthUserStore.reset()
+  }
+})

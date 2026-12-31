@@ -858,3 +858,29 @@ test('AuthController attemptAutoRelogin implements guest SessionToken -> SilentL
 
   h.controller.resetForTest()
 })
+
+test('AuthController.handleUserLogout resets password reset code cooldown and syncs snapshot', async () => {
+  const h = createAuthControllerHarness()
+  h.controller.init()
+
+  h.setServerTimestamp(2000)
+  h.proxyHandlers.reqUserRequestPasswordVerificationCode = async () => ({
+    ok: true,
+    data: { getEndTimestamp: () => 2600 }, // 2600 - 600 = 2000
+  })
+  assert.equal((await h.controller.requestPasswordResetCode('alice01')).ok, true)
+
+  // Still inside cooldown before logout
+  h.setServerTimestamp(2010)
+  assert.equal((await h.controller.requestPasswordResetCode('alice01')).reason, 'cooldown')
+
+  // handleUserLogout clears cooldown and refreshes snapshot from storage
+  h.storage.set('SavedSessionToken', 'tok-after')
+  h.storage.set('SavedSessionAccount', 'alice02')
+  h.controller.handleUserLogout()
+  assert.equal(h.controller.getSnapshot().hasSavedSession, true)
+  assert.equal(h.controller.getSnapshot().savedAccount, 'alice02')
+
+  assert.equal((await h.controller.requestPasswordResetCode('alice01')).ok, true)
+  h.controller.resetForTest()
+})

@@ -5,6 +5,8 @@ import {
     DamageCalculators_Utils,
     Destructions_Utils,
     Helpers_Misc,
+    Lang_Constants,
+    Lang_Utils,
     Notifications_Dispatcher,
     SinglePlayerWars_War,
     Tiles_Constants_Common,
@@ -45,6 +47,28 @@ export interface VisibleTaskObjectiveItem {
     readonly currentProgress : number;
     readonly maxProgress     : number | null;
     readonly isCompleted     : boolean;
+}
+
+const _EMPTY_STRING_ARRAY: readonly string[] = Object.freeze([]);
+
+export function extractPersistentTextLines(
+    war: BaseWar_Model_War.War | null | undefined,
+): readonly string[] {
+    if (!war?.getIsRunning()) {
+        return _EMPTY_STRING_ARRAY;
+    }
+
+    const warEventManager = war.getWarEventManager();
+    const textArray       : string[] = [];
+    for (const actionId of warEventManager.getOpaIdArray()) {
+        const action = warEventManager.getWarEventAction(actionId).getWeaPersistentShowText();
+        if (action) {
+            textArray.push(warEventManager.handleEscapeText(
+                Lang_Utils.getLanguageText({ textArray : action.getTextArray() }) ?? Lang_Constants.UndefinedError,
+            ));
+        }
+    }
+    return textArray.length === 0 ? _EMPTY_STRING_ARRAY : Object.freeze(textArray);
 }
 
 export function getVisibleUnitsOnGrid(

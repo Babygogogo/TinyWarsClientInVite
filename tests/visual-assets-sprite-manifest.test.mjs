@@ -1031,3 +1031,121 @@ test('all 116 real sprite sheets parse meta.sheetsize into positive integer shee
     manifest.resetForTest()
   }
 })
+
+test('computeSpriteFrameCssLayout computes exact trimmed-frame CSS geometry, fit modes, null sheetsize fallback, and negative-zero normalization', async () => {
+  const { manifest } = await loadManifestWithSpy()
+  const trimmed = {
+    kind: 'sheetFrame',
+    key: 'c04_t03_s02_f01',
+    sheetName: 'common_json',
+    sheetUrl: '/assets/common.json',
+    imageUrl: '/assets/common.webp',
+    x: 1118,
+    y: 49,
+    w: 45,
+    h: 45,
+    offX: 15,
+    offY: 15,
+    sourceW: 72,
+    sourceH: 72,
+    sheetW: 1749,
+    sheetH: 128,
+  }
+
+  // Default scale = 1
+  const l1 = manifest.computeSpriteFrameCssLayout(trimmed)
+  assert.equal(Object.isFrozen(l1), true)
+  assert.deepEqual({ ...l1 }, {
+    outerWidth: 72,
+    outerHeight: 72,
+    innerLeft: 15,
+    innerTop: 15,
+    innerWidth: 45,
+    innerHeight: 45,
+    backgroundImage: 'url("/assets/common.webp")',
+    backgroundPositionX: -1118,
+    backgroundPositionY: -49,
+    backgroundSizeWidth: 1749,
+    backgroundSizeHeight: 128,
+    scaleX: 1,
+    scaleY: 1,
+    imageRendering: 'auto',
+  })
+
+  // Explicit scale = 2 + pixelated
+  const l2 = manifest.computeSpriteFrameCssLayout(trimmed, { scale: 2, pixelated: true })
+  assert.equal(l2.outerWidth, 144)
+  assert.equal(l2.outerHeight, 144)
+  assert.equal(l2.innerLeft, 30)
+  assert.equal(l2.innerTop, 30)
+  assert.equal(l2.innerWidth, 90)
+  assert.equal(l2.innerHeight, 90)
+  assert.equal(l2.backgroundPositionX, -2236)
+  assert.equal(l2.backgroundPositionY, -98)
+  assert.equal(l2.backgroundSizeWidth, 3498)
+  assert.equal(l2.backgroundSizeHeight, 256)
+  assert.equal(l2.imageRendering, 'pixelated')
+
+  // Non-square frame for contain / cover / stretch + single-axis scaling
+  const rect = { ...trimmed, x: 0, y: 0, w: 40, h: 20, offX: 0, offY: 0, sourceW: 80, sourceH: 40, sheetW: 200, sheetH: 100 }
+  const contain = manifest.computeSpriteFrameCssLayout(rect, { targetWidth: 160, targetHeight: 160 })
+  assert.equal(contain.scaleX, 2)
+  assert.equal(contain.scaleY, 2)
+  assert.equal(contain.outerWidth, 160)
+  assert.equal(contain.outerHeight, 80)
+  assert.equal(Object.is(contain.backgroundPositionX, 0), true)
+  assert.equal(Object.is(contain.backgroundPositionY, 0), true)
+
+  const cover = manifest.computeSpriteFrameCssLayout(rect, { targetWidth: 160, targetHeight: 160, fit: 'cover' })
+  assert.equal(cover.scaleX, 4)
+  assert.equal(cover.scaleY, 4)
+  assert.equal(cover.outerWidth, 320)
+  assert.equal(cover.outerHeight, 160)
+
+  const stretch = manifest.computeSpriteFrameCssLayout(rect, { targetWidth: 160, targetHeight: 160, fit: 'stretch' })
+  assert.equal(stretch.scaleX, 2)
+  assert.equal(stretch.scaleY, 4)
+  assert.equal(stretch.outerWidth, 160)
+  assert.equal(stretch.outerHeight, 160)
+
+  const widthOnly = manifest.computeSpriteFrameCssLayout(rect, { targetWidth: 40 })
+  assert.equal(widthOnly.scaleX, 0.5)
+  assert.equal(widthOnly.scaleY, 0.5)
+  assert.equal(widthOnly.outerHeight, 20)
+
+  const heightOnly = manifest.computeSpriteFrameCssLayout(rect, { targetHeight: 20 })
+  assert.equal(heightOnly.scaleX, 0.5)
+  assert.equal(heightOnly.scaleY, 0.5)
+  assert.equal(heightOnly.outerWidth, 40)
+
+  // Missing sheetW / sheetH -> null
+  const noSheet = manifest.computeSpriteFrameCssLayout({ ...rect, sheetW: null, sheetH: null })
+  assert.equal(noSheet.backgroundSizeWidth, null)
+  assert.equal(noSheet.backgroundSizeHeight, null)
+
+  // Invalid / degenerate inputs never throw or emit NaN / Infinity / -0
+  const degenerate = manifest.computeSpriteFrameCssLayout(
+    {
+      ...rect,
+      x: 0,
+      y: NaN,
+      w: -5,
+      h: Infinity,
+      offX: NaN,
+      offY: -Infinity,
+      sourceW: 0,
+      sourceH: -1,
+      sheetW: 0,
+      sheetH: NaN,
+    },
+    { scale: -2, targetWidth: NaN, targetHeight: 0 },
+  )
+  assert.equal(Object.is(degenerate.backgroundPositionX, 0), true)
+  assert.equal(Object.is(degenerate.backgroundPositionY, 0), true)
+  assert.equal(degenerate.outerWidth, 0)
+  assert.equal(degenerate.outerHeight, 0)
+  assert.equal(degenerate.scaleX, 1)
+  assert.equal(degenerate.scaleY, 1)
+  assert.equal(degenerate.backgroundSizeWidth, null)
+  assert.equal(degenerate.backgroundSizeHeight, null)
+})

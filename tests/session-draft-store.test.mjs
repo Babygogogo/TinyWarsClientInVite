@@ -117,3 +117,41 @@ test('SessionDraftStore manages draft lifecycle, pinning, retainOnly GC, subscri
 
   store.resetForTest()
 })
+
+test('SessionDraftStore.clearAll clears normal and pinned drafts, notifies subscribers, and preserves sequence numbers', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(internalPath)
+  const store = internal.AppSessions_SessionDraftStore
+
+  store.resetForTest()
+  const seen = []
+  const unsub = store.subscribe(snap => seen.push(snap))
+
+  // No-op when empty
+  const s0 = store.getSnapshot()
+  store.clearAll()
+  assert.equal(store.getSnapshot(), s0)
+  assert.equal(seen.length, 0)
+
+  const normalId = store.putDraft({ a: 1 })
+  const pinnedId = store.putDraft({ b: 2 }, { prefix: 'pin', pinned: true })
+  assert.equal(normalId, 'draft-1')
+  assert.equal(pinnedId, 'pin-2')
+  assert.equal(store.getSize(), 2)
+  assert.equal(seen.length, 2)
+
+  store.clearAll()
+  assert.equal(store.getSize(), 0)
+  assert.equal(store.hasDraft(normalId), false)
+  assert.equal(store.hasDraft(pinnedId), false)
+  assert.equal(store.getSnapshot().size, 0)
+  assert.equal(store.getSnapshot().revision, 3)
+  assert.equal(seen.length, 3)
+
+  // Sequence counter is preserved across clearAll (unlike resetForTest)
+  assert.equal(store.putDraft({ c: 3 }), 'draft-3')
+  assert.equal(seen.length, 4)
+
+  unsub()
+  store.resetForTest()
+})
