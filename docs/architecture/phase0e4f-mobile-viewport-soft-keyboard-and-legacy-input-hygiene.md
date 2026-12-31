@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4f**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `langTextGenerator` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** 三份 Barrel 改动 / **零** `package.json`、`tsconfig.json`、`eslint.config.ts`、`vite.config.ts`、`GamePanels_Manager.ts`、根 `README.md` 改动）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-31 `/grill-me` 4 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A`**（见 §1.2）；当前状态：**待按单实施**（本轮仅创建本设计与实施文档，不修改任何源码或测试文件）。
+> **对齐状态**：2026-12-31 `/grill-me` 4 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（`TinyWarsClientInVite` `refactor_for_ui_2`：`ee280416` + `ce7780df` + `0f6ed195` + `11daa40e` + 本次 Phase 4 验收回写；`TinyWarsGameServerCs` `refactor_for_ui`：`50328c55` 零改动；`TinyWarsExternals` `refactor_for_ui`：`4ec80997e` 零改动；详见 §6）。
 >
 > **前置基线**：`0A`～`0E-4e`、`0D-1`～`0D-6d` 已全部完成（三仓工作区均干净）：
 > - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`edd6ebe8`
@@ -553,12 +553,51 @@ function _isSoftKeyboardEnvironment(): boolean {
 
 ---
 
-## 6. Phase 4 验收结果记录
+## 6. Phase 4 验收结果记录（2026-12-31）
 
-- [ ] Phase 1：`index.html` `interactive-widget=resizes-visual` + `src/egret/Web.ts` 软键盘暂缓与失焦补刷
-- [ ] Phase 2：`src/ui/components/UiTextInput.ts` `hasActiveFocusedInput` / `blurActiveInput` / 安全 `blur()` + `src/uiBridges/LegacyUiShell.ts` 3 路自动 blur 挂卸
-- [ ] Phase 3：扩展 4 份测试 + 按需适配 `LegacyUiShell` 合成 mock
-- [ ] Phase 4 门禁：`npx eslint`（变动文件）、`npm run check`、`npm run testEgretCircleRef`、定向测试矩阵、全量 `npm test`、`npm run build` 全绿
-- [ ] `dist/index.html` 标记与 `utils/publisher/index.js` 兼容校验通过
-- [ ] 真实 Chrome（`chrome-devtools-local` MCP，`vite preview`）3 场景移动仿真 E2E 验收通过
-- [ ] 三仓 `git status --short` 核验（仅 Client 含预期改动，Server / Externals 零改动）
+- [x] Phase 1：`index.html` `interactive-widget=resizes-visual` + `src/egret/Web.ts` 软键盘暂缓与失焦补刷（Client `ce7780df`）
+- [x] Phase 2：`src/ui/components/UiTextInput.ts` `hasActiveFocusedInput` / `blurActiveInput` / 安全 `blur()` + `src/uiBridges/LegacyUiShell.ts` 3 路自动 blur 挂卸（Client `0f6ed195`）
+- [x] Phase 3：扩展 4 份测试 + 按需适配 `LegacyUiShell` 合成 mock（Client `11daa40e`）
+- [x] Phase 4 门禁：`npx eslint`（变动文件 diff 零新增报错，详见下述既有报错说明）、`npm run check`、`npm run testEgretCircleRef`、定向 10 文件测试矩阵、全量 `npm test`、`npm run build` 全绿
+- [x] `dist/index.html` 标记与 `utils/publisher/index.js` 兼容校验通过（含 `dist/assets/*.js` 与 4 份 V3 hidden `.js.map` 核验）
+- [x] 真实 Chrome（`chrome-devtools-local` MCP，`vite preview` + `vite dev`）3 场景移动仿真 E2E 验收通过
+- [x] 三仓 `git status --short` 核验（仅 Client 含预期文档改动，Server / Externals 零改动）
+
+### 实测明细
+
+- **单仓提交基线（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / `CommonProto.proto` / 根 `README.md` 改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`ee280416`（设计文档落盘）、`ce7780df`（Phase 1）、`0f6ed195`（Phase 2）、`11daa40e`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`50328c55`（工作区干净，零改动）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（工作区干净，零改动）。
+- **自动化门禁与测试结果（`TinyWarsClientInVite`）**：
+  - `npx eslint`（9 个 Phase 0E-4f 变动 JS/TS 文件，`index.html` 除外）：7 / 9 文件 exit `0`（`0` errors，`0` warnings）；`src/ui/components/UiTextInput.ts`（L399–423 `@typescript-eslint/no-unused-expressions` 与 L1158–1181 `max-statements-per-line`，共 `31` 处）及 `tests/dom-host.test.mjs`（L140 `legacyModalBackReleaseCount` 未使用，`1` 处）合计 `32` 处为 Phase 0E-4f 未触碰的既有代码报错（`0` warnings）；对照 `git diff ee280416..HEAD`，全部 Phase 0E-4f 新增/修改行均 **`0` errors、`0` warnings**。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` errors）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`0` 失败，`0` 取消，`0` 跳过，`8864.78 ms`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3237` modules transformed，`2.20s`；仅含既有 `chunkSizeWarningLimit` 提示，**`0`** 条 Vite / Rolldown sourcemap 警告）。
+  - 定向 10 文件测试矩阵（`egret-web-hygiene`、`ui-text-input-mobile`、`legacy-runtime`、`internal-modules`、`app-core-bootstrap`、`dom-host`、`egret-host`、`infra-egret-boundary`、`egret-modules`、`publisher`）：exit `0`，**165 / 165** 通过（`0` 失败，`0` 取消，`0` 跳过，`50336.32 ms`）。
+  - 全量 `npm test`：exit `0`，**1119 / 1119** 通过（`0` 失败，`0` 取消，`0` 跳过，`203401.57 ms`）；关键不变量确认：`DomainReadModelRegistry` = **`84`**、`KnownPanelOpenDataMap` = **`134`**、客户端 Push 监听器 = **`97`** 条唯一消息、`CommonBlockPanel` AST 白名单 = **`8`** 文件、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` / 零 `Ui_Utils_UiSizerHelpers`。
+- **`dist/` 产物、Hidden SourceMap 与 `utils/publisher/index.js` 核验**：
+  - `dist/index.html`：`<meta name="viewport">` 含 `interactive-widget=resizes-visual`；3 处 `utils/publisher/index.js` 替换标记（`window.CLIENT_VERSION = "DEVELOP";`、`window.GAME_VERSION = "Legacy";`、`<title>TinyWars</title>`）各精确出现 `1` 次；内存调用 `publisher.patchIndexHtml`（`clientVersion: "26.1231.1200"`、`gameVersion: "Legacy"`、`gameName: "TinyWars Test"`）成功且保留 `interactive-widget=resizes-visual`；`0` 处 `.js.map` 引用；`<link>` 仅含 2 条 `favicon.ico`（`0` 个 `board-` / `legacy-` / `AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，均 `0` 处 `sourceMappingURL=`）：
+    - `rolldown-runtime-XKyaHtl9.js`（`726 B`，`hashedAllSkins: []`，`literalAllSkins: 0`）
+    - `index-_33IGafo.js`（`5,095 B`，`hashedAllSkins: []`，`literalAllSkins: 0`）
+    - `core-COBaVh4Q.js`（`5,027,052 B`，`hashedAllSkins: []`，`literalAllSkins: 0`）
+    - `board-CRn2Z4al.js`（`516,352 B`，`hashedAllSkins: []`，`literalAllSkins: 1`）
+    - `legacy-DKaZSipp.js`（`2,715,085 B`，唯一引用哈希资源 `/assets/AllSkins-BTNAzpvL.json`）
+  - `dist/assets/*.js.map`（4 份，均通过 JSON 解析且 `version === 3`、`sources > 0`、`mappingsLen > 0`）：
+    - `index-_33IGafo.js.map`（`10,202 B`，`2` sources，`mappingsLen: 2478`）
+    - `board-CRn2Z4al.js.map`（`2,123,948 B`，`52` sources，`mappingsLen: 564081`）
+    - `legacy-DKaZSipp.js.map`（`10,523,973 B`，`417` sources，`mappingsLen: 2483198`）
+    - `core-COBaVh4Q.js.map`（`23,101,393 B`，`2710` sources，`mappingsLen: 5670508`）
+- **真实 Chrome（`chrome-devtools-local` MCP）双阶段移动端仿真 E2E 验收**（均在导航前配置 Android Pixel 7 移动 UA + `390×844@2x, mobile, touch`）：
+  - **Stage A — `vite preview` 生产包**（`http://127.0.0.1:4173/`，`isolatedContext: "phase0e4f-preview"`，tab `89`）：
+    - 场景 1（Meta 与启动）：`<meta name="viewport">` 含 `interactive-widget=resizes-visual`；`#outLoadingLayer` 正常退出；`<canvas>` `780×1688`（CSS `390×844`，`matrix(0.5, 0, 0, 0.5, 0, 0)`，截图核验 `UserLoginPanel`）；`AllSkins-BTNAzpvL.json`（`reqid=12`）在 `legacy-DKaZSipp.js`（`reqid=7`）之后加载；`0` 个 `.map` 请求、`0` 个失败本地资源请求、`0` 个 JS 运行时错误（仅生产 `ws_legacy.tinywars.online` 跨域 `/api/bootstrap` CORS 与 `wss://` 握手 `Sec-WebSocket-Protocol` 预期报错）。
+    - 场景 2（软键盘防重排 + 转屏 + `focusout` 补刷）：向 `#tw-ui-root` 注入并聚焦临时 `<input>` 后将 `.egret-player` 高度压至 `480px`（宽维持 `390px`）→ `<canvas>` 维持 `780×1688`（CSS `390×844`，零重排）；恢复高度并旋转至横屏 `844×390`（保持聚焦）→ 立即更新为 `1688×780`（CSS `844×390`）；切回竖屏 `390×844` → 聚焦态压缩至 `760px` 仍暂缓 `780×1688` → `input.blur()` 触发 `focusout` 补刷立即更新为 `780×1520`（CSS `390×760`）→ 恢复 `100%` 收敛回 `780×1688`（CSS `390×844`）。
+    - 场景 3 ①（Legacy `UiTextInput` 移动浮卡 → `#tw-modal-root` 抢焦）：点击 `UserLoginPanel` 账号输入框（`[210, 420]`）触发真实移动输入浮卡（`pointerEvents: "auto"`、`.tw-mobile-input-active: true`、`cardDisplay: "flex"`、`activeElement: .tw-mobile-input-field`，截图核验暗遮罩与 `.tw-mobile-input-card`）；在 `#tw-modal-root` 注入 `<input>` 并 `.focus()` 后立即复位为 `pointerEvents: "none"`、`.tw-mobile-input-active: false`、`cardDisplay: "none"`，且 `document.activeElement` 保持为 `#__tw_e2e_modal_input`。
+  - **Stage B — `vite dev` 在线模块内部状态验证**（`http://127.0.0.1:5180/`，`isolatedContext: "phase0e4f-dev"`，tab `90`，动态导入 `/src/internalLegacy.ts`，零仓库改动）：
+    - 环境确认：`Egret_Egret.Capabilities.isMobile === true`、`Helpers_Compatibility.isPc === false`。
+    - 场景 2（`player.stage` 逻辑尺寸 + `hasDeferredSoftKeyboardResize`）：基线 `player 390×844` / `stage 960×2078` / `canvas 780×1688` / `hasDeferredSoftKeyboardResize: false` → 聚焦压缩至 `480px` 保持 `stage 960×2078`、`canvas 780×1688`、`hasDeferredSoftKeyboardResize: true` → 聚焦横屏 `844×390` 立即更新为 `stage 1168×540`、`canvas 1688×780`、`hasDeferredSoftKeyboardResize: false` → 回竖屏聚焦压缩至 `760px` 保持暂缓（`hasDeferredSoftKeyboardResize: true`）→ `input.blur()` 单次补刷为 `stage 960×1870`、`canvas 780×1520`、`hasDeferredSoftKeyboardResize: false` → 恢复 `100%` 收敛回 `stage 960×2078`、`canvas 780×1688`。注：核验时 `Stages_StageManager.getStage()` 返回 `undefined`，故直接读取 `player.stage` 观测逻辑尺寸。
+    - 场景 3 ① & ②（`hasActiveFocusedInput` + `Helpers_InputGate`）：① `#tw-modal-root` `<input>` `.focus()` 将 `hasActiveFocusedInput / pointerEvents / .tw-mobile-input-active` 由 `true / "auto" / true` 立即复位为 `false / "none" / false` 并保留 `#__tw_dev_modal_input` 焦点；②a `Helpers_InputGate.pushModalBlocker()` 与 ②b `Helpers_InputGate.pushPointerBlocker()` 均立即将三项状态由 `true / "auto" / true` 复位为 `false / "none" / false`（释放锁正常）。全程 `0` 个 JS 运行时错误（仅生产 `ws_legacy.tinywars.online` 预期 CORS/WS 报错）。
+- **红线与清理确认**：
+  - `git diff --stat ee280416..HEAD -- src/internal.ts src/internalBoard.ts src/internalLegacy.ts src/gamePanels/Manager.ts package.json tsconfig.json eslint.config.ts vite.config.ts README.md src/proto/schema src/lang/TextType.ts src/assets/resource/AllSkins.json src/assets/resource/default.res.json` 完全为空。
+  - 已关闭临时 Chrome 标签页 `89` 与 `90`（保留预存标签页 `4`），已停止本次临时启动的 `vite preview`（`4173`）与 `vite dev`（`5180`）后台任务；三仓均无临时文件残留。
