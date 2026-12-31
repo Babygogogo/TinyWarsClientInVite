@@ -617,6 +617,18 @@ test("Main.ts dynamic import guard allows tri-barrels and ./react/*.ts(x) entrie
     }
 });
 
+test("Source index.html declares interactive-widget=resizes-visual in viewport meta", () => {
+    const indexHtmlPath = path.resolve(sourceDirectory, "..", "index.html");
+    const html = readFileSync(indexHtmlPath, "utf8");
+    const viewportMetaMatch = html.match(/<meta\b[^>]*\bname="viewport"[^>]*>/i);
+    assert.ok(viewportMetaMatch, "Expected <meta name=\"viewport\"> in source index.html");
+    assert.equal(
+        viewportMetaMatch[0].includes("interactive-widget=resizes-visual"),
+        true,
+        `Expected source index.html viewport meta to include interactive-widget=resizes-visual, got: ${viewportMetaMatch[0]}`,
+    );
+});
+
 test("Production dist index and core preload graph never preload board or legacy chunks", (t) => {
     const distDir = path.resolve(sourceDirectory, "..", "dist");
     const distHtmlFile = path.join(distDir, "index.html");
@@ -635,6 +647,7 @@ test("Production dist index and core preload graph never preload board or legacy
         "dist/index.html must not preload board or legacy chunks",
     );
     for (const marker of [
+        "interactive-widget=resizes-visual",
         "--tw-z-canvas-overlay:25",
         "--tw-z-legacy-input-overlay:26",
         "--tw-z-legacy-touch-overlay:27",

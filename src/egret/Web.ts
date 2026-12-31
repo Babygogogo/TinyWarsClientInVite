@@ -275,18 +275,147 @@ export function getPrefix(name: string, element: object): string {
     }
     return "";
 }
-export function updateAllScreens(): void {
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "hidden",
+    "image",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+]);
+const EDITABLE_ROLES: ReadonlySet<string> = new Set([
+    "textbox",
+    "searchbox",
+    "combobox",
+    "spinbutton",
+]);
+const MAX_ACTIVE_SHADOW_DEPTH: number = 16;
+
+interface EditableElementLike {
+    tagName?           : unknown;
+    type?              : unknown;
+    disabled?          : unknown;
+    readOnly?          : unknown;
+    isContentEditable? : unknown;
+    contentEditable?   : unknown;
+    role?              : unknown;
+    shadowRoot?        : { activeElement? : unknown } | null;
+    getAttribute?      : ((name: string) => unknown) | undefined;
+}
+
+function _isEditableElement(target: unknown): boolean {
+    if ((target == null) || (typeof target !== "object")) {
+        return false;
+    }
+    const el: EditableElementLike = target as EditableElementLike;
+    if (el.disabled === true) {
+        return false;
+    }
+
+    const tagName: string = typeof el.tagName === "string" ? el.tagName.toUpperCase() : "";
+    if (tagName === "TEXTAREA") {
+        return el.readOnly !== true;
+    }
+    if (tagName === "INPUT") {
+        if (el.readOnly === true) {
+            return false;
+        }
+        let rawType: unknown = typeof el.getAttribute === "function" ? el.getAttribute("type") : undefined;
+        if ((typeof rawType !== "string") || (rawType.trim().length === 0)) {
+            rawType = el.type;
+        }
+        const normalizedType: string = typeof rawType === "string" ? rawType.trim().toLowerCase() : "text";
+        return !NON_TEXT_INPUT_TYPES.has(normalizedType);
+    }
+
+    if (el.isContentEditable === true) {
+        return true;
+    }
+    let contentEditable: unknown = typeof el.getAttribute === "function" ? el.getAttribute("contenteditable") : undefined;
+    if (contentEditable == null) {
+        contentEditable = el.contentEditable;
+    }
+    if (typeof contentEditable === "string") {
+        const normalizedContentEditable: string = contentEditable.trim().toLowerCase();
+        if (
+            (normalizedContentEditable === "")
+            || (normalizedContentEditable === "true")
+            || (normalizedContentEditable === "plaintext-only")
+        ) {
+            return true;
+        }
+    }
+
+    let rawRole: unknown = typeof el.getAttribute === "function" ? el.getAttribute("role") : undefined;
+    if ((typeof rawRole !== "string") || (rawRole.trim().length === 0)) {
+        rawRole = el.role;
+    }
+    if (typeof rawRole === "string") {
+        return EDITABLE_ROLES.has(rawRole.trim().toLowerCase());
+    }
+    return false;
+}
+
+function _getDeepActiveElement(): unknown {
+    if (typeof document === "undefined") {
+        return null;
+    }
+    let current: unknown = document.activeElement ?? null;
+    for (let depth: number = 0; (current != null) && (typeof current === "object") && (depth < MAX_ACTIVE_SHADOW_DEPTH); depth++) {
+        const next: unknown = (current as EditableElementLike).shadowRoot?.activeElement ?? null;
+        if ((next == null) || (next === current)) {
+            break;
+        }
+        current = next;
+    }
+    return current;
+}
+
+function _isActiveElementEditable(): boolean {
+    return _isEditableElement(_getDeepActiveElement());
+}
+
+function _isSoftKeyboardEnvironment(): boolean {
+    if (Egret_Egret.Capabilities.isMobile) {
+        return true;
+    }
+    if ((typeof window !== "undefined") && ((window as unknown as { TW_APK_INJECT? : unknown }).TW_APK_INJECT != null)) {
+        return true;
+    }
+    if (typeof navigator !== "undefined") {
+        const maxTouchPoints: number = typeof navigator.maxTouchPoints === "number" ? navigator.maxTouchPoints : 0;
+        const userAgent: string = typeof navigator.userAgent === "string" ? navigator.userAgent : "";
+        const platform: string = typeof navigator.platform === "string" ? navigator.platform : "";
+        if ((maxTouchPoints > 1) && (/macintosh/i.test(userAgent) || (platform === "MacIntel"))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export function updateAllScreens(isFromViewportObserver: boolean = false): void {
     if (!WebMiscHelper.isRunning) {
         return;
     }
     WebMiscHelper.syncDevicePixelRatioWatcher();
     const containerList: NodeListOf<PlayerContainer> = document.querySelectorAll<PlayerContainer>(".egret-player");
     const length: number = containerList.length;
+    let hasAnyDeferred: boolean = false;
     for (let i: number = 0; i < length; i++) {
         const container: PlayerContainer = containerList[i]!;
         const player: WebPlayer | undefined = container["egret-player"];
-        player?.updateScreenSize();
+        if (player) {
+            player.updateScreenSize({ isFromViewportObserver : isFromViewportObserver });
+            if (player.hasDeferredSoftKeyboardResize) {
+                hasAnyDeferred = true;
+            }
+        }
     }
+    WebMiscHelper.setSoftKeyboardResizeDeferred(hasAnyDeferred);
 }
 export function runEgret(options: RunEgretOptions): void {
     if (WebMiscHelper.isRunning) {
@@ -543,13 +672,23 @@ export class WebMiscHelper {
     private static canvasScaleFactorResolver: (() => number) | null = null;
     private static pendingResizeRafId: number | null = null;
     private static pendingResizeTimerId: number | null = null;
+    private static pendingResizeIsFromObserver: boolean = false;
+    private static hasDeferredSoftKeyboardResize: boolean = false;
     private static screenResizeObserver: ResizeObserver | null = null;
     private static windowResizeFallbackListener: (() => void) | null = null;
+    private static softKeyboardFocusOutListener: ((event: FocusEvent) => void) | null = null;
+    private static pendingBlurCheckToken: number = 0;
     private static dprMediaQueryList: MediaQueryList | null = null;
     private static dprMediaQueryListener: (() => void) | null = null;
     private static watchedDpr: number | null = null;
     private static screenWatcherGeneration: number = 0;
 
+    public static markSoftKeyboardResizeDeferred(): void {
+        WebMiscHelper.hasDeferredSoftKeyboardResize = true;
+    }
+    public static setSoftKeyboardResizeDeferred(isDeferred: boolean): void {
+        WebMiscHelper.hasDeferredSoftKeyboardResize = isDeferred;
+    }
     public static setCanvasScaleFactorResolver(resolver: (() => number) | null): void {
         WebMiscHelper.canvasScaleFactorResolver = resolver;
     }
@@ -564,23 +703,27 @@ export class WebMiscHelper {
         }
         return value;
     }
-    public static scheduleUpdateAllScreens(): void {
+    public static scheduleUpdateAllScreens(isFromViewportObserver: boolean = false): void {
         if (!WebMiscHelper.isRunning) {
             return;
         }
         if ((WebMiscHelper.pendingResizeRafId != null) || (WebMiscHelper.pendingResizeTimerId != null)) {
+            WebMiscHelper.pendingResizeIsFromObserver = WebMiscHelper.pendingResizeIsFromObserver && isFromViewportObserver;
             return;
         }
+        WebMiscHelper.pendingResizeIsFromObserver = isFromViewportObserver;
         const generation: number = WebMiscHelper.screenWatcherGeneration;
         let executedSync: boolean = false;
         const flush: () => void = (): void => {
             executedSync = true;
             WebMiscHelper.pendingResizeRafId = null;
             WebMiscHelper.pendingResizeTimerId = null;
+            const fromObserver: boolean = WebMiscHelper.pendingResizeIsFromObserver;
+            WebMiscHelper.pendingResizeIsFromObserver = false;
             if ((generation !== WebMiscHelper.screenWatcherGeneration) || !WebMiscHelper.isRunning) {
                 return;
             }
-            updateAllScreens();
+            updateAllScreens(fromObserver);
         };
         if (typeof window !== "undefined") {
             const win: LegacyWindow = WebMiscHelper.browserWindow;
@@ -624,7 +767,7 @@ export class WebMiscHelper {
                 ?? ((typeof ResizeObserver === "function") ? ResizeObserver : undefined);
             if (typeof ResizeObserverCtor === "function") {
                 const observer: ResizeObserver = new ResizeObserverCtor((): void => {
-                    WebMiscHelper.scheduleUpdateAllScreens();
+                    WebMiscHelper.scheduleUpdateAllScreens(true);
                 });
                 for (let i: number = 0; i < containers.length; i++) {
                     const container: PlayerContainer | undefined = containers[i];
@@ -635,10 +778,37 @@ export class WebMiscHelper {
                 WebMiscHelper.screenResizeObserver = observer;
             } else if ((typeof window !== "undefined") && (typeof window.addEventListener === "function")) {
                 const onResize: () => void = (): void => {
-                    WebMiscHelper.scheduleUpdateAllScreens();
+                    WebMiscHelper.scheduleUpdateAllScreens(true);
                 };
                 WebMiscHelper.windowResizeFallbackListener = onResize;
                 window.addEventListener("resize", onResize);
+            }
+            if ((typeof document !== "undefined") && (typeof document.addEventListener === "function")) {
+                const onFocusOut: (event: FocusEvent) => void = (event: FocusEvent): void => {
+                    if (!WebMiscHelper.hasDeferredSoftKeyboardResize || !WebMiscHelper.isRunning) {
+                        return;
+                    }
+                    if (_isEditableElement(event?.relatedTarget)) {
+                        return;
+                    }
+                    const generation: number = WebMiscHelper.screenWatcherGeneration;
+                    const token: number = ++WebMiscHelper.pendingBlurCheckToken;
+                    void Promise.resolve().then((): void => {
+                        if (
+                            (generation !== WebMiscHelper.screenWatcherGeneration)
+                            || (token !== WebMiscHelper.pendingBlurCheckToken)
+                            || (!WebMiscHelper.isRunning)
+                            || (!WebMiscHelper.hasDeferredSoftKeyboardResize)
+                            || _isActiveElementEditable()
+                        ) {
+                            return;
+                        }
+                        WebMiscHelper.hasDeferredSoftKeyboardResize = false;
+                        WebMiscHelper.scheduleUpdateAllScreens(false);
+                    });
+                };
+                WebMiscHelper.softKeyboardFocusOutListener = onFocusOut;
+                document.addEventListener("focusout", onFocusOut, true);
             }
         }
         WebMiscHelper.watchDevicePixelRatio();
@@ -669,7 +839,7 @@ export class WebMiscHelper {
                 return;
             }
             WebMiscHelper.watchDevicePixelRatio();
-            WebMiscHelper.scheduleUpdateAllScreens();
+            WebMiscHelper.scheduleUpdateAllScreens(false);
         };
         WebMiscHelper.dprMediaQueryList = mql;
         WebMiscHelper.dprMediaQueryListener = onDprChange;
@@ -682,6 +852,9 @@ export class WebMiscHelper {
     }
     public static stopScreenWatchers(): void {
         WebMiscHelper.screenWatcherGeneration++;
+        WebMiscHelper.pendingBlurCheckToken++;
+        WebMiscHelper.pendingResizeIsFromObserver = false;
+        WebMiscHelper.hasDeferredSoftKeyboardResize = false;
         if (WebMiscHelper.screenResizeObserver != null) {
             WebMiscHelper.screenResizeObserver.disconnect();
             WebMiscHelper.screenResizeObserver = null;
@@ -691,6 +864,12 @@ export class WebMiscHelper {
                 window.removeEventListener("resize", WebMiscHelper.windowResizeFallbackListener);
             }
             WebMiscHelper.windowResizeFallbackListener = null;
+        }
+        if (WebMiscHelper.softKeyboardFocusOutListener != null) {
+            if ((typeof document !== "undefined") && (typeof document.removeEventListener === "function")) {
+                document.removeEventListener("focusout", WebMiscHelper.softKeyboardFocusOutListener, true);
+            }
+            WebMiscHelper.softKeyboardFocusOutListener = null;
         }
         WebMiscHelper.unwatchDevicePixelRatio();
         if (WebMiscHelper.pendingResizeRafId != null) {
@@ -2253,6 +2432,20 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
     public declare webTouchHandler: WebTouchHandler;
     public declare webInput: HTMLInput;
     private _lastLayoutSignature: string | null = null;
+    private _lastCommittedWidth: number | null = null;
+    private _lastCommittedHeight: number | null = null;
+    private _hasDeferredSoftKeyboardResize: boolean = false;
+    public get hasDeferredSoftKeyboardResize(): boolean {
+        return this._hasDeferredSoftKeyboardResize;
+    }
+    private _shouldDeferSoftKeyboardResize(width: number, height: number): boolean {
+        return _isSoftKeyboardEnvironment()
+            && _isActiveElementEditable()
+            && (this._lastCommittedWidth != null)
+            && (this._lastCommittedHeight != null)
+            && (Math.abs(width - this._lastCommittedWidth) <= 1)
+            && (height < (this._lastCommittedHeight - 1));
+    }
     // public constructor(container: HTMLElement, options: RunEgretOptions) {
     //     super();
     //     this.init(container, options);
@@ -2341,7 +2534,7 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
             style.position = "relative";
         }
     }
-    public updateScreenSize(): void {
+    public updateScreenSize(options?: { readonly isFromViewportObserver?: boolean }): void {
         const canvas: InputCanvas = this.canvas;
         if (canvas.userTyping) {
             return;
@@ -2365,6 +2558,14 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
             if (!Number.isFinite(boundingClientHeight) || (boundingClientHeight <= 0)) {
                 return;
             }
+        }
+        if (
+            (options?.isFromViewportObserver === true)
+            && this._shouldDeferSoftKeyboardResize(boundingClientWidth, boundingClientHeight)
+        ) {
+            this._hasDeferredSoftKeyboardResize = true;
+            WebMiscHelper.markSoftKeyboardResizeDeferred();
+            return;
         }
         const resolvedScaleFactor: number | null = WebMiscHelper.resolveCanvasScaleFactor();
         if (resolvedScaleFactor != null) {
@@ -2430,6 +2631,9 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         ) {
             return;
         }
+        this._lastCommittedWidth = boundingClientWidth;
+        this._lastCommittedHeight = boundingClientHeight;
+        this._hasDeferredSoftKeyboardResize = false;
         const layoutSignature: string = [
             stageWidth,
             stageHeight,
