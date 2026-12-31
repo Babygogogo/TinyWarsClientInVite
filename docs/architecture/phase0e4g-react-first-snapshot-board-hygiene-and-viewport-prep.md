@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4g**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `langTextGenerator` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** 三份 Barrel 改动 / **零** Legacy 业务面板改动 / **零** `package.json`、`tsconfig.json`、`eslint.config.ts`、`vite.config.ts`、`GamePanels_Manager.ts`、根 `README.md` 改动）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；本轮仅落盘本施工文档，尚未开始 Phase 1–4 代码实施。
+> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（`TinyWarsClientInVite` `refactor_for_ui_2`：`d9f40b15` + `8e242dd4` + `ff843db5` + `83f26820` + `e9725648` + 本次 Phase 4 验收回写；`TinyWarsGameServerCs` `refactor_for_ui`：`50328c55` 零改动；`TinyWarsExternals` `refactor_for_ui`：`4ec80997e` 零改动；详见 §9）。
 >
 > **前置基线**：`0A`～`0E-4f`、`0D-1`～`0D-6d` 已全部完成（三仓工作区均干净）：
 > - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`4a24b8ef`
@@ -713,12 +713,51 @@ sequenceDiagram
 
 ---
 
-## 9. Phase 4 验收结果记录（待实施后回写）
+## 9. Phase 4 验收结果记录（2026-12-31）
 
-- [ ] Phase 1：快照引用稳定 + 默认 `"viewport"` 适配 + `MapPreviewHost`/`WarInputController`/`PointerInput` 防穿透
-- [ ] Phase 2：`WarHudStore.persistentTextLines` + `Chat_Store`/`LobbyBadgeStore`/`Chat_Provider` 屏蔽过滤 + `AppCore` 登出清理 + `CrossTabSync` `IsAutoTourneyNotified` + `SpriteManifest.computeSpriteFrameCssLayout` + `index.html` 预备
-- [ ] Phase 3：14 份测试扩展与合成 mock 适配
-- [ ] Phase 4 门禁：`npx eslint`（变动文件 diff 零新增报错）、`npm run check`、`npm run testEgretCircleRef`、定向测试矩阵、全量 `npm test`、`npm run build` 全绿
-- [ ] `dist/index.html` 新变量 / PC 输入保护 / 3 处 `publisher` 标记核验通过
-- [ ] 真实 Chrome（`chrome-devtools-local` MCP，`vite preview`）4 场景 E2E 验收通过
-- [ ] 三仓 `git status --short` 核验（仅 Client 含预期改动，Server / Externals 零改动）
+- [x] Phase 1：快照引用稳定 + 默认 `"viewport"` 适配 + `MapPreviewHost`（经 `8e242dd4` 新增的 `Helpers_InputGate.pushKeyboardBlocker()` 委托 `Keyboard_KbManager.pushBlocker()`）/`WarInputController`/`PointerInput` 防穿透（Client `8e242dd4`）
+- [x] Phase 2：`WarHudStore.persistentTextLines` + `Chat_Store`/`LobbyBadgeStore`/`Chat_Provider` 屏蔽过滤 + `AppCore` 登出清理 + `CrossTabSync` `IsAutoTourneyNotified` + `SpriteManifest.computeSpriteFrameCssLayout` + `index.html` 预备（Client `ff843db5`；`83f26820` 移除 `tests/board-host.test.mjs` 重复 stub）
+- [x] Phase 3：14 份测试扩展与合成 mock 适配、AST/`dist` 守卫（Client `e9725648`）
+- [x] Phase 4 门禁：`npx eslint`（变动文件 diff 零新增报错，详见下述既有报错说明）、`npm run check`、`npm run testEgretCircleRef`、定向 29 文件测试矩阵、全量 `npm test`、`npm run build` 全绿
+- [x] `dist/index.html` 新变量 / PC 输入保护 / 3 处 `publisher` 标记及 4 份 V3 hidden `.js.map` 核验通过
+- [x] 真实 Chrome（`chrome-devtools-local` MCP，`vite preview` + `vite dev` / 本地 `Twgs.MainServer`）4 场景 E2E 验收通过
+- [x] 三仓 `git status --short` 核验（仅 Client 含预期文档改动，Server / Externals 零改动）
+
+### 实测明细
+
+- **单仓提交基线（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / `CommonProto.proto` / 根 `README.md` 改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`d9f40b15`（设计文档落盘）、`8e242dd4`（Phase 1，同时在 `src/helpers/InputGate.ts` 新增 `pushKeyboardBlocker()` 委托 `Keyboard_KbManager.pushBlocker()`）、`ff843db5`（Phase 2）、`83f26820`（清理 `tests/board-host.test.mjs` 重复 `BaseWar_Model_BwHudHelpers` stub）、`e9725648`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`50328c55`（工作区干净，零改动）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（工作区干净，零改动）。
+- **自动化门禁与测试结果（`TinyWarsClientInVite`）**：
+  - `npx eslint`（`d9f40b15..HEAD` 全部 `47` 个变动 JS/TS 文件）：`44 / 47` 文件 clean（`0` errors，`0` warnings）；其余 `3` 文件仅含 Phase 0E-4g 未触碰的既有未使用 `Lang_Constants` 导入报错（`src/baseWar/model/War.ts:15`、`src/replayWar/model/RwWarBase.ts:9`、`src/warOperations/executors/utils/SystemCallWarEvent.ts:2`，共 `3` 处、`0` warnings）；对照 `git diff d9f40b15..HEAD`，全部新增/修改行均 **`0` errors、`0` warnings**。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` errors）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`0` 失败，`0` 取消，`0` 跳过，`9985.4957 ms`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3237` modules transformed，`2.68s`；仅含既有 `chunkSizeWarningLimit` 提示，**`0`** 条 Vite / Rolldown sourcemap 警告）。
+  - 定向 29 文件测试矩阵（14 份 §8.2 扩展 + 9 份 Phase 1–2 触达测试 + 6 份零回归守卫）：exit `0`，**332 / 332** 通过（`0` 失败，`0` 取消，`0` 跳过，`70820.6189 ms`）。
+  - 全量 `npm test`：exit `0`，**1146 / 1146** 通过（`0` 失败，`0` 取消，`0` 跳过，`218771.3368 ms`）；关键不变量确认：`DomainReadModelRegistry` = **`84`**（79 ReadResources + 4 list stores + 1 controller）、`KnownPanelOpenDataMap` = **`134`**、客户端 Push 监听器 = **`97`** 条唯一消息、`CommonBlockPanel` AST 白名单 = **`8`** 文件、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` / 零 `Ui_Utils_UiSizerHelpers` / 无顶层 TDZ、`Dict.ts` 活跃 `Scene` 面板 = **`40`**。
+- **`dist/` 产物、Hidden SourceMap 与 `utils/publisher/index.js` 核验**：
+  - `dist/index.html`（`7494 B`）：`<meta name="viewport">` 同时保留 `viewport-fit=cover` 与 `interactive-widget=resizes-visual`；`--tw-safe-{top,right,bottom,left}`、`--tw-font-sans` 与 `#TextInputContainer > input, #TextInputContainer > textarea` Preflight 保护规则（`padding:0`、`margin:0`、`border:0`、`background:transparent`/`0 0`、`outline:none`、`box-sizing:content-box`、`font:inherit`、`appearance:none`）完好；3 处 `utils/publisher/index.js` 替换标记（`window.CLIENT_VERSION = "DEVELOP";`、`window.GAME_VERSION = "Legacy";`、`<title>TinyWars</title>`）各精确出现 `1` 次；内存调用 `publisher.patchIndexHtml`（`clientVersion: "26.1231.1330"`、`gameVersion: "Legacy"`、`gameName: "TinyWars Test"`）成功且保留全部 meta/CSS 保护；`0` 处 `.js.map` 引用；`<link>` 仅含 2 条 `favicon.ico`（`0` 个 `board-` / `legacy-` / `AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，均 `0` 处 `sourceMappingURL=`）：
+    - `rolldown-runtime-XKyaHtl9.js`（`726 B`，`hashedAllSkins: []`，`literalAllSkins: 0`）
+    - `index-CCL1g0X0.js`（`5,095 B`，`hashedAllSkins: []`，`literalAllSkins: 0`）
+    - `core-fM-bA4tK.js`（`5,031,594 B`，`hashedAllSkins: []`，`literalAllSkins: 0`）
+    - `board-xytqpmuO.js`（`516,366 B`，`hashedAllSkins: []`，`literalAllSkins: 1`）
+    - `legacy-BMgjpuPy.js`（`2,714,998 B`，唯一引用哈希资源 `/assets/AllSkins-BTNAzpvL.json`）
+  - `dist/assets/*.js.map`（4 份，均通过 JSON 解析且 `version === 3`、`sources > 0`、`mappingsLen > 0`）：
+    - `index-CCL1g0X0.js.map`（`10,202 B`，`2` sources，`mappingsLen: 2478`）
+    - `board-xytqpmuO.js.map`（`2,124,443 B`，`52` sources，`mappingsLen: 564050`）
+    - `legacy-BMgjpuPy.js.map`（`10,523,565 B`，`417` sources，`mappingsLen: 2482790`）
+    - `core-fM-bA4tK.js.map`（`23,124,400 B`，`2710` sources，`mappingsLen: 5676500`）
+- **真实 Chrome（`chrome-devtools-local` MCP）双阶段 4 场景 E2E 验收**：
+  - **Stage A — `vite preview` 生产包**（`http://127.0.0.1:4173/`）：
+    - **场景 1（PC 端 `isolatedContext: "phase0e4g-preview-pc"`，tab `91`）**：`#outLoadingLayer` 正常退出、`<canvas>` `1280×720`；`--tw-safe-{top,right,bottom,left}` 均解析为 `0px`，`--tw-font-sans` 完整生效；点击真实登录账号输入框挂载 `#TextInputContainer > input` 后确认 computed `padding: 0px`、`margin: 0px`、`borderTopWidth: 0px`（`borderTopStyle: none`）、`boxSizing: content-box`、`outlineStyle: none`、`appearance: none`、`backgroundColor: rgba(0, 0, 0, 0)`；canvas `wheel` 监听在 `ctrlKey: true` 时 `defaultPrevented === true`、`ctrlKey: false` 时 `defaultPrevented === false`；`AllSkins-BTNAzpvL.json`（`reqid=12`）在 `legacy-BMgjpuPy.js`（`reqid=8`）之后加载；`0` 个 `.map` 请求、`0` 个失败本地资源请求、`0` 个 JS 运行时错误（仅生产 `ws_legacy.tinywars.online` 跨域 `/api/bootstrap` CORS 与 `wss://` 握手预期报错）。
+    - **场景 1（移动端 `isolatedContext: "phase0e4g-preview-mobile"`，tab `92`，Android Pixel 7 UA + `390×844@2x, mobile, touch`）**：`<canvas>` `780×1688`（`matrix(0.5, 0, 0, 0.5, 0, 0)`）；点击账号输入框打开真实移动浮卡（`.tw-mobile-input-active: true`、`pointerEvents: "auto"`、`cardDisplay: "flex"`），`.tw-mobile-input-field` 保留完整移动端样式（`padding: 7px 10px`、`border: 1px solid rgb(143, 179, 240)`、`borderRadius: 6px`、`boxSizing: border-box`、`backgroundColor: rgb(54, 69, 96)`、`color: rgb(255, 255, 255)`），截图核验未受直系子选择器保护规则影响。
+  - **Stage B — `vite dev`（`http://127.0.0.1:5180/`）+ 本地 `Twgs.MainServer`（`ws://127.0.0.1:4000`）**（`isolatedContext: "phase0e4g-dev"`，tab `93`，通过 `VITE_DEV_SERVER_URL` 环境变量连接，零仓内改动）：
+    - **场景 2（快照稳定性与 `"viewport"` / `"legacyScaled"` 模式）**：常规 Legacy 启动保持 `Stages_StageManager.getScreenAdapterMode() === "legacyScaled"` 与 `UiBridges_BoardViewFactory.getPreferredScreenAdapterMode() === "legacyScaled"`；`setPreferredScreenAdapterMode("viewport")` 切换与恢复正常；连续调用 `BoardCameraBridge.getCameraSnapshot()`（启动前及战局内）与 `UserSettingsController.getEffectiveSettings()` 均满足 `Object.is` 引用相等且 `Object.isFrozen === true`。
+    - **场景 3（活跃战局 + `MapPreviewHost` 防穿透 + 滚轮捏合保护 + `Escape` 关闭）**：游客登录（`selfUserId: 1000046`，`authenticated`）后加载配置 `A0000000` 与地图 `1`，经 `ScrWarCreator` + `reqSpmCreateScw` 创建并进入真实 `SinglePlayerWar`；确认 `WarHudStore.getSnapshot().persistentTextLines` 为冻结数组且引用稳定，`BoardCameraBridge` `isReady === true`（`960×540`，`scale: 1.1111...`）且连续读取引用稳定；将 `ActionPlanner` 置为真实非空闲态 `StateId.ChoosingCoActiveSkillTarget (2)` 后打开全屏 `MapPreviewBridge.open(...)`（截图核验覆盖活跃战局），确认 `isOpen === true`、`isReady === true`、`Keyboard_KbManager.isBlocked() === true`、`Helpers_InputGate.isPointerBlocked() === false`、派发 `MouseRightButtonClicked` 及 canvas 右键后 `planner.getStateId()` 维持 `2`（未穿透取消）、派发 `KeyD` 未移动光标、canvas `wheel` `ctrlKey: true` `defaultPrevented === true` 而 `ctrlKey: false` `defaultPrevented === false`；按下真实 `Escape` 后确认 `isOpen === false`、`Keyboard_KbManager.isBlocked() === false`，再次派发 `MouseRightButtonClicked` 正常将 `planner.getStateId()` 从 `2` 取消至 `0`（`Idle`）。
+    - **场景 4（聊天未读屏蔽过滤、`WarAndSelf` 覆盖与登出残留清理）**：在已登录会话验证 `Chat_Store.selectHasAnyUnread` 对 `Private` 屏蔽对端从 `true` 过滤为 `false`，`selectHasUnreadForMainCategory(..., MainCategoryId.War, ...)` 正确覆盖 `WarAndSelf` 且对屏蔽发言者返回 `false`（随后恢复清空并确认 `Lobby_BadgeStore.hasUnreadChat === false`）；植入 `pinned: true` 草稿（`e2e-pinned-1`，`size: 1`）与未来聊天刷新冷却时间后执行真实 `AuthController.logout()`，返回登录态（`isLoggedIn: false`、`phase: "idle"`），确认 `SessionDraftStore.getSize() === 0`、`Chat_Provider.getTimestampForNextReqAllMessages() === 0`。
+    - **Stage B 控制台/网络备注**：全程业务请求与 JS 运行时 `0` 报错；唯一出现的 `404`（`msgid=45`，`GET http://127.0.0.1:4000/api/config/[object%20Promise].bin`）系本次探针脚本一次误传未 `await` 的 `Promise` 给 `getGameConfig()` 所致，非应用缺陷。
+- **红线与清理确认**：
+  - `git diff --stat d9f40b15..HEAD -- src/internal.ts src/internalBoard.ts src/internalLegacy.ts src/gamePanels/Manager.ts package.json tsconfig.json eslint.config.ts vite.config.ts README.md src/proto/schema src/lang/TextType.ts src/assets/resource/AllSkins.json src/assets/resource/default.res.json` 完全为空。
+  - 已关闭临时 Chrome 标签页 `91`、`92`、`93`（保留预存标签页 `4`），已停止本次临时启动的 `vite preview`（`4173`）、`Twgs.MainServer`（`4000`）与 `vite dev`（`5180`）后台任务；`manage_task(list)` 为空，三仓均无临时文件残留。
