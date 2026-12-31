@@ -66,12 +66,8 @@ export function gotoLobby(): void {
 
 export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
     await UiBridges_BoardViewFactory.ensureBoardLoaded();
+    _unloadAllWars();
     const war = await MultiPlayerWar_Model_MpwModel.loadWar(data);
-    ReplayWar_Model_RwModel.unloadWar();
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
 
     AppSessions_ActiveWarStore.setActiveWar({
         kind : "MultiPlayerWar",
@@ -90,12 +86,8 @@ export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
 }
 export async function gotoReplayWar(warData: SerialWar, replayId: number): Promise<void> {
     await UiBridges_BoardViewFactory.ensureBoardLoaded();
+    _unloadAllWars();
     const war = await ReplayWar_Model_RwModel.loadWar(warData, replayId);
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
 
     AppSessions_ActiveWarStore.setActiveWar({
         kind : "ReplayWar",
@@ -114,12 +106,8 @@ export async function gotoReplayWar(warData: SerialWar, replayId: number): Promi
 }
 export async function gotoHalfwayReplayWar(warData: SerialWar): Promise<void> {
     await UiBridges_BoardViewFactory.ensureBoardLoaded();
+    _unloadAllWars();
     const war = await HalfwayReplayWar_Model_HrwModel.loadWar(warData);
-    ReplayWar_Model_RwModel.unloadWar();
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
 
     AppSessions_ActiveWarStore.setActiveWar({
         kind : "HalfwayReplayWar",
@@ -144,8 +132,7 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
     initialBoardViewTransformId?    : Geometries_Constants.BoardViewTransformId | null;
 }): Promise<void> {
     await UiBridges_BoardViewFactory.ensureBoardLoaded();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
+    _unloadAllWars();
     const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw() || warData.getSettingsForRlw())
         ? await SinglePlayerWars_ProviderForDualWars.loadWar({
             warData                     : warData,
@@ -160,11 +147,6 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
             initialBoardViewTransformId : initialBoardViewTransformId,
         });
     war.setOverridingBgmCode(overridingBgmCode ?? null);
-
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    ReplayWar_Model_RwModel.unloadWar();
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
 
     AppSessions_ActiveWarStore.setActiveWar({
         kind : "SinglePlayerWar",
@@ -191,6 +173,7 @@ export async function gotoMapEditorWar({ mapRawData, slotIndex, isReview, srcNor
     gridMarkData                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>;
  }): Promise<void> {
     await UiBridges_BoardViewFactory.ensureBoardLoaded();
+    _unloadAllWars();
     const war = await MapEditor_Models_MeModel.loadWar({
         mapRawData                : mapRawData,
         slotIndex                 : slotIndex,
@@ -198,11 +181,6 @@ export async function gotoMapEditorWar({ mapRawData, slotIndex, isReview, srcNor
         srcNormalMapIdForAddEvent : srcNormalMapIdForAddEvent,
         gridMarkData              : gridMarkData,
     });
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    ReplayWar_Model_RwModel.unloadWar();
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
 
     AppSessions_ActiveWarStore.setActiveWar({
         kind : "MapEditorWar",
@@ -534,13 +512,13 @@ export function gotoRlwCampPanel(): void {
 // Other private functions.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 function _unloadAllWars(): void {
+    AppSessions_ActiveWarStore.clearActiveWar();
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
-    AppSessions_ActiveWarStore.clearActiveWar();
 }
 
 function _createMpwJoinRoomListRoute(

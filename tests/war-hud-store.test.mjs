@@ -859,6 +859,8 @@ test('Real War damage preview mutators and model setters dispatch only on actual
         PreviewingUnitMovableArea: 7,
       },
     },
+    Helpers_Misc: { getExisted: v => v },
+    Utils_ClientErrorCode: { ClientErrorCode: {} },
     Notifications_Dispatcher: { dispatch: (type, data) => dispatched.push({ type, data }) },
   }, {
     get(target, prop) {
@@ -892,6 +894,65 @@ test('Real War damage preview mutators and model setters dispatch only on actual
   for (const e of dispatched) {
     assert.equal(e.data.war, apWar)
   }
+
+  dispatched.length = 0
+  fakeAp.setMovePath([])
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'ActionPlannerMovePathChanged')
+  assert.equal(dispatched[0].data.war, apWar)
+})
+
+test('WarHudStore scopes ActionPlannerMovePathChanged to active war and guards non-running/out-of-bounds cursor reads', () => {
+  const env = createEnvironment()
+  env.store.install()
+
+  const spw = env.makeMockWar(env.classes.SpwWar)
+  const foreignWar = env.makeMockWar(env.classes.SpwWar)
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+
+  const snap1 = env.store.getSnapshot()
+
+  // Foreign war ActionPlannerMovePathChanged is ignored.
+  env.setDamagePreviewCalcResult({ attackDamage: 40, counterDamage: 10, attackerHp: 100, targetHp: 100, isTargetUnit: true })
+  env.dispatcher.dispatch('ActionPlannerMovePathChanged', { war: foreignWar })
+  assert.equal(env.store.getSnapshot(), snap1)
+
+  // Active war ActionPlannerMovePathChanged updates only actionPlanner slice.
+  env.dispatcher.dispatch('ActionPlannerMovePathChanged', { war: spw })
+  const snap2 = env.store.getSnapshot()
+  assert.notEqual(snap2.actionPlanner, snap1.actionPlanner)
+  assert.equal(snap2.actionPlanner.damagePreview.attackDamage, 40)
+  assert.equal(snap2.header, snap1.header)
+  assert.equal(snap2.sideActions, snap1.sideActions)
+  assert.equal(snap2.cursorBrief, snap1.cursorBrief)
+  assert.equal(snap2.overlays, snap1.overlays)
+
+  // Non-running war (simulating disposed UnitMap where getUnitOnMap throws TypeError) must not throw.
+  let getUnitOnMapCalls = 0
+  spw._state.isRunning = false
+  spw.getUnitMap = () => ({
+    getAllUnitsOnMap: () => [],
+    getUnitOnMap: () => {
+      ++getUnitOnMapCalls
+      throw new TypeError("Cannot read properties of undefined (reading '0')")
+    },
+  })
+  assert.doesNotThrow(() => {
+    env.dispatcher.dispatch('ActionPlannerMovePathChanged', { war: spw })
+  })
+  assert.equal(getUnitOnMapCalls, 0)
+  assert.equal(env.store.getSnapshot().actionPlanner.damagePreview, null)
+
+  // Running war with cursor outside mapSize must not read UnitMap.getUnitOnMap or calculateDamagePreview.
+  spw._state.isRunning = true
+  spw._state.cursorGrid = createGridIndex(99, 99)
+  assert.doesNotThrow(() => {
+    env.dispatcher.dispatch('ActionPlannerMovePathChanged', { war: spw })
+  })
+  assert.equal(getUnitOnMapCalls, 0)
+  assert.equal(env.store.getSnapshot().actionPlanner.damagePreview, null)
+
+  env.store.resetForTest()
 })
 
 test('WarHudStore tracks persistentTextLines across active war lifecycle, BwPersistentTextChanged, LanguageChanged, foreign events, and equal-value ref reuse', () => {

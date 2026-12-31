@@ -660,7 +660,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
     }
     public setMovePath(movePath: AuxiliaryTypes_MovePathNode.MovePathNode[]): void {
         this._movePath = movePath;
-        Notifications_Dispatcher.dispatch("ActionPlannerMovePathChanged");
+        Notifications_Dispatcher.dispatch("ActionPlannerMovePathChanged", { war : this.getWar() });
     }
     public getMovePath(): AuxiliaryTypes_MovePathNode.MovePathNode[] {
         return this._movePath;

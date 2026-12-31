@@ -769,3 +769,292 @@ test('BoardViewFactory manages preferred screen adapter mode with legacyScaled d
     bvf.resetForTest()
   }
 })
+
+test('Helpers_GameFlow clears ActiveWarStore before unloading or loading wars across all entry points and survives dual-war reload', async () => {
+  const calls = []
+  const fakeWar = {
+    getWarId: () => 99,
+    getPlayerInTurn: () => ({ getCoCategoryId: () => 1 }),
+    setOverridingBgmCode() {},
+  }
+  const internal = {
+    UiBridges_BoardViewFactory: {
+      ensureBoardLoaded: async () => { calls.push('ensureBoardLoaded') },
+    },
+    MultiPlayerWar_Model_MpwModel: {
+      loadWar: async () => { calls.push('MpwModel.loadWar'); return fakeWar },
+      unloadWar: () => { calls.push('MpwModel.unloadWar') },
+    },
+    ReplayWar_Model_RwModel: {
+      loadWar: async () => { calls.push('RwModel.loadWar'); return fakeWar },
+      unloadWar: () => { calls.push('RwModel.unloadWar') },
+    },
+    HalfwayReplayWar_Model_HrwModel: {
+      loadWar: async () => { calls.push('HrwModel.loadWar'); return fakeWar },
+      unloadWar: () => { calls.push('HrwModel.unloadWar') },
+    },
+    SinglePlayerWars_ProviderForUnifiedWar: {
+      loadWar: async () => { calls.push('UnifiedWar.loadWar'); return fakeWar },
+      unloadWar: () => { calls.push('UnifiedWar.unloadWar') },
+    },
+    SinglePlayerWars_ProviderForDualWars: {
+      loadWar: async () => { calls.push('DualWars.loadWar'); return fakeWar },
+      unloadWar: () => { calls.push('DualWars.unloadWar') },
+    },
+    MapEditor_Models_MeModel: {
+      loadWar: async () => { calls.push('MeModel.loadWar'); return fakeWar },
+      unloadWar: () => { calls.push('MeModel.unloadWar') },
+    },
+    AppSessions_ActiveWarStore: {
+      setActiveWar: () => { calls.push('ActiveWarStore.setActiveWar') },
+      clearActiveWar: () => { calls.push('ActiveWarStore.clearActiveWar') },
+    },
+    AppSessions_AppCore: { markEnteredLobby() {} },
+    AppSessions_NavigationStore: {
+      resetRoute() {},
+      resetStack() {},
+      buildCanonicalStack: route => [route],
+    },
+    Sounds_SoundPlayer: { playCoBgmWithWar() {}, playBgm() {} },
+    Users_Model: {
+      getSelfSettingsCoBgmCodeArray: () => [],
+      getSelfSettingsBgmCodeForLobby: () => 0,
+      getSelfSettingsBgmCodeForMapEditor: () => 0,
+    },
+    WarOperations_AutoWarOpManager: { generateAndRunAutoOps: async () => {} },
+  }
+
+  const compiled = ts.transpileModule(
+    readFileSync(path.join(srcDir, 'helpers', 'GameFlow.ts'), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const ctx = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      return { SpmWarSaveSlotExtraData: { fromJson: v => v } }
+    },
+  }
+  vm.runInNewContext(compiled, ctx)
+  const gameFlow = ctx.exports
+
+  const expectTeardownOrder = (loadName, hasEnsureBoard = true) => {
+    const clearIdx = calls.indexOf('ActiveWarStore.clearActiveWar')
+    assert.ok(clearIdx >= 0, 'clearActiveWar must be called')
+    if (hasEnsureBoard) {
+      assert.ok(calls.indexOf('ensureBoardLoaded') < clearIdx, 'ensureBoardLoaded must precede clearActiveWar')
+    }
+    const unloadCalls = calls.filter(c => c.endsWith('.unloadWar'))
+    assert.equal(unloadCalls.length, 6, 'all 6 war providers must be unloaded')
+    for (const unloadName of unloadCalls) {
+      assert.ok(clearIdx < calls.indexOf(unloadName), `clearActiveWar must precede ${unloadName}`)
+    }
+    if (loadName != null) {
+      const loadIdx = calls.indexOf(loadName)
+      assert.ok(clearIdx < loadIdx, `clearActiveWar must precede ${loadName}`)
+      for (const unloadName of unloadCalls) {
+        assert.ok(calls.indexOf(unloadName) < loadIdx, `${unloadName} must precede ${loadName}`)
+      }
+      assert.ok(loadIdx < calls.indexOf('ActiveWarStore.setActiveWar'), `${loadName} must precede setActiveWar`)
+    }
+  }
+
+  calls.length = 0
+  await gameFlow.gotoMultiPlayerWar({})
+  expectTeardownOrder('MpwModel.loadWar')
+
+  calls.length = 0
+  await gameFlow.gotoReplayWar({}, 1)
+  expectTeardownOrder('RwModel.loadWar')
+
+  calls.length = 0
+  await gameFlow.gotoHalfwayReplayWar({})
+  expectTeardownOrder('HrwModel.loadWar')
+
+  calls.length = 0
+  await gameFlow.gotoSinglePlayerWar({
+    warData: { getSettingsForSrw: () => false, getSettingsForCaw: () => false, getSettingsForRlw: () => true },
+    slotIndex: null,
+    slotExtraData: null,
+  })
+  expectTeardownOrder('DualWars.loadWar')
+
+  calls.length = 0
+  await gameFlow.gotoSinglePlayerWar({
+    warData: { getSettingsForSrw: () => false, getSettingsForCaw: () => false, getSettingsForRlw: () => false },
+    slotIndex: null,
+    slotExtraData: null,
+  })
+  expectTeardownOrder('UnifiedWar.loadWar')
+
+  calls.length = 0
+  await gameFlow.gotoMapEditorWar({
+    mapRawData: undefined,
+    slotIndex: 0,
+    isReview: false,
+    srcNormalMapIdForAddEvent: null,
+    gridMarkData: undefined,
+  })
+  expectTeardownOrder('MeModel.loadWar')
+
+  calls.length = 0
+  gameFlow.gotoLobby()
+  expectTeardownOrder(null, false)
+
+  calls.length = 0
+  gameFlow.gotoRlwCampPanel()
+  expectTeardownOrder(null, false)
+
+  // End-to-end reload with real ActiveWarStore, WarHudStore, and Notifications_Dispatcher
+  const load = await loadInternalModules()
+  const realInternal = await load(path.join(srcDir, 'internal.ts'))
+  const activeWarStore = realInternal.AppSessions_ActiveWarStore
+  const warHudStore = realInternal.AppSessions_WarHudStore
+  const dispatcher = realInternal.Notifications_Dispatcher
+  const GridIndex = realInternal.AuxiliaryTypes_GridIndex.GridIndex
+
+  warHudStore.resetForTest()
+  activeWarStore.reset()
+  warHudStore.install()
+
+  try {
+    const createMockDualWar = (turnIndex) => {
+      let isRunning = false
+      let unitMapRows = [[null]]
+      const cursor = { getGridIndex: () => new GridIndex(0, 0) }
+      const player = {
+        getUserId: () => 1,
+        getTeamIndex: () => 1,
+        getCoId: () => 1,
+        getCoCategoryId: () => 1,
+        getAliveState: () => 0,
+        getFund: () => 1000,
+        getCoCurrentEnergy: () => 0,
+        getCoMaxEnergy: () => 100,
+        getCoPowerEnergy: () => 50,
+        getCoSuperPowerEnergy: () => 100,
+        getCoZoneExpansionEnergyList: () => [],
+        getCoUsingSkillType: () => 0,
+        getCoEnergyType: () => 0,
+        getCoSkills: () => [],
+        checkCanUseCoSkill: () => false,
+        checkIsNeutral: () => false,
+        getActiveTalentDraw: () => null,
+        getPendingTalentDrawTicketArray: () => [],
+        getUnitAndTileSkinId: () => 1,
+      }
+      const actionPlanner = {
+        getStateId: () => 0,
+        checkIsStateRequesting: () => false,
+        getIsIgnoreAllyForPreviewingAttackableArea: () => false,
+        getIsIgnoreEnemyForPreviewingAttackableArea: () => false,
+        getIsIgnoreEnemyForPreviewingMovableArea: () => false,
+        getTileProductionGridIndex: () => null,
+        getDataForUnitActionsPanel: () => ({}),
+      }
+      const war = Object.assign(new realInternal.SinglePlayerWars_War.War(), {
+        getIsRunning: () => isRunning,
+        getIsExecutingAction: () => false,
+        getIsAiPaused: () => false,
+        checkIsHumanInTurn: () => true,
+        getPlayerIndexInTurn: () => 1,
+        getTurnManager: () => ({ getTurnIndex: () => turnIndex, getPhaseCode: () => 1, getPlayerIndexInTurn: () => 1 }),
+        getPlayerInTurn: () => player,
+        getPlayerManager: () => ({
+          getPlayer: () => player,
+          getWatcherTeamIndexesForSelf: () => new Set([1]),
+          getAllPlayers: () => [player],
+          getAllPlayersDict: () => new Map([[1, player]]),
+        }),
+        getCommonSettingManager: () => ({ getSettingsUnitAndTileSkinId: () => 1, getInstanceWarRule: () => ({ getTaskObjectiveFullData: () => null }) }),
+        getFogMap: () => ({ checkHasFogCurrently: () => false }),
+        getTileMap: () => ({
+          getMapSize: () => ({ getWidth: () => 1, getHeight: () => 1 }),
+          getTotalIncomeForPlayer: () => 0,
+          getTile: () => ({
+            getTileTypeId: () => 1,
+            getCustomName: () => null,
+            getDefenseAmount: () => 0,
+            getCurrentHp: () => 0,
+            getMaxHp: () => null,
+            getCurrentCapturePoint: () => 0,
+            getMaxCapturePoint: () => null,
+            getCurrentBuildPoint: () => 0,
+            getMaxBuildPoint: () => null,
+            getLocationIdList: () => [],
+          }),
+        }),
+        getUnitMap: () => ({
+          getAllUnitsOnMap: () => [],
+          getUnitOnMap: g => unitMapRows[g.getX()][g.getY()] ?? null,
+        }),
+        getWeatherManager: () => ({ getCurrentWeatherType: () => 0 }),
+        getCursor: () => cursor,
+        getActionPlanner: () => actionPlanner,
+        getDamagePreviewSettings: () => ({ isEnabled: false, settings: [] }),
+        getWarEventManager: () => ({ getOpaIdArray: () => [] }),
+        getTaskObjectiveManager: () => ({ getStateArray: () => [] }),
+        getRetractManager: () => ({ getCanRetract: () => false }),
+        getIdleUnitGridIndex: () => null,
+        getIdleBuildingGridIndex: () => null,
+        calculateTotalScore: () => 0,
+        setOverridingBgmCode() {},
+        startRunning() {
+          isRunning = true
+          dispatcher.dispatch('BwCursorGridIndexChanged', { cursor })
+          dispatcher.dispatch('ActionPlannerMovePathChanged', { war })
+          dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: 0, stateId: 0 })
+        },
+        dispose() {
+          isRunning = false
+          unitMapRows = []
+        },
+      })
+      return war
+    }
+
+    let currentOuterWar = null
+    let nextTurnIndex = 1
+    const e2eInternal = {
+      ...internal,
+      AppSessions_ActiveWarStore: activeWarStore,
+      SinglePlayerWars_ProviderForDualWars: {
+        loadWar: async () => {
+          currentOuterWar?.dispose()
+          currentOuterWar = createMockDualWar(nextTurnIndex++)
+          currentOuterWar.startRunning()
+          return currentOuterWar
+        },
+        unloadWar: () => {
+          currentOuterWar?.dispose()
+          currentOuterWar = null
+        },
+      },
+    }
+    const e2eCtx = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return e2eInternal
+        return { SpmWarSaveSlotExtraData: { fromJson: v => v } }
+      },
+    }
+    vm.runInNewContext(compiled, e2eCtx)
+    const e2eGameFlow = e2eCtx.exports
+    const rlwWarData = { getSettingsForSrw: () => false, getSettingsForCaw: () => false, getSettingsForRlw: () => true }
+
+    await e2eGameFlow.gotoSinglePlayerWar({ warData: rlwWarData, slotIndex: null, slotExtraData: null })
+    const firstWar = activeWarStore.getWarInstance()
+    assert.equal(warHudStore.getSnapshot().header.turnIndex, 1)
+
+    await e2eGameFlow.gotoSinglePlayerWar({ warData: rlwWarData, slotIndex: null, slotExtraData: null })
+    const secondWar = activeWarStore.getWarInstance()
+    assert.notEqual(secondWar, firstWar)
+    assert.equal(firstWar.getIsRunning(), false)
+    assert.equal(secondWar.getIsRunning(), true)
+    assert.equal(warHudStore.getSnapshot().activeWarKind, 'SinglePlayerWar')
+    assert.equal(warHudStore.getSnapshot().header.turnIndex, 2)
+  } finally {
+    warHudStore.resetForTest()
+    activeWarStore.reset()
+  }
+})

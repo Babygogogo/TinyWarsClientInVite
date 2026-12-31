@@ -742,12 +742,15 @@ function _buildActionPlannerSlice(entry: SupportedActiveWarEntry): WarHudActionP
         isIgnoreEnemy = actionPlanner?.getIsIgnoreEnemyForPreviewingMovableArea() ?? false;
     }
 
-    const cursorGridIndex = war.getCursor()?.getGridIndex() ?? null;
-    const damagePreview   = (cursorGridIndex != null) && war.getIsRunning()
+    const isRunning         = war.getIsRunning();
+    const cursorGridIndex   = isRunning ? (war.getCursor()?.getGridIndex() ?? null) : null;
+    const isCursorInsideMap = (cursorGridIndex != null)
+        && cursorGridIndex.checkIsInsideMap(war.getTileMap().getMapSize());
+    const damagePreview     = isCursorInsideMap
         ? BaseWar_Model_BwHudHelpers.calculateDamagePreview(war, cursorGridIndex)
         : null;
     const settings          = war.getDamagePreviewSettings();
-    const targetPlayerIndex = cursorGridIndex != null
+    const targetPlayerIndex = isCursorInsideMap
         ? war.getUnitMap().getUnitOnMap(cursorGridIndex)?.getPlayerIndex()
         : undefined;
     const targetSetting     = targetPlayerIndex != null
@@ -1040,7 +1043,10 @@ function _onNotifyBwCursorGridIndexChanged(data: Notifications_Mapping.Mapping["
     });
 }
 
-function _onNotifyActionPlannerMovePathChanged(): void {
+function _onNotifyActionPlannerMovePathChanged(data: Notifications_Mapping.Mapping["ActionPlannerMovePathChanged"]): void {
+    if (_isForeignWarEvent(data)) {
+        return;
+    }
     _applyDirtySlices({ actionPlanner : true });
 }
 

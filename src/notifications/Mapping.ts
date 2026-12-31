@@ -393,7 +393,7 @@ export type Mapping = {
         prevStateId : ActionPlanners_Constants.StateId;
         stateId     : ActionPlanners_Constants.StateId;
     };
-    ActionPlannerMovePathChanged: undefined;
+    ActionPlannerMovePathChanged: { war: BaseWar_Model_War.War };
 
     BwProduceUnitPanelOpened: undefined;
     BwProduceUnitPanelClosed: undefined;

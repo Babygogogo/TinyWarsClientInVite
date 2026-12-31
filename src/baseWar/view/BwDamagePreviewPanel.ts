@@ -86,10 +86,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyUnitAndTileTextureVersionChanged(): void {
         this._updateImgCommandTower();
     }
-    private _onNotifyBwCursorGridIndexChanged(): void {
+    private _onNotifyBwCursorGridIndexChanged(data: Notifications_Mapping.Mapping["BwCursorGridIndexChanged"]): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning()) || (data.cursor !== war.getCursor())) {
+            return;
+        }
         this._updateView();
     }
-    private _onNotifyActionPlannerMovePathChanged(): void {
+    private _onNotifyActionPlannerMovePathChanged(data: Notifications_Mapping.Mapping["ActionPlannerMovePathChanged"]): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning()) || (data.war !== war)) {
+            return;
+        }
         this._updateView();
     }
     private _onNotifyBwDamagePreviewSettingsChanged(data: Notifications_Mapping.Mapping["BwDamagePreviewSettingsChanged"]): void {
@@ -151,7 +159,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onTouchedGroupCoz(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -166,7 +174,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onTouchedBtnSubCommandTower(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -179,7 +187,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onTouchedBtnAddCommandTower(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -194,6 +202,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateView(): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning())) {
+            return;
+        }
+
         this._updateComponentsForLanguage();
         this._updateComponentsForDamage();
         this._updateGroupSettingsSwitch();
@@ -202,7 +215,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _updateComponentsForDamage(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -229,7 +242,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _updateGroupSettings(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -262,7 +275,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _updateImgCommandTower(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
