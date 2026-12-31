@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4e**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `langTextGenerator` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** `index.html` / **零** 三份 Barrel 改动 / **零** `GamePanels_Manager.ts` 改动 / **零** `package.json` 改动）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；本轮仅落盘本施工文档，业务源码待按 Phase 1–4 实施与验收。
+> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（`TinyWarsClientInVite` `refactor_for_ui_2`：`65dda986` + `6aa2c9d1` + `960cf62c` + `7c5b84a2` + 本次 Phase 4 验收回写；`TinyWarsGameServerCs` `refactor_for_ui`：`50328c55` 零改动；`TinyWarsExternals` `refactor_for_ui`：`4ec80997e` 零改动；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4d`、`0D-1`～`0D-6d` 已全部完成（三仓工作区均干净）：
 > - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`2bbe60c3`
@@ -625,12 +625,51 @@ function _patchCachedUserPublicAndBriefInfo(
 
 ---
 
-## 8. 验收结果记录（待实施阶段回填）
+## 8. 验收结果记录（2026-12-31）
 
-- [ ] Phase 1：`PanelOverrideRegistry` 路由归属扩展 + `Users_Model` 5 写回点不可变补丁 + `UserPanel.ts` 去冗余链式 RPC
-- [ ] Phase 2：`LegacyScenePanelSync` `syncRoute`/`clearScene` + `LegacyUiShell` `syncHybridSceneRoute`/`clearHybridScene`/`BwWarHudCoordinator` 动态挂卸 + `LegacyRuntime` `installHybridSceneSync` + `AppCore` `awaitHttpBootstrapTimeoutMs`
-- [ ] Phase 3：6 份测试文件扩展/适配与 `UserPanel.ts` AST 守卫（含合成正负例）
-- [ ] Phase 4 门禁：改动文件定向 `npx eslint`、`npm run check`、`npm run testEgretCircleRef`、定向 8 文件测试矩阵、全量 `npm test`、`npm run build` 全绿
-- [ ] `dist/` 产物校验：零 `AllSkins` 进 `core`/`board`、零 `sourceMappingURL=`、V3 hidden `.js.map` 齐全
-- [ ] Chrome 冒烟验证（`chrome-devtools-local` MCP，`vite preview`）通过，控制台零错误
-- [ ] 三仓 `git status --short` 核验（仅 Client 预期改动，Server / Externals / `README.md` / 三份 Barrel 零改动）
+- [x] Phase 1：`PanelOverrideRegistry` 路由归属扩展 + `Users_Model` 5 写回点不可变补丁 + `UserPanel.ts` 去冗余链式 RPC（Client `6aa2c9d1`）
+- [x] Phase 2：`LegacyScenePanelSync` `syncRoute`/`clearScene` + `LegacyUiShell` `syncHybridSceneRoute`/`clearHybridScene`/`BwWarHudCoordinator` 动态挂卸 + `LegacyRuntime` `installHybridSceneSync` + `AppCore` `awaitHttpBootstrapTimeoutMs`（Client `960cf62c`）
+- [x] Phase 3：6 份测试文件扩展/适配与 `UserPanel.ts` AST 守卫（含合成正负例）（Client `7c5b84a2`）
+- [x] Phase 4 门禁：改动文件定向 `npx eslint`、`npm run check`、`npm run testEgretCircleRef`、定向 8 文件测试矩阵、全量 `npm test`、`npm run build` 全绿
+- [x] `dist/` 产物校验：哈希资源 `/assets/AllSkins-*.json` 仅入 `legacy`（`core`/`index`/`rolldown-runtime` 零引用，`board` 仅含既有字面量 `"resource/AllSkins.json"`）、零 `sourceMappingURL=`、4 份 V3 hidden `.js.map` 齐全
+- [x] Chrome 冒烟验证（`chrome-devtools-local` MCP）通过：`vite preview` 生产包静态启动/懒加载/零 `.map` + `vite dev` 对接本地 Release `Twgs.MainServer`（`127.0.0.1:4000`）全链路交互 E2E 通过，控制台零错误、零失败 HTTP 请求
+- [x] 三仓 `git status --short` 核验（仅 Client 预期文档改动，Server / Externals / `README.md` / 三份 Barrel 零改动）
+
+### 实测明细
+
+- **单仓提交基线（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / `CommonProto.proto` / 根 `README.md` 改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`65dda986`（设计文档落盘）、`6aa2c9d1`（Phase 1）、`960cf62c`（Phase 2）、`7c5b84a2`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`50328c55`（工作区干净，零改动）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（工作区干净，零改动）。
+- **自动化门禁与测试结果（`TinyWarsClientInVite`）**：
+  - `npx eslint`（13 个 Phase 0E-4e 变动文件）：exit `0`（`0` errors，`0` warnings）。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` errors）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`8917.71 ms`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3237` modules，`2.23s`；仅含既有 `chunkSizeWarningLimit` 提示，**`0`** 条 Vite 8 / Rolldown sourcemap 警告）。
+  - 定向 8 文件测试矩阵（`panel-override-registry`、`legacy-runtime`、`scene-navigation-boundary`、`app-core-bootstrap`、`auth-user-store`、`infra-egret-boundary`、`bw-war-hud-coordinator`、`internal-modules`）：exit `0`，**117 / 117** 通过（`0` 失败，`0` 取消，`0` 跳过，`110716.09 ms`）。
+  - 全量 `npm test`：exit `0`，**1101 / 1101** 通过（`0` 失败，`0` 取消，`0` 跳过，`210678.68 ms`）；关键不变量确认：`AppSessions_DomainReadModelRegistry` = **`84`**，`KnownPanelOpenDataMap` = **`134`**，客户端 Push 监听器 = **`97`** 条唯一消息，`CommonBlockPanel` AST 白名单 = **`8`** 文件，`LegacyUiShell.ts` 零 `Stages_BoardRuntime` / 零 `Ui_Utils_UiSizerHelpers`。
+- **`dist/` 产物与 Hidden SourceMap 核验**：
+  - `dist/index.html`：`0` 处 `.js.map` 引用，`<link>` 仅含 `favicon.ico`（`0` 个 `board-`/`legacy-`/`AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，均 `0` 处 `sourceMappingURL=`，静态依赖 DAG 严格单向，动态 `import()` 为 `[]`）：
+    - `rolldown-runtime-XKyaHtl9.js`（`726 B`，`staticImports: []`，`AllSkins`: `0`）
+    - `index-BvQACstm.js`（`5,095 B`，`staticImports: []`，`AllSkins`: `0`）
+    - `core-GZbYm3fc.js`（`5,027,038 B`，`staticImports: ["rolldown-runtime-XKyaHtl9.js"]`，`AllSkins`: `0`）
+    - `board-Bw9wAFsU.js`（`512,677 B`，`staticImports: ["rolldown-runtime-XKyaHtl9.js","core-GZbYm3fc.js"]`，`AllSkins` 哈希资源引用 `0` 处；仅含既有路径字面量 `"resource/AllSkins.json"`）
+    - `legacy-CNKg5KHe.js`（`2,714,143 B`，`staticImports: ["rolldown-runtime-XKyaHtl9.js","core-GZbYm3fc.js","board-Bw9wAFsU.js"]`，唯一引用哈希资源 `/assets/AllSkins-BTNAzpvL.json`）
+  - `dist/assets/*.js.map`（4 份，均通过 JSON 解析且 `version === 3`、`sources.length > 0`、`mappings.length > 0`）：
+    - `index-BvQACstm.js.map`（`10,202 B`，`2` sources，`mappingsLen: 2478`）
+    - `board-Bw9wAFsU.js.map`（`2,110,844 B`，`52` sources，`mappingsLen: 560820`）
+    - `legacy-CNKg5KHe.js.map`（`10,518,738 B`，`417` sources，`mappingsLen: 2482151`）
+    - `core-GZbYm3fc.js.map`（`23,101,393 B`，`2710` sources，`mappingsLen: 5670508`）
+- **真实 Chrome（`chrome-devtools-local` MCP）双阶段冒烟与 E2E 验收**：
+  - **`vite preview` 生产包静态启动核验**（`http://127.0.0.1:4173/`，`isolatedContext: "phase0e4e-preview"`）：`#outLoadingLayer` 正常退出、`<canvas>` 渲染 `1280×720` 登录页（截图核验）；`AllSkins-BTNAzpvL.json`（`200`，`startTime: 5042ms`）在 `legacy-CNKg5KHe.js`（`200`，`startTime: 3550ms`）之后加载；`0` 个 `.map` 请求、`0` 个失败本地资源请求。注：干净 `dist/` 中 `DEV === false`（生产模式禁用 `VITE_DEV_SERVER_URL`），请求指向 `https://ws_legacy.tinywars.online/api/bootstrap`（本地源 `http://127.0.0.1:4173` 被 CORS 阻止）与 `wss://ws_legacy.tinywars.online/`（握手未回应 `Sec-WebSocket-Protocol`），因此后续交互式后端 E2E 在零仓库改动下切换至本地 Release `Twgs.MainServer` + `vite dev`。
+  - **本地 Release `Twgs.MainServer` + `vite dev` 全流程交互 E2E**（`Twgs.MainServer` `50328c55` on `http://127.0.0.1:4000`，因宿主 PID `21872` 临时占用 `11111` 端口故通过 CLI 参数将 Orleans 端口覆盖为 `11191`/`30091`，`/healthz` 返回 `200 {"status":"ok"}`；`vite dev` on `http://127.0.0.1:5180/` 环境变量注入 `VITE_DEV_SERVER_URL=ws://127.0.0.1:4000`；`isolatedContext: "phase0e4e-e2e"`）：
+    - 启动与连接：`serverUrl === "ws://127.0.0.1:4000"`，`GET /api/bootstrap` 与 `GET /api/config/A0000000.bin?h=7f152b6cda25`、`AllSkins.json?no-inline` 均返回 `200`，`MsgCommonHeartbeat`（`reqId=1`）收发正常（截图核验）。
+    - Guest 登录与大厅：点击蓝色 `Guest` 按钮以游客 `Player_1000045`（`ID: 1000045`）进入 `Lobby`（截图核验；未记录任何 token）。
+    - `My Profile`（`UserPanel`）：首次打开拉取并渲染 `UserPublicInfo`（`User ID: 1000045`、`Registration: 2026/12/31 10:31:16`、`Rank Score: 1200 (Unlisted)`、`Games Played: 0`、`War Room: -- (Unlisted)`，截图核验），正常关闭。
+    - `Settings` 与 `Online Chat`：`UserSettingsPanel` 与 `ChatPanel`（显示 `"No Messages"`）均正常打开、渲染并关闭（截图核验）。
+    - 单人战局与 `BwWarHudCoordinator`：进入 `SINGLE PLAYER`（`LobbyMenu/Spm`）→ `Custom Mode`（`CreateMapList/Scr`，`#177 .My enemy's enemy (awbw)`）→ `CreateSettings` → `Confirm` 进入 `SinglePlayerWar`（`slotIndex: 0`）→ 点击 `Idle Tile` 定位并点击红方工厂 `(2, 4)`，成功触发 `AppSessions_WarHudStore.overlays.produceUnit` 与 `BwProduceUnitPanel`（`"Production"`，显示 `Infantry 1500G Build`、`Remaining Fund 6000 - 1500 = 4500`，截图核验），零 `"full"` 模式回归。
+    - 控制台与网络统计：全程 **`0`** 个控制台错误、**`0`** 个失败 HTTP 请求。
+- **红线与清理确认**：
+  - `git diff --stat 65dda986..HEAD -- src/internal.ts src/internalBoard.ts src/internalLegacy.ts src/gamePanels/Manager.ts src/baseWar/view/BwWarHudCoordinator.ts src/users/Proxy.ts index.html package.json tsconfig.json eslint.config.ts vite.config.ts README.md src/proto/schema src/lang/TextType.ts src/assets/resource/AllSkins.json src/assets/resource/default.res.json` 完全为空。
+  - 已关闭临时 Chrome 标签页 `87` 与 `88`（保留预存标签页 `4`），已停止本次临时启动的 `vite preview`（`4173`）、`vite dev`（`5180`）与 Release `Twgs.MainServer`（`4000`），未触碰预存 MySQL（`3306`）与 Vite 服务（`5173`、`5174`）；三仓均无临时文件残留。
