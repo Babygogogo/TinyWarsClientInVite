@@ -1149,3 +1149,158 @@ test('computeSpriteFrameCssLayout computes exact trimmed-frame CSS geometry, fit
   assert.equal(degenerate.backgroundSizeWidth, null)
   assert.equal(degenerate.backgroundSizeHeight, null)
 })
+
+test('computeSpriteFrameCssLayout works under SyntheticModule([Helpers_AssetLoader, Logger]), with real trimmed frames, and on degenerate/zero-source edges', async () => {
+  // 1. Zero extra module dependencies via SyntheticModule(['Helpers_AssetLoader', 'Logger'])
+  const compiled = ts.transpileModule(
+    readFileSync(path.join(srcDir, 'visualAssets', 'SpriteManifest.ts'), 'utf8'),
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2023,
+        module: ts.ModuleKind.ESNext,
+        verbatimModuleSyntax: true,
+      },
+    },
+  ).outputText
+  const context = vm.createContext({ fetch: async () => { throw new Error('unused') } })
+  const mod = new vm.SourceTextModule(compiled, {
+    context,
+    identifier: path.join(srcDir, 'visualAssets', 'SpriteManifest.ts'),
+  })
+  const internalStub = new vm.SyntheticModule(['Helpers_AssetLoader', 'Logger'], function () {
+    this.setExport('Helpers_AssetLoader', { getAssetUrl: () => '' })
+    this.setExport('Logger', { warn() {}, error() {} })
+  }, { context })
+  await mod.link(() => internalStub)
+  await mod.evaluate()
+
+  const synthLayout = mod.namespace.computeSpriteFrameCssLayout({
+    kind: 'sheetFrame',
+    key: 'synth',
+    sheetName: 'synth_json',
+    sheetUrl: '/assets/synth.json',
+    imageUrl: '/assets/synth.webp',
+    x: 10,
+    y: 20,
+    w: 30,
+    h: 40,
+    offX: 5,
+    offY: 6,
+    sourceW: 50,
+    sourceH: 60,
+    sheetW: 256,
+    sheetH: 128,
+  }, { scale: 2 })
+  assert.equal(Object.isFrozen(synthLayout), true)
+  assert.equal(synthLayout.outerWidth, 100)
+  assert.equal(synthLayout.outerHeight, 120)
+  assert.equal(synthLayout.innerLeft, 10)
+  assert.equal(synthLayout.innerTop, 12)
+  assert.equal(synthLayout.backgroundPositionX, -20)
+  assert.equal(synthLayout.backgroundPositionY, -40)
+  assert.equal(synthLayout.backgroundSizeWidth, 512)
+  assert.equal(synthLayout.backgroundSizeHeight, 256)
+
+  // 2. sourceW/sourceH fallback to w/h, degenerate 0x0 targets across fit modes, and -0 normalization
+  const fallbackSource = mod.namespace.computeSpriteFrameCssLayout({
+    kind: 'sheetFrame',
+    key: 'fb',
+    sheetName: 's',
+    sheetUrl: '/s.json',
+    imageUrl: '/s.webp',
+    x: -0,
+    y: -0,
+    w: 30,
+    h: 15,
+    offX: -0,
+    offY: -0,
+    sourceW: 0,
+    sourceH: 0,
+    sheetW: 100,
+    sheetH: 50,
+  })
+  assert.equal(fallbackSource.outerWidth, 30)
+  assert.equal(fallbackSource.outerHeight, 15)
+  assert.equal(Object.is(fallbackSource.backgroundPositionX, 0), true)
+  assert.equal(Object.is(fallbackSource.backgroundPositionY, 0), true)
+  assert.equal(Object.is(fallbackSource.innerLeft, 0), true)
+  assert.equal(Object.is(fallbackSource.innerTop, 0), true)
+
+  for (const fit of ['contain', 'cover', 'stretch']) {
+    const zeroFit = mod.namespace.computeSpriteFrameCssLayout({
+      kind: 'sheetFrame',
+      key: 'z',
+      sheetName: 's',
+      sheetUrl: '/s.json',
+      imageUrl: '/s.webp',
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      offX: 0,
+      offY: 0,
+      sourceW: 0,
+      sourceH: 0,
+      sheetW: 64,
+      sheetH: 64,
+    }, { targetWidth: 64, targetHeight: 64, fit })
+    assert.equal(zeroFit.scaleX, 1, `fit=${fit}`)
+    assert.equal(zeroFit.scaleY, 1, `fit=${fit}`)
+    assert.equal(zeroFit.outerWidth, 0, `fit=${fit}`)
+    assert.equal(zeroFit.outerHeight, 0, `fit=${fit}`)
+    assert.equal(Number.isFinite(zeroFit.backgroundPositionX), true, `fit=${fit}`)
+    assert.equal(Number.isFinite(zeroFit.backgroundPositionY), true, `fit=${fit}`)
+  }
+
+  // 3. Real parsed trimmed sprite frame from src/assets/resource/default.res.json
+  const { manifest } = await loadManifestWithSpy()
+  const { transport } = createFsTransport()
+  manifest.setAssetTransport(transport)
+  try {
+    assert.equal(await manifest.ensureInitialized(), true)
+    const defaultRes = JSON.parse(readFileSync(path.join(assetsDir, 'resource', 'default.res.json'), 'utf8'))
+    const sheetResources = defaultRes.resources.filter(r => r.type === 'sheet' && r.subkeys)
+    let trimmedFrame = null
+    for (const res of sheetResources) {
+      const firstKey = String(res.subkeys).split(',').map(k => k.trim()).find(Boolean)
+      if (!firstKey) continue
+      const candidate = await manifest.resolveSpriteAsync(firstKey)
+      if (candidate && candidate.kind === 'sheetFrame' && (candidate.offX > 0 || candidate.offY > 0 || candidate.w < candidate.sourceW || candidate.h < candidate.sourceH)) {
+        trimmedFrame = candidate
+        break
+      }
+      if (!trimmedFrame && candidate && candidate.kind === 'sheetFrame') {
+        const allKeys = String(res.subkeys).split(',').map(k => k.trim()).filter(Boolean)
+        for (const k of allKeys.slice(1, 50)) {
+          const inner = await manifest.resolveSpriteAsync(k)
+          if (inner && inner.kind === 'sheetFrame' && (inner.offX > 0 || inner.offY > 0 || inner.w < inner.sourceW || inner.h < inner.sourceH)) {
+            trimmedFrame = inner
+            break
+          }
+        }
+        if (trimmedFrame) break
+      }
+    }
+    assert.ok(trimmedFrame, 'Expected at least one real trimmed sprite frame in default.res.json sheets')
+    const realLayout = manifest.computeSpriteFrameCssLayout(trimmedFrame, {
+      targetWidth: 48,
+      targetHeight: 48,
+      fit: 'contain',
+      pixelated: true,
+    })
+    assert.equal(Object.isFrozen(realLayout), true)
+    assert.ok(realLayout.innerLeft + realLayout.innerWidth <= realLayout.outerWidth + 1e-9)
+    assert.ok(realLayout.innerTop + realLayout.innerHeight <= realLayout.outerHeight + 1e-9)
+    assert.equal(realLayout.backgroundSizeWidth, trimmedFrame.sheetW * realLayout.scaleX)
+    assert.equal(realLayout.backgroundSizeHeight, trimmedFrame.sheetH * realLayout.scaleY)
+    assert.equal(realLayout.imageRendering, 'pixelated')
+    for (const [k, v] of Object.entries(realLayout)) {
+      if (typeof v === 'number') {
+        assert.equal(Number.isNaN(v), false, `${k} must not be NaN`)
+        assert.equal(Object.is(v, -0), false, `${k} must not be -0`)
+      }
+    }
+  } finally {
+    manifest.resetForTest()
+  }
+})

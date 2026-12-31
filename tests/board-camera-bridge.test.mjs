@@ -1415,3 +1415,75 @@ test('BoardCameraBridge getCameraSnapshot preserves Object.is reference stabilit
   assert.equal(coreEmpty1.transformId, 0)
   assert.equal(Object.is(coreEmpty1, coreEmpty2), true)
 })
+
+test('BoardCameraBridge getCameraSnapshot stays Object.is-stable across bound-unready, isReady transitions, safeArea updates, and full useSyncExternalStore transition matrix', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  const assertStable = (label) => {
+    const first = bridge.getCameraSnapshot()
+    const second = bridge.getCameraSnapshot()
+    assert.equal(Object.isFrozen(first), true, `${label}: snapshot must be frozen`)
+    assert.equal(Object.is(first, second), true, `${label}: consecutive reads must be Object.is-equal`)
+    return first
+  }
+
+  try {
+    // 1. Unbound
+    const unbound = assertStable('unbound')
+    assert.equal(unbound.isReady, false)
+
+    // 2. Bound but adapter.isReady() === false (e.g. BoardHost installed before war mounts)
+    const adapter = createFakeAdapter(internal)
+    adapter.state.isReady = false
+    bridge.bindAdapter(adapter)
+    const boundUnready = assertStable('bound-unready')
+    assert.equal(boundUnready.isReady, false)
+    assert.equal(Object.is(boundUnready, unbound), true)
+
+    // 3. Flip isReady -> true without calling notifyCameraChanged()
+    adapter.state.isReady = true
+    const readyDrift = assertStable('ready-drift')
+    assert.equal(readyDrift.isReady, true)
+    assert.notEqual(readyDrift, boundUnready)
+
+    // 4. Flip isReady -> false without calling notifyCameraChanged()
+    adapter.state.isReady = false
+    const unreadyDrift = assertStable('unready-drift')
+    assert.equal(unreadyDrift.isReady, false)
+    assert.equal(Object.is(unreadyDrift, unbound), true)
+
+    // 5. Flip back to ready and notify
+    adapter.state.isReady = true
+    bridge.notifyCameraChanged()
+    const notified = assertStable('notify')
+    assert.equal(notified.isReady, true)
+
+    // 6. setSafeAreaInsets updates safeAreaStage and equal insets preserve exact snapshot reference
+    bridge.setSafeAreaInsets({ top: 12, right: 16, bottom: 20, left: 24 })
+    const withSafeArea = assertStable('safeArea')
+    assert.equal(Object.isFrozen(withSafeArea.safeAreaStage), true)
+    assert.notEqual(withSafeArea, notified)
+    assert.ok(
+      withSafeArea.safeAreaStage.top > 0
+      && withSafeArea.safeAreaStage.right > 0
+      && withSafeArea.safeAreaStage.bottom > 0
+      && withSafeArea.safeAreaStage.left > 0,
+    )
+    bridge.setSafeAreaInsets({ top: 12, right: 16, bottom: 20, left: 24 })
+    const withSameSafeArea = assertStable('safeArea-equal')
+    assert.equal(Object.is(withSameSafeArea, withSafeArea), true)
+
+    // 7. Unbind returns to stable empty snapshot
+    bridge.bindAdapter(null)
+    const afterUnbind = assertStable('unbind')
+    assert.equal(afterUnbind.isReady, false)
+    assert.equal(Object.is(afterUnbind, unbound), true)
+
+    // 8. resetForTest returns to stable empty snapshot
+    bridge.resetForTest()
+    const afterReset = assertStable('resetForTest')
+    assert.equal(afterReset.isReady, false)
+  } finally {
+    bridge.resetForTest()
+  }
+})

@@ -1121,6 +1121,35 @@ test('PointerInput registers non-passive wheel listener and prevents default onl
     assert.equal(wheels.length, 3)
     assert.equal(pointerWheels.length, 3)
 
+    // 4b. Unblocked + metaKey: true + ctrlKey: false + cancelable: true -> does NOT call preventDefault, dispatches wheel events
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: false,
+      metaKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: -50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 4)
+    assert.equal(pointerWheels.length, 4)
+
+    // 4c. Unblocked + ctrlKey: true + cancelable: true + horizontal deltaX != 0, deltaY === 0 -> prevents default AND dispatches wheel events
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 30,
+      deltaY: 0,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 3)
+    assert.equal(wheels.length, 5)
+    assert.equal(pointerWheels.length, 5)
+
     // 5. InputGate blocked + ctrlKey: true + cancelable: true -> returns early without preventDefault or wheel events
     const release = h.inputGate.pushPointerBlocker()
     h.canvasTarget.emit('wheel', {
@@ -1133,14 +1162,15 @@ test('PointerInput registers non-passive wheel listener and prevents default onl
       preventDefault() { ++prevented },
     })
     release()
-    assert.equal(prevented, 2)
-    assert.equal(wheels.length, 3)
-    assert.equal(pointerWheels.length, 3)
+    assert.equal(prevented, 3)
+    assert.equal(wheels.length, 5)
+    assert.equal(pointerWheels.length, 5)
 
-    // 6. disable() removes wheel listener with capture flag false
+    // 6. disable() removes exact wheel listener with capture flag false
     h.pointerInput.disable()
     const wheelRemove = h.canvasTarget.removeRecords.find(r => r.type === 'wheel')
     assert.ok(wheelRemove, 'Expected wheel listener to be removed on disable')
+    assert.equal(wheelRemove.fn, wheelAdd.fn)
     assert.equal(wheelRemove.options, false)
   } finally {
     unsubWheel()

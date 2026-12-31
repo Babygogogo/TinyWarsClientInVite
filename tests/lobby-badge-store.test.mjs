@@ -386,3 +386,86 @@ test('Lobby_BadgeStore filters blocked chat senders and updates synchronously wh
     AuthUserStore.reset()
   }
 })
+
+test('Lobby_BadgeStore handles group tail-blocked fallback and WarAndSelf blocking synchronously', async () => {
+  const load = await loadInternalModules({
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      CLIENT_VERSION: 'TEST',
+      localStorage: createStorageMock(),
+    },
+  })
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const BadgeStore = internal.Lobby_BadgeStore
+  const BadgeController = internal.Lobby_BadgeController
+  const ChatStore = internal.Chat_Store
+  const AuthUserStore = internal.AppSessions_AuthUserStore
+  const ToCategoryId = internal.Chat_Constants.ToCategoryId
+
+  BadgeController.resetForTest()
+  ChatStore.resetForTest()
+  AuthUserStore.reset()
+  BadgeController.init()
+
+  try {
+    // 1. Group channel: older visible message (ts: 100) + newer blocked message (ts: 200)
+    ChatStore.setAllMessages([
+      {
+        toCategory: ToCategoryId.PublicChannel,
+        bucketTarget: 3,
+        message: { messageId: 1, fromUserId: 101, toCategory: ToCategoryId.PublicChannel, toTarget: 3, content: 'visible', timestamp: 100 },
+      },
+      {
+        toCategory: ToCategoryId.PublicChannel,
+        bucketTarget: 3,
+        message: { messageId: 2, fromUserId: 202, toCategory: ToCategoryId.PublicChannel, toTarget: 3, content: 'blocked tail', timestamp: 200 },
+      },
+    ])
+    const prevAuth = AuthUserStore.getSnapshot()
+    AuthUserStore.applyProjection({
+      ...prevAuth,
+      relations: {
+        ...prevAuth.relations,
+        blockingUserIdArray: [202],
+      },
+    })
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, true)
+
+    ChatStore.setReadProgress({ toCategory: ToCategoryId.PublicChannel, toTarget: 3, timestamp: 100 })
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, false)
+
+    // 2. WarAndSelf unread toggles hasUnreadChat synchronously when sender is blocked/unblocked
+    ChatStore.setAllMessages([
+      {
+        toCategory: ToCategoryId.WarAndSelf,
+        bucketTarget: 88,
+        message: { messageId: 3, fromUserId: 303, toCategory: ToCategoryId.WarAndSelf, toTarget: 88, content: 'self war', timestamp: 300 },
+      },
+    ])
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, true)
+
+    AuthUserStore.applyProjection({
+      ...AuthUserStore.getSnapshot(),
+      relations: {
+        ...AuthUserStore.getSnapshot().relations,
+        blockingUserIdArray: [202, 303],
+      },
+    })
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, false)
+
+    AuthUserStore.applyProjection({
+      ...AuthUserStore.getSnapshot(),
+      relations: {
+        ...AuthUserStore.getSnapshot().relations,
+        blockingUserIdArray: [202],
+      },
+    })
+    assert.equal(BadgeStore.getSnapshot().hasUnreadChat, true)
+  } finally {
+    BadgeController.resetForTest()
+    ChatStore.resetForTest()
+    AuthUserStore.reset()
+  }
+})

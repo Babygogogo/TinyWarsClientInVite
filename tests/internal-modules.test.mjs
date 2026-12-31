@@ -626,30 +626,54 @@ function assertExactSingleOccurrence(html, token, label) {
     );
 }
 
-test("Source index.html declares interactive-widget=resizes-visual in viewport meta", () => {
-    const indexHtmlPath = path.resolve(sourceDirectory, "..", "index.html");
-    const html = readFileSync(indexHtmlPath, "utf8");
+function assertPhase0e4gIndexCssGuards(html, label) {
     const viewportMetaMatch = html.match(/<meta\b[^>]*\bname="viewport"[^>]*>/i);
-    assert.ok(viewportMetaMatch, "Expected <meta name=\"viewport\"> in source index.html");
+    assert.ok(viewportMetaMatch, `Expected <meta name="viewport"> in ${label}`);
+    assert.equal(
+        viewportMetaMatch[0].includes("viewport-fit=cover"),
+        true,
+        `Expected ${label} viewport meta to include viewport-fit=cover, got: ${viewportMetaMatch[0]}`,
+    );
     assert.equal(
         viewportMetaMatch[0].includes("interactive-widget=resizes-visual"),
         true,
-        `Expected source index.html viewport meta to include interactive-widget=resizes-visual, got: ${viewportMetaMatch[0]}`,
+        `Expected ${label} viewport meta to include interactive-widget=resizes-visual, got: ${viewportMetaMatch[0]}`,
     );
+
+    for (const [name, pattern] of [
+        ["--tw-safe-top", /--tw-safe-top\s*:\s*env\(\s*safe-area-inset-top\s*,\s*0px\s*\)/],
+        ["--tw-safe-right", /--tw-safe-right\s*:\s*env\(\s*safe-area-inset-right\s*,\s*0px\s*\)/],
+        ["--tw-safe-bottom", /--tw-safe-bottom\s*:\s*env\(\s*safe-area-inset-bottom\s*,\s*0px\s*\)/],
+        ["--tw-safe-left", /--tw-safe-left\s*:\s*env\(\s*safe-area-inset-left\s*,\s*0px\s*\)/],
+        ["--tw-font-sans", /--tw-font-sans\s*:[^;}]*system-ui[^;}]*sans-serif/],
+    ]) {
+        assert.match(html, pattern, `Expected valid ${name} declaration in ${label}`);
+    }
+
+    const inputGuardMatch = html.match(/#TextInputContainer\s*>\s*input\s*,\s*#TextInputContainer\s*>\s*textarea\s*\{([^}]+)\}/);
+    assert.ok(inputGuardMatch, `Expected PC #TextInputContainer > input/textarea preflight guard block in ${label}`);
+    const inputGuardBody = inputGuardMatch[1];
+    for (const [prop, pattern] of [
+        ["box-sizing", /box-sizing\s*:\s*content-box/],
+        ["padding", /padding\s*:\s*0\b/],
+        ["margin", /margin\s*:\s*0\b/],
+        ["border", /border\s*:\s*0\b/],
+        ["background", /background\s*:\s*(?:transparent|0\s+0)\b/],
+        ["outline", /outline\s*:\s*none\b/],
+        ["font", /font\s*:\s*inherit\b/],
+        ["appearance", /appearance\s*:\s*none\b/],
+    ]) {
+        assert.match(inputGuardBody, pattern, `Expected ${prop} rule in PC #TextInputContainer preflight guard in ${label}`);
+    }
+}
+
+test("Source index.html declares interactive-widget=resizes-visual in viewport meta", () => {
+    const indexHtmlPath = path.resolve(sourceDirectory, "..", "index.html");
+    const html = readFileSync(indexHtmlPath, "utf8");
+    assertPhase0e4gIndexCssGuards(html, "source index.html");
     assertExactSingleOccurrence(html, 'window.CLIENT_VERSION = "DEVELOP";', "CLIENT_VERSION marker in source index.html");
     assertExactSingleOccurrence(html, 'window.GAME_VERSION = "Legacy";', "GAME_VERSION marker in source index.html");
     assertExactSingleOccurrence(html, "<title>TinyWars</title>", "title marker in source index.html");
-    for (const marker of [
-        "--tw-safe-top",
-        "--tw-safe-right",
-        "--tw-safe-bottom",
-        "--tw-safe-left",
-        "--tw-font-sans",
-    ]) {
-        assert.equal(html.includes(marker), true, `Expected source index.html to contain "${marker}"`);
-    }
-    assert.match(html, /#TextInputContainer\s*>\s*input\b/, "Expected PC input preflight guard in source index.html");
-    assert.match(html, /#TextInputContainer\s*>\s*textarea\b/, "Expected PC textarea preflight guard in source index.html");
 });
 
 test("Production dist index and core preload graph never preload board or legacy chunks", (t) => {
@@ -669,13 +693,7 @@ test("Production dist index and core preload graph never preload board or legacy
         /(?:assets\/)?(?:board|legacy)-[^"'\s]+\.js/,
         "dist/index.html must not preload board or legacy chunks",
     );
-    const distViewportMetaMatch = html.match(/<meta\b[^>]*\bname="viewport"[^>]*>/i);
-    assert.ok(distViewportMetaMatch, "Expected <meta name=\"viewport\"> in dist/index.html");
-    assert.equal(
-        distViewportMetaMatch[0].includes("interactive-widget=resizes-visual"),
-        true,
-        `Expected dist/index.html viewport meta to include interactive-widget=resizes-visual, got: ${distViewportMetaMatch[0]}`,
-    );
+    assertPhase0e4gIndexCssGuards(html, "dist/index.html");
     assertExactSingleOccurrence(html, 'window.CLIENT_VERSION = "DEVELOP";', "CLIENT_VERSION marker in dist/index.html");
     assertExactSingleOccurrence(html, 'window.GAME_VERSION = "Legacy";', "GAME_VERSION marker in dist/index.html");
     assertExactSingleOccurrence(html, "<title>TinyWars</title>", "title marker in dist/index.html");
@@ -696,8 +714,6 @@ test("Production dist index and core preload graph never preload board or legacy
     ]) {
         assert.equal(html.includes(marker), true, `Expected dist/index.html to contain "${marker}"`);
     }
-    assert.match(html, /#TextInputContainer\s*>\s*input\b/, "Expected PC input preflight guard in dist/index.html");
-    assert.match(html, /#TextInputContainer\s*>\s*textarea\b/, "Expected PC textarea preflight guard in dist/index.html");
 
     const entryChunkPath = path.join(distAssetsDir, entryMatch[1]);
     const entryCode = readFileSync(entryChunkPath, "utf8");

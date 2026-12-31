@@ -1499,7 +1499,7 @@ test('CrossTabSync syncs IsAutoTourneyNotified via v=1 BroadcastChannel coalesci
     tabB.cleanup()
   }
 
-  // Part B: window.storage fallback without BroadcastChannel (prefix key + key === null)
+  // Part B: window.storage fallback without BroadcastChannel (prefix key + key === null + unrelated key ignored)
   const fallbackStorage = createSharedBackingStorage()
   const fbA = await createSimulatedTab({ tabId: 'fb-A', backingStorage: fallbackStorage, emitStorageEvents: true, broadcastChannelCtor: null })
   const fbB = await createSimulatedTab({ tabId: 'fb-B', backingStorage: fallbackStorage, emitStorageEvents: true, broadcastChannelCtor: null })
@@ -1512,6 +1512,11 @@ test('CrossTabSync syncs IsAutoTourneyNotified via v=1 BroadcastChannel coalesci
     assert.equal(fbBEvents.length, 1)
     assert.equal(fbB.storage.getIsAutoTourneyNotified(12), true)
 
+    // Unrelated storage key must not trigger AutoTourneyRegistrationNotifiedChanged.
+    fbA.storage.setAccount('unrelated-account')
+    await flushMicrotasks()
+    assert.equal(fbBEvents.length, 1)
+
     fallbackStorage.map.clear()
     fbB.emitStorageEvent({ key: null, oldValue: null, newValue: null })
     await flushMicrotasks()
@@ -1520,5 +1525,47 @@ test('CrossTabSync syncs IsAutoTourneyNotified via v=1 BroadcastChannel coalesci
     unsubFbB()
     fbA.cleanup()
     fbB.cleanup()
+  }
+
+  // Part C: Cross-tab Lobby_BadgeStore reactive integration + uninstall cancels pending flush
+  const hubC = createBroadcastChannelHub()
+  const storageC = createSharedBackingStorage()
+  const tabCA = await createSimulatedTab({ tabId: 'atc-A', hub: hubC, backingStorage: storageC })
+  const tabCB = await createSimulatedTab({ tabId: 'atc-B', hub: hubC, backingStorage: storageC })
+  tabCB.internal.Lobby_BadgeController.init()
+  try {
+    tabCB.internal.Lobby_BadgeStore.applyServerSummary({
+      myTurnWarArray: [],
+      mcrActionableRoomIdArray: [],
+      ccrActionableRoomIdArray: [],
+      mfrActionableRoomIdArray: [],
+      mrrActionableRoomIdArray: [],
+      mmrActionableRoomIdArray: [],
+      atrActionableRoomIdArray: [],
+      watchRequestedWarIdArray: [],
+      registrationTourneyIdArray: [42],
+      reviewingMapCount: 0,
+    }, 1000)
+    assert.equal(tabCB.internal.Lobby_BadgeStore.getSnapshot().hasAutoTourneyRegistrationRed, true)
+    assert.deepEqual([...tabCB.internal.Lobby_BadgeStore.getSnapshot().unnotifiedRegistrationTourneyIds], [42])
+
+    hubC.posted.length = 0
+    tabCA.storage.setIsAutoTourneyNotified(42, true)
+    await flushMicrotasks()
+    assert.equal(hubC.posted.length, 1)
+    assert.equal(tabCB.internal.Lobby_BadgeStore.getSnapshot().hasAutoTourneyRegistrationRed, false)
+    assert.deepEqual([...tabCB.internal.Lobby_BadgeStore.getSnapshot().unnotifiedRegistrationTourneyIds], [])
+
+    // Uninstall before microtask flush cancels pending autoTourneyNotifiedChanged broadcast
+    hubC.posted.length = 0
+    const uninstallTabCA = tabCA.crossTabSync.install()
+    tabCA.storage.setIsAutoTourneyNotified(55, true)
+    uninstallTabCA()
+    await flushMicrotasks()
+    assert.equal(hubC.posted.length, 0)
+  } finally {
+    tabCB.internal.Lobby_BadgeController.resetForTest()
+    tabCA.cleanup()
+    tabCB.cleanup()
   }
 })

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -1212,5 +1213,146 @@ test('right-click cancel is suppressed while MapPreviewBridge is open (default a
     env.setMapPreviewOpen(false)
     env.controller.resetForTest()
     env.activeWarStore.reset()
+  }
+})
+
+test('MapPreview open + InputGate.pushKeyboardBlocker suppresses both right-click cancel and war keyboard hotkeys while keeping pointer gate unblocked', async () => {
+  // 1. Isolated env: MapEditorWar and ReplayWar right-click stay safe no-ops when preview is open.
+  const env = createIsolatedEnv()
+  env.controller.install()
+  try {
+    for (const kind of ['MapEditorWar', 'ReplayWar']) {
+      const war = createFakeWar(env, { isExecuting: false })
+      env.activeWarStore.setActiveWar({ kind, war })
+      env.idleCalls.length = 0
+      env.setMapPreviewOpen(true)
+      env.dispatcher.dispatch('MouseRightButtonClicked', {})
+      assert.equal(env.idleCalls.length, 0, `${kind}: right-click no-op while preview open`)
+    }
+  } finally {
+    env.setMapPreviewOpen(false)
+    env.controller.resetForTest()
+    env.activeWarStore.reset()
+  }
+
+  // 2. Real internal.ts integration: pushKeyboardBlocker suppresses KbManager hotkeys without blocking pointer gate.
+  const win = createFakeWindow()
+  const load = await loadInternalModules({ window: win })
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const controller = internal.AppSessions_WarInputController
+  const activeWarStore = internal.AppSessions_ActiveWarStore
+  const inputGate = internal.Helpers_InputGate
+  const kbManager = internal.Keyboard_KbManager
+  const dispatcher = internal.Notifications_Dispatcher
+
+  controller.resetForTest()
+  activeWarStore.reset()
+  inputGate.resetForTest()
+  kbManager.resetForTest()
+
+  const idleCalls = []
+  const cancelCalls = []
+  const keyEvents = []
+  kbManager.init()
+  kbManager.addListener(eventData => {
+    keyEvents.push({ all: [...eventData.allKeys], added: [...eventData.newKeys] })
+  }, null)
+  controller.install()
+
+  const fakeWar = {
+    getCursor: () => ({ getGridIndex: () => ({ getX: () => 0, getY: () => 0 }) }),
+    getActionPlanner: () => ({
+      getIsStateIdle: () => false,
+      checkIsStateRequesting: () => false,
+      applyIdleState: () => { idleCalls.push(true) },
+      cancelCurrentState: () => { cancelCalls.push(true) },
+    }),
+    getIsExecutingAction: () => false,
+    getIsEnded: () => false,
+    getIsRunning: () => true,
+  }
+  activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: fakeWar })
+
+  try {
+    const releaseKb = inputGate.pushKeyboardBlocker()
+    controller.setRuntimeAdapterForTest({
+      isMapPreviewOpen: () => true,
+      applyIdleState: planner => planner.applyIdleState(),
+    })
+    assert.equal(kbManager.isBlocked(), true)
+    assert.equal(inputGate.isPointerBlocked(), false)
+
+    dispatcher.dispatch('MouseRightButtonClicked', {})
+    assert.equal(idleCalls.length, 0)
+
+    for (const [key, code] of [
+      ['w', 'KeyW'],
+      ['j', 'KeyJ'],
+      ['k', 'KeyK'],
+      ['q', 'KeyQ'],
+      ['e', 'KeyE'],
+      [' ', 'Space'],
+    ]) {
+      win.dispatch('keydown', {
+        key,
+        code,
+        repeat: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+        shiftKey: false,
+        isComposing: false,
+        target: null,
+        preventDefault() {},
+        stopPropagation() {},
+      })
+      win.dispatch('keyup', {
+        key,
+        code,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+        shiftKey: false,
+        isComposing: false,
+        target: null,
+        preventDefault() {},
+        stopPropagation() {},
+      })
+    }
+    assert.equal(keyEvents.length, 0)
+    assert.equal(cancelCalls.length, 0)
+
+    // Releasing blocker and closing preview restores both right-click and keyboard delivery.
+    releaseKb()
+    controller.setRuntimeAdapterForTest({
+      isMapPreviewOpen: () => false,
+      applyIdleState: planner => planner.applyIdleState(),
+    })
+    assert.equal(kbManager.isBlocked(), false)
+    assert.equal(inputGate.isPointerBlocked(), false)
+
+    dispatcher.dispatch('MouseRightButtonClicked', {})
+    assert.equal(idleCalls.length, 1)
+
+    win.dispatch('keydown', {
+      key: 'k',
+      code: 'KeyK',
+      repeat: false,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+      target: null,
+      preventDefault() {},
+      stopPropagation() {},
+    })
+    assert.ok(keyEvents.length >= 1)
+    assert.equal(cancelCalls.length, 1)
+  } finally {
+    controller.resetForTest()
+    activeWarStore.reset()
+    inputGate.resetForTest()
+    kbManager.resetForTest()
   }
 })

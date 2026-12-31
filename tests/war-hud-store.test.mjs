@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
 
 function toPlain(value) {
   return JSON.parse(JSON.stringify(value))
@@ -926,6 +932,12 @@ test('WarHudStore tracks persistentTextLines across active war lifecycle, BwPers
   const snap3 = env.store.getSnapshot()
   assert.deepEqual([...snap3.persistentTextLines], ['目标 A'])
 
+  // LanguageChanged resolving to equal text lines reuses array reference and does not bump revision.
+  warA._persistentTextLines = ['目标 A']
+  env.dispatcher.dispatch('LanguageChanged')
+  assert.equal(env.store.getSnapshot(), snap3)
+  assert.equal(Object.is(env.store.getSnapshot().persistentTextLines, snap3.persistentTextLines), true)
+
   // Clearing active war resets persistentTextLines to frozen empty array.
   env.activeWarStore.clearActiveWar()
   const clearedSnap = env.store.getSnapshot()
@@ -933,7 +945,166 @@ test('WarHudStore tracks persistentTextLines across active war lifecycle, BwPers
   assert.equal(Object.isFrozen(clearedSnap.persistentTextLines), true)
   assert.equal(Object.is(clearedSnap.persistentTextLines, initSnap.persistentTextLines), true)
 
+  // LanguageChanged while no active war is mounted is a no-op.
+  env.dispatcher.dispatch('LanguageChanged')
+  assert.equal(env.store.getSnapshot(), clearedSnap)
+  assert.equal(env.store.getSnapshot().revision, clearedSnap.revision)
+  assert.equal(Object.is(env.store.getSnapshot().persistentTextLines, initSnap.persistentTextLines), true)
+
   env.store.resetForTest()
+})
+
+test('WarView reuses BwHudHelpers.extractPersistentTextLines (AST guard) and real WarHudStore matches core helper output', async () => {
+  // 1. AST single-source-of-truth guard on src/baseWar/view/WarView.ts
+  const warViewPath = path.join(srcDir, 'baseWar', 'view', 'WarView.ts')
+  const warViewSource = ts.createSourceFile(warViewPath, readFileSync(warViewPath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  let hasLocalExtractFn = false
+  const forbiddenImports = []
+  let hasSharedHelperCall = false
+
+  function scan(node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'extractPersistentTextLines') {
+      hasLocalExtractFn = true
+    }
+    if (ts.isImportSpecifier(node)) {
+      const importedName = (node.propertyName ?? node.name).text
+      if (importedName === 'Lang_Constants' || importedName === 'Lang_Utils') {
+        forbiddenImports.push(importedName)
+      }
+    }
+    if (
+      ts.isPropertyAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && node.expression.text === 'BaseWar_Model_BwHudHelpers'
+      && node.name.text === 'extractPersistentTextLines'
+    ) {
+      hasSharedHelperCall = true
+    }
+    ts.forEachChild(node, scan)
+  }
+  scan(warViewSource)
+  assert.equal(hasLocalExtractFn, false, 'WarView.ts must not keep a local extractPersistentTextLines function')
+  assert.deepEqual(forbiddenImports, [], 'WarView.ts must not import Lang_Constants or Lang_Utils')
+  assert.equal(hasSharedHelperCall, true, 'WarView.ts must call BaseWar_Model_BwHudHelpers.extractPersistentTextLines')
+
+  // 2. Real internal.ts integration: WarHudStore.persistentTextLines matches BaseWar_Model_BwHudHelpers.extractPersistentTextLines(war)
+  const load = await loadInternalModules()
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const bwHudHelpers = internal.BaseWar_Model_BwHudHelpers
+  const warHudStore = internal.AppSessions_WarHudStore
+  const activeWarStore = internal.AppSessions_ActiveWarStore
+  const dispatcher = internal.Notifications_Dispatcher
+  const langCommonText = internal.Lang_CommonText
+  const langUtils = internal.Lang_Utils
+  const { LanguageType } = internal.Lang_Constants
+
+  warHudStore.resetForTest()
+  activeWarStore.reset()
+  langUtils.resetForTest()
+  langCommonText.resetForTest()
+  warHudStore.install()
+
+  try {
+    const makeAction = (id) => ({
+      getWeaPersistentShowText: () => ({
+        getTextArray: () => [
+          { getLanguageType: () => LanguageType.English, getText: () => `${id}:Hold the bridge` },
+          { getLanguageType: () => LanguageType.Chinese, getText: () => `${id}:守住大桥` },
+        ],
+      }),
+    })
+    const actionIds = [1]
+    const fakePlayer = {
+      getUserId: () => 1,
+      getTeamIndex: () => 1,
+      getFund: () => 0,
+      getCoId: () => null,
+      getCoCurrentEnergy: () => null,
+      getCoMaxEnergy: () => null,
+      getCoPowerEnergy: () => null,
+      getCoSuperPowerEnergy: () => null,
+      getCoZoneExpansionEnergyList: () => null,
+      getCoUsingSkillType: () => 0,
+      getCoEnergyType: () => 0,
+      getCoSkills: () => [],
+      checkCanUseCoSkill: () => false,
+      getActiveTalentDraw: () => null,
+      getPendingTalentDrawTicketArray: () => [],
+      getAliveState: () => 0,
+      getUnitAndTileSkinId: () => 1,
+    }
+    const fakeWar = Object.assign(new internal.SinglePlayerWars_War.War(), {
+      getIsRunning: () => true,
+      getIsExecutingAction: () => false,
+      getIsAiPaused: () => false,
+      checkIsHumanInTurn: () => false,
+      getPlayerIndexInTurn: () => 1,
+      getTurnManager: () => ({
+        getTurnIndex: () => 1,
+        getPhaseCode: () => 1,
+        getPlayerIndexInTurn: () => 1,
+      }),
+      getPlayerInTurn: () => fakePlayer,
+      getPlayer: () => fakePlayer,
+      getPlayerManager: () => ({
+        getPlayer: () => fakePlayer,
+        getAllPlayers: () => [fakePlayer],
+        getAllPlayersDict: () => new Map([[1, fakePlayer]]),
+        getWatcherTeamIndexesForSelf: () => new Set([1]),
+      }),
+      getCommonSettingManager: () => ({
+        getSettingsUnitAndTileSkinId: () => 1,
+        getInstanceWarRule: () => ({
+          getTaskObjectiveFullData: () => null,
+        }),
+      }),
+      getFogMap: () => ({ checkHasFogCurrently: () => false }),
+      getTileMap: () => ({
+        getTotalIncomeForPlayer: () => 0,
+        getTile: () => null,
+      }),
+      getUnitMap: () => ({
+        getAllUnitsOnMap: () => [],
+        getUnitOnMap: () => null,
+      }),
+      getWeatherManager: () => ({ getCurrentWeatherType: () => 0 }),
+      getActionPlanner: () => null,
+      getCursor: () => null,
+      getField: () => null,
+      getDamagePreviewSettings: () => ({ isEnabled: false, settings: [] }),
+      getWarEventManager: () => ({
+        getOpaIdArray: () => actionIds,
+        getWarEventAction: id => makeAction(id),
+        handleEscapeText: text => text,
+      }),
+      getTaskObjectiveManager: () => ({ getStateArray: () => [] }),
+      getReplayPauseTime: () => 500,
+    })
+
+    langUtils.setCurrentLanguageType(LanguageType.English)
+    activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: fakeWar })
+    const expected1 = bwHudHelpers.extractPersistentTextLines(fakeWar)
+    assert.deepEqual([...warHudStore.getSnapshot().persistentTextLines], [...expected1])
+
+    // BwPersistentTextChanged updates from the real helper
+    actionIds.push(2)
+    dispatcher.dispatch('BwPersistentTextChanged', { war: fakeWar })
+    const expected2 = bwHudHelpers.extractPersistentTextLines(fakeWar)
+    assert.equal(expected2.length, 2)
+    assert.deepEqual([...warHudStore.getSnapshot().persistentTextLines], [...expected2])
+
+    // LanguageChanged updates from the real helper
+    langUtils.setCurrentLanguageType(LanguageType.Chinese)
+    dispatcher.dispatch('LanguageChanged')
+    const expected3 = bwHudHelpers.extractPersistentTextLines(fakeWar)
+    assert.deepEqual([...warHudStore.getSnapshot().persistentTextLines], [...expected3])
+    assert.match(expected3[0], /守住大桥/)
+  } finally {
+    warHudStore.resetForTest()
+    activeWarStore.reset()
+    langUtils.resetForTest()
+    langCommonText.resetForTest()
+  }
 })
 
 test('War.fastLoadState, RwWarBase action steps, and SystemCallWarEvent dispatch BwPersistentTextChanged', async () => {

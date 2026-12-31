@@ -578,6 +578,21 @@ test('Chat_Provider delegates to Chat_Store, keeps toast side effects out of sto
   assert.equal(Chat_Provider.checkHasUnreadMessageForMainCategory(Chat_Constants.MainCategoryId.War), false)
   blockingUserIds = []
 
+  // Null-safe fallback when getSelfInfo() or getUserRelationInfo() returns null.
+  internal.Users_Model.getSelfInfo = () => null
+  assert.equal(Chat_Provider.checkHasUnreadMessage(), true)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForTarget(Chat_Constants.ToCategoryId.Private, 900), true)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForMainCategory(Chat_Constants.MainCategoryId.War), true)
+  internal.Users_Model.getSelfInfo = () => ({ getUserRelationInfo: () => null })
+  assert.equal(Chat_Provider.checkHasUnreadMessage(), true)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForTarget(Chat_Constants.ToCategoryId.Private, 900), true)
+  assert.equal(Chat_Provider.checkHasUnreadMessageForMainCategory(Chat_Constants.MainCategoryId.War), true)
+  internal.Users_Model.getSelfInfo = () => ({
+    getUserRelationInfo: () => ({
+      getBlockingUserIdArray: () => blockingUserIds,
+    }),
+  })
+
   // resetAllForTest resets state and clears listeners.
   registry.resetAllForTest()
   assert.equal(Chat_Store.getSnapshot().messagesByCategory.size, 0)
@@ -665,5 +680,83 @@ test('Chat_Store blocking selectors and MainCategoryId.War WarAndSelf fix work w
 
   // Sanity check original snapshot remains immutable.
   assert.equal(s.hasAnyUnread, true)
+  Chat_Store.resetForTest()
+})
+
+test('Chat_Store has zero reverse dependencies (AST guard), full MainCategoryId blocking matrix, and verified O(1) fast path', async () => {
+  // 1. Static AST guard: src/chat/Store.ts never references AuthUserStore, Users_Model, or Chat_Provider.
+  const storePath = path.join(srcDir, 'chat', 'Store.ts')
+  const storeSource = ts.createSourceFile(storePath, readFileSync(storePath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const forbidden = new Set(['AppSessions_AuthUserStore', 'Users_Model', 'Chat_Provider'])
+  const violations = []
+  function scan(node) {
+    if (ts.isIdentifier(node) && forbidden.has(node.text)) {
+      const { line } = storeSource.getLineAndCharacterOfPosition(node.getStart(storeSource))
+      violations.push(`Store.ts:${line + 1} -> ${node.text}`)
+    }
+    ts.forEachChild(node, scan)
+  }
+  scan(storeSource)
+  assert.deepEqual(violations, [], `Chat_Store must keep zero reverse dependencies:\n${violations.join('\n')}`)
+
+  // 2. Full MainCategoryId blocking matrix & all-blocked group bucket
+  const load = await loadInternalModules()
+  const Chat_Constants = await load(path.join(srcDir, 'chat', 'Constants.ts'))
+  const Chat_Store = await load(path.join(srcDir, 'chat', 'Store.ts'))
+
+  Chat_Store.resetForTest()
+  const ToCat = Chat_Constants.ToCategoryId
+  const MainCat = Chat_Constants.MainCategoryId
+
+  const categories = [
+    [ToCat.Private, 50, 50, MainCat.Following, new Set([50])],
+    [ToCat.WarAndTeam, 101, 101, MainCat.War, new Set()],
+    [ToCat.WarAndSelf, 102, 102, MainCat.War, new Set()],
+    [ToCat.CcrRoom, 201, 201, MainCat.Room, new Set()],
+    [ToCat.McrRoom, 202, 202, MainCat.Room, new Set()],
+    [ToCat.MfrRoom, 203, 203, MainCat.Room, new Set()],
+    [ToCat.MapReview, 301, 301, MainCat.MapReview, new Set()],
+  ]
+  for (const [toCategory, bucketTarget, fromUserId, mainCategory, following] of categories) {
+    Chat_Store.resetForTest()
+    const snap = Chat_Store.setAllMessages([
+      {
+        toCategory,
+        bucketTarget,
+        message: { messageId: 1, fromUserId, toCategory, toTarget: bucketTarget, content: 'msg', timestamp: 100 },
+      },
+    ])
+    assert.equal(Chat_Store.selectHasUnreadForMainCategory(snap, following, mainCategory, null), true, `${toCategory}: unblocked`)
+    assert.equal(Chat_Store.selectHasUnreadForMainCategory(snap, following, mainCategory, new Set([fromUserId])), false, `${toCategory}: blocked`)
+    assert.equal(Chat_Store.selectHasAnyUnread(snap, new Set([fromUserId])), false, `${toCategory}: global blocked`)
+  }
+
+  // Group bucket where ALL messages are from blocked users returns false even with readProgress === 0.
+  Chat_Store.resetForTest()
+  const allBlockedGroup = Chat_Store.setAllMessages([
+    { toCategory: ToCat.PublicChannel, bucketTarget: 3, message: { messageId: 10, fromUserId: 70, toCategory: ToCat.PublicChannel, toTarget: 3, content: 'b1', timestamp: 100 } },
+    { toCategory: ToCat.PublicChannel, bucketTarget: 3, message: { messageId: 11, fromUserId: 71, toCategory: ToCat.PublicChannel, toTarget: 3, content: 'b2', timestamp: 200 } },
+  ])
+  assert.equal(Chat_Store.selectHasUnreadForTarget(allBlockedGroup, ToCat.PublicChannel, 3, new Set([70, 71])), false)
+  assert.equal(Chat_Store.selectHasAnyUnread(allBlockedGroup, new Set([70, 71])), false)
+
+  // hasAnyUnread === false early return with non-empty blocking set
+  const allRead = Chat_Store.setReadProgress({ toCategory: ToCat.PublicChannel, toTarget: 3, timestamp: 200 })
+  assert.equal(allRead.hasAnyUnread, false)
+  assert.equal(Chat_Store.selectHasAnyUnread(allRead, new Set([50])), false)
+
+  // 3. O(1) fast-path proof: null / empty blocking set never reads messagesByCategory
+  const unreadByCategory = new Map([[ToCat.Private, new Map([[50, true]])]])
+  const syntheticSnapshot = {
+    hasAnyUnread: true,
+    unreadByCategory,
+    get messagesByCategory() {
+      throw new Error('O(1) fast path must not read messagesByCategory')
+    },
+  }
+  assert.equal(Chat_Store.selectHasAnyUnread(syntheticSnapshot, null), true)
+  assert.equal(Chat_Store.selectHasAnyUnread(syntheticSnapshot, new Set()), true)
+  assert.equal(Chat_Store.selectHasUnreadForTarget(syntheticSnapshot, ToCat.Private, 50, null), true)
+  assert.equal(Chat_Store.selectHasUnreadForTarget(syntheticSnapshot, ToCat.Private, 50, new Set()), true)
   Chat_Store.resetForTest()
 })

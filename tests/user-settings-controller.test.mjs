@@ -984,3 +984,65 @@ test("UserSettingsController.getEffectiveSettings caches by (authSettings, pendi
         controller.resetForTest();
     }
 });
+
+test("UserSettingsController.getEffectiveSettings maintains cache stability across flush in-flight, commit, and failure rollback", async () => {
+    const { controller } = await setupController();
+    const timers = createFakeTimers();
+    let authSettings = makeAuthSettings();
+    const deferreds = [];
+
+    controller.setRuntimeAdapterForTest({
+        getAuthSettingsSnapshot : () => authSettings,
+        setTimeout              : timers.setTimeout,
+        clearTimeout            : timers.clearTimeout,
+        reqUserSetSettings      : () => {
+            const d = createDeferred();
+            deferreds.push(d);
+            return d.promise;
+        },
+    });
+
+    try {
+        // 1. Pending patch produces a frozen, Object.is-stable snapshot.
+        controller.patchSettings({ isShowGridBorder : true });
+        const effPending = controller.getEffectiveSettings();
+        assert.equal(Object.isFrozen(effPending), true);
+        assert.equal(effPending.isShowGridBorder, true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), effPending), true);
+
+        // 2. While flush is in-flight, effective settings reference remains stable.
+        const p1 = controller.flushPendingSettings();
+        assert.equal(controller.getSnapshot().isFlushing, true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), effPending), true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), effPending), true);
+
+        // 3. Commit success updates authSettings and clears cache instead of returning stale optimistic snapshot.
+        authSettings = makeAuthSettings({ isShowGridBorder : true });
+        deferreds[0].resolve({ ok : true, data : {} });
+        assert.equal(await p1, true);
+        assert.equal(Object.keys(controller.getSnapshot().pendingPatch).length, 0);
+        assert.equal(Object.is(controller.getEffectiveSettings(), authSettings), true);
+
+        // 4. Failure rollback clears cache and reverts directly to authSettings.
+        controller.patchSettings({ isAutoScrollMap : true });
+        const effFail = controller.getEffectiveSettings();
+        assert.notEqual(effFail, authSettings);
+        assert.equal(effFail.isAutoScrollMap, true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), effFail), true);
+
+        const p2 = controller.flushPendingSettings();
+        deferreds[1].resolve({ ok : false, reason : "serverError", errorCode : 1 });
+        assert.equal(await p2, false);
+        assert.equal(Object.keys(controller.getSnapshot().pendingPatch).length, 0);
+        assert.equal(Object.is(controller.getEffectiveSettings(), authSettings), true);
+
+        // 5. Re-applying the same patch creates a fresh cached reference that remains stable.
+        controller.patchSettings({ isAutoScrollMap : true });
+        const effRetry = controller.getEffectiveSettings();
+        assert.notEqual(effRetry, effFail);
+        assert.equal(effRetry.isAutoScrollMap, true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), effRetry), true);
+    } finally {
+        controller.resetForTest();
+    }
+});

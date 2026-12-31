@@ -1058,10 +1058,15 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
   assert.ok(events.includes('reqMpwCommonSyncWar:55:7'))
   assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
 
-  // Logout resets to Login and clears login/cache state.
+  // Logout resets to Login and clears login/cache state (including pinned drafts).
+  const pinnedDraftId = env.draftStore.putDraft({ keep: true }, { prefix: 'pin', pinned: true })
+  const normalDraftId = env.draftStore.putDraft({ temp: true })
   events.length = 0
   dispatcher.dispatch('MsgUserLogout')
   assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.equal(env.draftStore.hasDraft(pinnedDraftId), false)
+  assert.equal(env.draftStore.hasDraft(normalDraftId), false)
+  assert.equal(env.draftStore.getSize(), 0)
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
     'AppSessions_DomainReadModelRegistry.handleUserLogout',
@@ -1429,9 +1434,19 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal('Egret_Egret' in internal, false)
     assert.equal('Stages_BoardRuntime' in internal, false)
 
+    const realNormalDraft = draftStore.putDraft({ temp: true })
+    const realPinnedDraft = draftStore.putDraft({ keep: true }, { prefix: 'pin', pinned: true })
+    internal.Chat_Provider.setTimestampForNextReqAllMessages(999999)
+    assert.equal(draftStore.getSize(), 2)
+    assert.equal(internal.Chat_Provider.getTimestampForNextReqAllMessages(), 999999)
+
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
     assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(usersModel.getIsLoggedIn(), false)
+    assert.equal(draftStore.hasDraft(realNormalDraft), false)
+    assert.equal(draftStore.hasDraft(realPinnedDraft), false)
+    assert.equal(draftStore.getSize(), 0)
+    assert.equal(internal.Chat_Provider.getTimestampForNextReqAllMessages(), 0)
 
     // Gated mode (requireUiReadyForLobby: true) with explicit enableBrowserBackSentinel: false skips sentinel while keeping legacy opt-in.
     core.resetForTest()

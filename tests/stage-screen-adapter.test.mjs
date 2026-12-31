@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 import { loadModules, sourceFor } from './module-loader.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
 
 const load = await loadModules('internalBoard.ts')
 const egret = await load('egret/Egret.ts')
@@ -578,4 +584,178 @@ test('StageManager.calculateViewportVisualScale and getViewportVisualScale match
   stage.stageWidth = 390
   stage.stageHeight = 844
   assert.equal(manager.getViewportVisualScale(), 1)
+})
+
+test('EgretHost + BoardViewFactory preferredScreenAdapterMode integrates with real StageManager for legacyScaled and viewport boots', async () => {
+  const loadBoard = await loadBoardInternalModules({
+    DOMRect: class {},
+    document: {
+      createElement: () => ({ style: {} }),
+    },
+  })
+  const [
+    bEgret,
+    bSys,
+    bWeb,
+    bEgretHost,
+    bStageManager,
+    bResManager,
+    bBvf,
+    bPointerInput,
+  ] = await Promise.all([
+    loadBoard(path.join(srcDir, 'egret', 'Egret.ts')),
+    loadBoard(path.join(srcDir, 'egret', 'Sys.ts')),
+    loadBoard(path.join(srcDir, 'egret', 'Web.ts')),
+    loadBoard(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    loadBoard(path.join(srcDir, 'stages', 'StageManager.ts')),
+    loadBoard(path.join(srcDir, 'ResManager.ts')),
+    loadBoard(path.join(srcDir, 'uiBridges', 'BoardViewFactory.ts')),
+    loadBoard(path.join(srcDir, 'helpers', 'PointerInput.ts')),
+  ])
+
+  const createBootHarness = () => {
+    const player = new bWeb.WebPlayer()
+    const bounds = { width: 1281, height: 721, top: 0 }
+    let resize
+    const stage = {
+      $orientation: 'landscape',
+      $scaleMode: 'fixedWidth',
+      stageWidth: 960,
+      stageHeight: 540,
+      set orientation(value) { this.$orientation = value },
+      setContentSize(width, height) {
+        player.setContentSize(width, height)
+      },
+      addEventListener(type, listener) {
+        if (type === bEgret.Event.RESIZE) {
+          resize = listener
+        }
+      },
+      removeEventListener() {},
+      addChild() {},
+    }
+    player.stage = stage
+    player.canvas = {
+      width: 0,
+      height: 0,
+      style: {},
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect: () => ({ ...bounds }),
+    }
+    player.container = { getBoundingClientRect: () => bounds }
+    player.playerOption = { contentWidth: 960, contentHeight: 540 }
+    player.webTouchHandler = { updateScaleMode() {} }
+    player.webInput = { $updateSize() {} }
+    player.player = {
+      updateStageSize(width, height) {
+        stage.stageWidth = width
+        stage.stageHeight = height
+        resize?.()
+      },
+    }
+    return { player, stage, bounds }
+  }
+
+  const resetAll = () => {
+    bEgretHost.resetForTest()
+    bResManager.resetForTest()
+    bStageManager.resetForTest()
+    bPointerInput.resetForTest()
+    bBvf.resetForTest()
+  }
+
+  const wireAdapters = (h) => {
+    bPointerInput.setRuntimeAdapterForTest({
+      getStage: () => h.stage,
+      getWebPlayer: () => h.player,
+      getWindow: () => undefined,
+      isPc: () => true,
+      hitTestTarget: () => undefined,
+      startTick: () => {},
+      stopTick: () => {},
+    })
+    bResManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {},
+      getResByUrl: async () => ({}),
+      loadGroup: async () => {},
+    })
+    bEgretHost.setRuntimeAdapterForTest({
+      runEgret: options => {
+        const entry = new options.entryClass()
+        assert.equal(entry instanceof bEgret.DisplayObjectContainer, true)
+        entry.$stage = h.stage
+        entry.dispatchEventWith(bEgret.Event.ADDED_TO_STAGE)
+      },
+      queryWebPlayer: () => h.player,
+      initStageManager: (s, opts) => bStageManager.init(s, opts),
+      setScreenAdapterMode: mode => bStageManager.setScreenAdapterMode(mode),
+      addWebGlContextListener: () => () => {},
+      addVisibilityListener: () => () => {},
+      addNetworkConnectedListener: () => () => {},
+    })
+  }
+
+  try {
+    // 1. Default legacyScaled -> parameterless boot() uses legacy formula and visualScale = 1
+    resetAll()
+    assert.equal(bBvf.getPreferredScreenAdapterMode(), 'legacyScaled')
+    const h1 = createBootHarness()
+    wireAdapters(h1)
+    await bEgretHost.boot()
+    assert.equal(bStageManager.getScreenAdapterMode(), 'legacyScaled')
+    assert.ok(bSys.ScreenAdapterHelper.screenAdapter != null)
+    h1.player.updateScreenSize()
+    const expectedLegacy = originalCalculateStageSize(1281, 721, 100)
+    assert.equal(h1.stage.stageWidth, expectedLegacy.stageWidth)
+    assert.equal(h1.stage.stageHeight, expectedLegacy.stageHeight)
+    assert.equal(bStageManager.getViewportVisualScale(), 1)
+
+    // 2. Preferred viewport -> ensureBoardReady() aligns 1:1 even viewport, ignores setStageScale, scales visualScale
+    resetAll()
+    const h2 = createBootHarness()
+    wireAdapters(h2)
+    bBvf.setPreferredScreenAdapterMode('viewport')
+    await bEgretHost.ensureBoardReady()
+    assert.equal(bStageManager.getScreenAdapterMode(), 'viewport')
+    h2.player.updateScreenSize()
+    assert.equal(h2.stage.stageWidth, 1282)
+    assert.equal(h2.stage.stageHeight, 722)
+    bStageManager.setStageScale(200)
+    assert.equal(bStageManager.getStageScale(), 200)
+    assert.equal(h2.stage.stageWidth, 1282)
+    assert.equal(h2.stage.stageHeight, 722)
+    Object.assign(h2.bounds, { width: 1920, height: 1080 })
+    h2.player.updateScreenSize()
+    assert.equal(h2.stage.stageWidth, 1920)
+    assert.equal(h2.stage.stageHeight, 1080)
+    assert.equal(bStageManager.getViewportVisualScale(), 2)
+
+    // 3. Preferred viewport -> ensureLegacyUiReady() initializes viewport mode
+    resetAll()
+    const h3 = createBootHarness()
+    wireAdapters(h3)
+    bBvf.setPreferredScreenAdapterMode('viewport')
+    await bEgretHost.ensureLegacyUiReady()
+    assert.equal(bStageManager.getScreenAdapterMode(), 'viewport')
+
+    // 4. Explicit boot({ screenAdapterMode: 'legacyScaled' }) overrides preferred 'viewport'
+    resetAll()
+    const h4 = createBootHarness()
+    wireAdapters(h4)
+    bBvf.setPreferredScreenAdapterMode('viewport')
+    await bEgretHost.boot({ screenAdapterMode: 'legacyScaled' })
+    assert.equal(bStageManager.getScreenAdapterMode(), 'legacyScaled')
+
+    // 5. resetForTest() restores legacyScaled default for subsequent boot()
+    resetAll()
+    const h5 = createBootHarness()
+    wireAdapters(h5)
+    assert.equal(bBvf.getPreferredScreenAdapterMode(), 'legacyScaled')
+    await bEgretHost.boot()
+    assert.equal(bStageManager.getScreenAdapterMode(), 'legacyScaled')
+  } finally {
+    resetAll()
+  }
 })

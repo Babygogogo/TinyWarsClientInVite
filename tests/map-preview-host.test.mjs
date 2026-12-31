@@ -929,3 +929,102 @@ test('Stages_MapPreviewHost default backdrop and UiBridges_MapPreviewBridge inte
     bridge.resetForTest()
   }
 })
+
+test('MapPreviewHost repeated open after settled is idempotent on keyboard blocker, resetForTest clears blocker, and Escape closes preview cleanly', async () => {
+  // Part A: isolated harness — idempotent repeated open after settled + resetForTest() while open
+  const h = await createIsolatedPreviewHarness()
+  const { host, bridge } = h
+  const uninstall = host.install()
+
+  try {
+    await bridge.open({ source: { kind: 'mapData', mapRawData: { id: 'first' }, gameConfig: {} } })
+    assert.equal(bridge.getSnapshot().isReady, true)
+    assert.equal(h.activeKeyboardBlockers.size, 1)
+    assert.equal(h.keyboardBlockerEvents.filter(e => e[0] === 'push').length, 1)
+
+    await bridge.open({ source: { kind: 'mapData', mapRawData: { id: 'second' }, gameConfig: {} } })
+    assert.equal(bridge.getSnapshot().isReady, true)
+    assert.equal(h.activeKeyboardBlockers.size, 1)
+    assert.equal(h.keyboardBlockerEvents.filter(e => e[0] === 'push').length, 1)
+
+    bridge.close()
+    assert.equal(h.activeKeyboardBlockers.size, 0)
+    assert.equal(h.keyboardBlockerEvents.filter(e => e[0] === 'release').length, 1)
+
+    // resetForTest() while open releases held keyboard blocker and render lease symmetrically
+    await bridge.open({ source: { kind: 'mapData', mapRawData: { id: 'third' }, gameConfig: {} } })
+    assert.equal(h.activeKeyboardBlockers.size, 1)
+    assert.equal(h.activeLeases.size, 1)
+    host.resetForTest()
+    assert.equal(h.activeKeyboardBlockers.size, 0)
+    assert.equal(h.activeLeases.size, 0)
+  } finally {
+    uninstall()
+    host.resetForTest()
+    bridge.resetForTest()
+  }
+
+  // Part B: real internalBoard.ts integration — CanvasSurfaceBridge sync + NavigationBackController.handleDomEscape closes preview and releases KbManager blocker
+  const loadBoard = await loadBoardInternalModules()
+  const internal = await loadBoard(path.join(srcDir, 'internalBoard.ts'))
+  const realHost = internal.Stages_MapPreviewHost
+  const realBridge = internal.UiBridges_MapPreviewBridge
+  const canvasSurface = internal.UiBridges_CanvasSurfaceBridge
+  const backController = internal.AppSessions_NavigationBackController
+  const inputGate = internal.Helpers_InputGate
+  const kbManager = internal.Keyboard_KbManager
+  const layer = createFakeLayer()
+
+  realHost.resetForTest()
+  realBridge.resetForTest()
+  canvasSurface.resetForTest()
+  backController.resetForTest()
+  inputGate.resetForTest()
+
+  realHost.setRuntimeAdapterForTest({
+    ensureBoardReady: async () => {},
+    acquireRenderLease: () => () => {},
+    getHostLayer: () => layer,
+    getStageSize: () => ({ width: 960, height: 640 }),
+    getCanvasBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 640 }),
+    addStageResizeListener: () => () => {},
+    createZoomableMap: () => createFakeZoomableMap(),
+  })
+
+  const unsubSurface = realBridge.subscribe(snap => canvasSurface.setMapPreviewActive(snap.isOpen))
+  const uninstallReal = realHost.install()
+  try {
+    await realBridge.open({ source: { kind: 'mapData', mapRawData: {}, gameConfig: {} } })
+    assert.equal(realBridge.getSnapshot().isOpen, true)
+    assert.equal(canvasSurface.getSnapshot().isMapPreviewActive, true)
+    assert.equal(kbManager.isBlocked(), true)
+    assert.equal(inputGate.isPointerBlocked(), false)
+
+    let prevented = 0
+    let stopped = 0
+    const result = backController.handleDomEscape({
+      key: 'Escape',
+      defaultPrevented: false,
+      isComposing: false,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      preventDefault() { ++prevented },
+      stopPropagation() { ++stopped },
+    })
+    assert.equal(result, 'consumed')
+    assert.equal(prevented, 1)
+    assert.equal(stopped, 1)
+    assert.equal(realBridge.getSnapshot().isOpen, false)
+    assert.equal(canvasSurface.getSnapshot().isMapPreviewActive, false)
+    assert.equal(kbManager.isBlocked(), false)
+  } finally {
+    unsubSurface()
+    uninstallReal()
+    realHost.resetForTest()
+    realBridge.resetForTest()
+    canvasSurface.resetForTest()
+    backController.resetForTest()
+    inputGate.resetForTest()
+  }
+})
