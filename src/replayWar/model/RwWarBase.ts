@@ -273,6 +273,10 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
     public getNextOperationId(): number {
         return this._nextOperationId;
     }
+    public getTotalOperationsCount(): number {
+        const lastOperationId = this._getLastOperationId();
+        return lastOperationId == null ? 0 : lastOperationId + 1;
+    }
     public setNextOperationId(nextOperationId: number): void {
         this._nextOperationId = nextOperationId;
         Notifications_Dispatcher.dispatch("RwNextOperationIdChanged");
@@ -440,6 +444,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
         this.startRunning().startRunningView();
         this.updateTilesAndUnitsOnVisibilityChanged(false);
         this.getView()?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : this });
         Sounds_SoundPlayer.playCoBgmWithWar({
             war                            : this,
             force                          : false,
@@ -466,6 +471,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
         this.startRunning().startRunningView();
         this.updateTilesAndUnitsOnVisibilityChanged(false);
         this.getView()?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : this });
         Sounds_SoundPlayer.playCoBgmWithWar({
             war                            : this,
             force                          : false,

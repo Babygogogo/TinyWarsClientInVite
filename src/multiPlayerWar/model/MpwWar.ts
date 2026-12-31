@@ -1,6 +1,7 @@
 import {
     BaseWar_Model_War,
     Helpers_Collection,
+    Notifications_Dispatcher,
     Players_Constants,
     Teams_Constants,
     Timer_TimerModel,
@@ -81,7 +82,13 @@ export abstract class MpwWar extends BaseWar_Model_War.War {
         const newVisionTeamIndex        = currentVisionTeamIndex == null
             ? (teamIndexArray[0] ?? null)
             : (teamIndexArray.find(v => v > currentVisionTeamIndex) ?? null);
-        this._setVisionTeamIndex(newVisionTeamIndex);
+        if (newVisionTeamIndex !== currentVisionTeamIndex) {
+            this._setVisionTeamIndex(newVisionTeamIndex);
+            Notifications_Dispatcher.dispatch("BwVisionTeamIndexChanged", {
+                war             : this,
+                visionTeamIndex : newVisionTeamIndex,
+            });
+        }
 
         return newVisionTeamIndex;
     }

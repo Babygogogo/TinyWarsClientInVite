@@ -4,6 +4,7 @@ import {
     AuxiliaryTypes_ReadResource,
     Helpers_Misc,
     Leaderboard_Model_LeaderboardProxy,
+    Networks_Manager,
     WarTypes_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
@@ -17,25 +18,80 @@ export type SpmOverallRankInfo = Readonly<{
     score     : number | null;
 }>;
 
+const _EMPTY_SPM_OVERALL_RANK_INFO: SpmOverallRankInfo = Object.freeze({
+    rankIndex : null,
+    score     : null,
+});
+
 const _spmOverallTopDataArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<string, LbSpmOverall>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, LbSpmOverall>({
-        reqData : (configVersion: string) => Leaderboard_Model_LeaderboardProxy.reqLbSpmOverallGetTopDataArray(configVersion),
+        fetchData : async (configVersion: string) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbSpmOverallGetTopDataArray(configVersion),
+            data => data.getLeaderboard() ?? null,
+        ),
     }),
 });
 const _spmOverallRankInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, SpmOverallRankInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SpmOverallRankInfo>({
-        reqData : (userId: number) => Leaderboard_Model_LeaderboardProxy.reqLbSpmOverallGetRankInfo(userId),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbSpmOverallGetRankInfoArray(userIdArray),
+            data => {
+                const map = new Map<number, SpmOverallRankInfo>();
+                for (const userId of userIdArray) {
+                    map.set(userId, _EMPTY_SPM_OVERALL_RANK_INFO);
+                }
+                for (const item of data.getInfoArray()) {
+                    const userId = item.getUserId();
+                    if (userId != null) {
+                        map.set(userId, Object.freeze({
+                            rankIndex : item.getRankIndex() ?? null,
+                            score     : item.getScore() ?? null,
+                        }));
+                    }
+                }
+                return map;
+            },
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze({ ...data }),
 });
 const _mrwStdRankIndexController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        reqData : (userId: number) => Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndex(WarTypes_Constants.WarTypeId.MrwStd, 2, userId),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndexArray(WarTypes_Constants.WarTypeId.MrwStd, 2, userIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const userId    = item.getUserId();
+                    const rankIndex = item.getRankIndex();
+                    if ((userId != null) && (rankIndex != null)) {
+                        map.set(userId, rankIndex);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 const _mrwFogRankIndexController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        reqData : (userId: number) => Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndex(WarTypes_Constants.WarTypeId.MrwFog, 2, userId),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndexArray(WarTypes_Constants.WarTypeId.MrwFog, 2, userIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const userId    = item.getUserId();
+                    const rankIndex = item.getRankIndex();
+                    if ((userId != null) && (rankIndex != null)) {
+                        map.set(userId, rankIndex);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 
@@ -48,21 +104,25 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.SpmOverallTopDataArrayResource",
     "public",
     _spmOverallTopDataArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.SpmOverallRankInfoResource",
     "public",
     _spmOverallRankInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.MrwStdRankIndexResource",
     "public",
     _mrwStdRankIndexController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.MrwFogRankIndexResource",
     "public",
     _mrwFogRankIndexController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function getSpmOverallTopDataArray(configVersion: string): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LbSpmOverall>> {
@@ -98,23 +158,6 @@ export function updateOnMsgLbMrwGetRankIndex(data: LbMrwGetRankIndexResponse): v
         throw Helpers_Misc.newError(`Invalid warType: ${warType}`);
     }
 }
-export function updateOnFailedMsgLbMrwGetRankIndex(data: LbMrwGetRankIndexResponse): void {
-    const warType               = data.getWarType();
-    const userId                = data.getUserId();
-    const playersCountUnneutral = data.getPlayersCountUnneutral();
-    if ((warType == null) || (userId == null) || (playersCountUnneutral == null)) {
-        return;
-    }
-
-    if (playersCountUnneutral === 2) {
-        const errorCode = data.getErrorCode() ?? undefined;
-        if (warType === WarTypes_Constants.WarTypeId.MrwStd) {
-            _mrwStdRankIndexController.updateOnRequestFailed(userId, errorCode);
-        } else if (warType === WarTypes_Constants.WarTypeId.MrwFog) {
-            _mrwFogRankIndexController.updateOnRequestFailed(userId, errorCode);
-        }
-    }
-}
 
 export function updateOnMsgLbSpmOverallGetTopDataArray(data: LbSpmOverallGetTopDataArrayResponse): void {
     _spmOverallTopDataArrayController.setData(Helpers_Misc.getExisted(data.getConfigVersion()), data.getLeaderboard() ?? null);
@@ -128,10 +171,4 @@ export function updateOnMsgLbSpmOverallGetRankInfo(data: LbSpmOverallGetRankInfo
             score     : data.getScore() ?? null,
         },
     );
-}
-export function updateOnFailedMsgLbSpmOverallGetRankInfo(data: LbSpmOverallGetRankInfoResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _spmOverallRankInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
 }

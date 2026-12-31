@@ -23,7 +23,7 @@ import {
     VisualAssets_UnitIconLayers,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Units_Unit,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 import type { GridIndexAndPathInfo } from "../proto/schema/CommonProto/Structure/GridIndexAndPathInfo.ts";
 

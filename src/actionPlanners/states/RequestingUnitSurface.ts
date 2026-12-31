@@ -73,7 +73,7 @@ export class RequestingUnitSurface implements ActionPlanners_States_IState.IStat
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitSurface);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitSurface(
+            void SinglePlayerWars_LocalGateway.reqUnitSurface(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

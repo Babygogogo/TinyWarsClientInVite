@@ -3,6 +3,7 @@ import {
     Lang_TextType,
     Lang_Utils,
     Ui_Components_UiPanel,
+    UiBridges_BoardCameraBridge,
     type BaseWar_Model_War,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -57,7 +58,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.resetBoardViewTransform();
+        UiBridges_BoardCameraBridge.resetBoardViewTransform();
     }
     private _onTouchedBtnRotate1(): void {
         const war = this.getOpenData()?.war;
@@ -66,7 +67,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.rotateBoardClockwise90();
+        UiBridges_BoardCameraBridge.rotateClockwise90();
     }
     private _onTouchedBtnRotate2(): void {
         const war = this.getOpenData()?.war;
@@ -75,7 +76,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.rotateBoardCounterClockwise90();
+        UiBridges_BoardCameraBridge.rotateCounterClockwise90();
     }
     private _onTouchedBtnFlipH(): void {
         const war = this.getOpenData()?.war;
@@ -84,7 +85,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.flipBoardHorizontal();
+        UiBridges_BoardCameraBridge.flipHorizontal();
     }
     private _onTouchedBtnFipV(): void {
         const war = this.getOpenData()?.war;
@@ -93,7 +94,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.flipBoardVertical();
+        UiBridges_BoardCameraBridge.flipVertical();
     }
 
     ////////////////////////////////////////////////////////////////////////////////

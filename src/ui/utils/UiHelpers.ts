@@ -11,7 +11,7 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiAabbParams,
     Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 const COLOR_MATRIX_FILTERS = {
     [Graphics_Constants.ColorId.Gray] : new Egret_Egret.ColorMatrixFilter([

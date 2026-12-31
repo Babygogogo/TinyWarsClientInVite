@@ -13,11 +13,10 @@ import {
     Tween_Executor,
     Campaigns_Mains_Provider,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Lang_Utils,
     Users_Model,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -56,10 +55,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",    callback : this._onNotifyLanguageChanged },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listCampaign.setItemRendererClass(CampaignRenderer);
@@ -100,19 +95,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {
         const campaignId = this._listCampaign.getFirstSelectedData()?.campaignId;
         if (campaignId != null) {
-            this.closePanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateMapsPanel, {
-                campaignId : campaignId,
-            });
+            Helpers_GameFlow.openCampaignCreateMaps(campaignId);
         }
     }
 

@@ -73,7 +73,7 @@ export class RequestingUnitBoardedByCo implements ActionPlanners_States_IState.I
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitBoardedByCo);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitBoardedByCo(
+            void SinglePlayerWars_LocalGateway.reqUnitBoardedByCo(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

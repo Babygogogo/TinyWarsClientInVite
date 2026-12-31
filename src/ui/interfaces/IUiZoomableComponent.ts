@@ -4,7 +4,7 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiContainerBase,
     type Helpers_PointerInput,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiZoomableComponent extends Ui_Interfaces_IUiContainerBase.IUiContainerBase {
     setMouseWheelListenerEnabled(enabled: boolean): void;

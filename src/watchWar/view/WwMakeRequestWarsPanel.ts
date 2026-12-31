@@ -7,14 +7,13 @@ import {
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_GameFlow,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     NormalMap_Model_NormalMapModel,
     Numbers_Utils,
-    Sounds_Constants,
-    Sounds_SoundPlayer,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
@@ -84,10 +83,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnPrevPage,    callback : this._onTouchedBtnPrevPage },
             { ui : this._btnNextPage,    callback : this._onTouchedBtnNextPage },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listWar.setItemRendererClass(WarRenderer);
@@ -158,10 +153,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwMainMenuPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private _onTouchTapBtnSearch(): void {

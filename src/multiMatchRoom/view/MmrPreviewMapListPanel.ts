@@ -20,13 +20,12 @@ import {
     Tween_Executor,
     NormalMap_Model_NormalMapModel,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Helpers_Misc,
     Lang_Utils,
     GameConfigs_Provider,
     GameModes_Constants,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Turns_Constants,
     Ui_Components_UiListItemRenderer,
@@ -34,7 +33,7 @@ import {
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
 } from "../../internalLegacy.ts";
-import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
+import type { NormalMapBriefData } from "../../proto/schema/CommonProto/Map/NormalMapBriefData.ts";
 
 export interface OpenData {
     hasFog: boolean;
@@ -71,10 +70,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnBack,        callback : this._onTouchedBtnBack },
             { ui : this._btnSwitch,      callback : this._onTouchedBtnSwitch },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listMap.setItemRendererClass(MapNameRenderer);
@@ -122,16 +117,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrBanMapPanel, void 0);
     }
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private _onTouchedBtnSwitch(): void {
         const hasFog = this.getOpenData()?.hasFog;
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrPreviewMapListPanel, { hasFog : !hasFog });
+        Helpers_GameFlow.replacePreviewMapList({
+            mode   : "Mmr",
+            hasFog : !hasFog,
+        });
     }
 
     ////////////////////////////////////////////////////////////////////////////////
@@ -223,36 +217,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _createDataForListMap(): Promise<DataForMapNameRenderer[]> {
-        const promiseArray: Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapRawData>>[] = [];
+        const hasFog        = !!this.getOpenData()?.hasFog;
+        const promiseArray  : Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<NormalMapBriefData>>[] = [];
         for (const normalMapId of await NormalMap_Model_NormalMapModel.getEnabledNormalMapIdSet()) {
-            promiseArray.push((async (): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapRawData>> => {
-                const mapBriefData = await NormalMap_Model_NormalMapModel.getBriefData(normalMapId);
-                if (mapBriefData == null) {
-                    return null;
-                }
-
-                if ((mapBriefData.getNormalMapExtraData()?.getIsEnabled())  &&
-                    (mapBriefData.getRuleAvailability()?.getCanMrw())
-                ) {
-                    return await NormalMap_Model_NormalMapModel.getRawData(normalMapId);
-                }
-
-                return null;
-            })());
+            promiseArray.push(NormalMap_Model_NormalMapModel.getBriefData(normalMapId));
         }
 
-        const hasFog    = this.getOpenData()?.hasFog;
-        const dataArray : DataForMapNameRenderer[] = [];
-        for (const mapRawData of await Promise.all(promiseArray)) {
-            if (mapRawData?.getTemplateWarRuleArray()?.some(v => {
-                return (v.getRuleAvailability()?.getCanMrw()) && (hasFog === v.getWarRuleCommonData()?.getHasFogByDefault());
-            })) {
-                dataArray.push({
-                    normalMapId : mapRawData.getNormalMapId(),
-                    mapName     : Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) || Lang_Constants.UndefinedError,
-                    panel       : this,
-                });
+        const dataArray: DataForMapNameRenderer[] = [];
+        for (const mapBriefData of await Promise.all(promiseArray)) {
+            if ((mapBriefData == null) || (!NormalMap_Model_NormalMapModel.checkBriefDataHasRankedRule(mapBriefData, hasFog))) {
+                continue;
             }
+
+            const normalMapId = mapBriefData.getNormalMapExtraData()?.getNormalMapId();
+            if (normalMapId == null) {
+                continue;
+            }
+
+            dataArray.push({
+                normalMapId : normalMapId,
+                mapName     : Lang_Utils.getLanguageText({ textArray : mapBriefData.getMapNameArray() }) || Lang_Constants.UndefinedError,
+                panel       : this,
+            });
         }
 
         return dataArray.sort((a, b) => a.mapName.localeCompare(b.mapName, "zh"));

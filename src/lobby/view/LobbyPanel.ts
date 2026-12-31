@@ -5,6 +5,8 @@ import {
     Urls_Constants,
     Tween_Executor,
     GamePanels_Dict,
+    Helpers_AppEnv,
+    Helpers_GameFlow,
     Lang_Utils,
     Users_Model,
     GamePanels_Manager,
@@ -57,14 +59,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnRanking,         callback : this._onTouchedBtnRanking },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMrrGetJoinedRoomIdArray",          callback : this._onMsgMrrGetJoinedRoomIdArray },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
     }
     protected _doApplyOpenData(): void {
@@ -107,47 +104,24 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnMultiPlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Mcr");
     }
 
     private _onTouchedBtnSinglePlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Spm");
     }
 
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Mrr");
     }
 
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
 
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-
-    private _onMsgMrrGetJoinedRoomIdArray(): void {
-        this._updateBtnRanking();
-    }
-
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
-    }
-
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
     }
 
     private _onNotifyLanguageChanged(): void {
@@ -272,7 +246,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         // }];
         this._labelTips7.setText(Urls_Constants.Constants.GithubUrl);
 
-        this._btnSwitchVersion.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1277)}: ${Lang_Utils.getGameVersionName(window.GAME_VERSION)}`);
+        this._btnSwitchVersion.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1277)}: ${Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion())}`);
 
         this._groupWelcome.arrangeItems();
         this._groupQq.arrangeItems();

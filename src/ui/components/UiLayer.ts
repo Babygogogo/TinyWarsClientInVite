@@ -1,7 +1,7 @@
 import {
     Ui_Components_UiContainer,
     type Ui_Interfaces_IUiLayer,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export class UiLayer extends Ui_Components_UiContainer.UiContainer implements Ui_Interfaces_IUiLayer.IUiLayer {
     public resize(width: number, height: number): void {

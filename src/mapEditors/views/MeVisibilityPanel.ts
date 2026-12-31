@@ -7,7 +7,7 @@ import {
     Sounds_SoundPlayer,
     Sounds_Constants,
     FloatText,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     type MapEditor_Models_MeWar,
@@ -18,6 +18,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
+    type UiBridges_BoardViewFactory,
 } from "../../internalLegacy.ts";
 
 export type OpenData = void;
@@ -85,9 +86,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _getWar(): MapEditor_Models_MeWar.MeWar {
         return Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
     }
+    private _getFieldView(): UiBridges_BoardViewFactory.IBoardFieldView | undefined {
+        return this._getWar().getField().getView();
+    }
 
     private _onTouchedGroupTileBase(): void {
-        const view = this._getWar().getField().getView();
+        const view = this._getFieldView();
         view?.setTileBasesVisible(!view.getTileBasesVisible());
         this._updateGroupTileBase();
 
@@ -95,7 +99,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedGroupTileDecoration(): void {
-        const view = this._getWar().getField().getView();
+        const view = this._getFieldView();
         view?.setTileDecorationsVisible(!view.getTileDecorationsVisible());
         this._updateGroupTileDecoration();
 
@@ -103,7 +107,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedGroupTileObject(): void {
-        const view = this._getWar().getField().getView();
+        const view = this._getFieldView();
         view?.setTileObjectsVisible(!view.getTileObjectsVisible());
         this._updateGroupTileObject();
 
@@ -111,7 +115,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedGroupUnit(): void {
-        const view = this._getWar().getField().getView();
+        const view = this._getFieldView();
         view?.setUnitsVisible(!view.getUnitsVisible());
         this._updateGroupUnit();
 
@@ -174,16 +178,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateGroupUnit(): void {
-        this._imgUnit.setIsVisible(!!this._getWar().getField().getView()?.getUnitsVisible());
+        this._imgUnit.setIsVisible(!!this._getFieldView()?.getUnitsVisible());
     }
     private _updateGroupTileBase(): void {
-        this._imgTileBase.setIsVisible(!!this._getWar().getField().getView()?.getTileBasesVisible());
+        this._imgTileBase.setIsVisible(!!this._getFieldView()?.getTileBasesVisible());
     }
     private _updateGroupTileDecoration(): void {
-        this._imgTileDecoration.setIsVisible(!!this._getWar().getField().getView()?.getTileDecorationsVisible());
+        this._imgTileDecoration.setIsVisible(!!this._getFieldView()?.getTileDecorationsVisible());
     }
     private _updateGroupTileObject(): void {
-        this._imgTileObject.setIsVisible(!!this._getWar().getField().getView()?.getTileObjectsVisible());
+        this._imgTileObject.setIsVisible(!!this._getFieldView()?.getTileObjectsVisible());
     }
     public updateImgShowAllLocation(): void {
         const tileMap   = this._getWar().getTileMap();

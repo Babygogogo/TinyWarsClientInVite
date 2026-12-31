@@ -138,19 +138,17 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
             getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0711),
             getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B1446),
             callback          : async () => {
-                UiBridges_AppUiBridge.openBlock({
+                await UiBridges_AppUiBridge.withBlock({
                     title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+                }, async () => {
+                    const warData = await MultiPlayerWar_Model_MpwModel.getOngoingWarData(mpwWarId);
+                    if (warData) {
+                        await Helpers_GameFlow.gotoMultiPlayerWar(warData);
+                    } else {
+                        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                    }
                 });
-
-                const warData = await MultiPlayerWar_Model_MpwModel.getOngoingWarData(mpwWarId);
-                if (warData) {
-                    Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                } else {
-                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-                }
-
-                UiBridges_AppUiBridge.closeBlock();
             },
             callbackOnCancel : () => {
                 war.setIsEnded(false);
@@ -174,10 +172,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                 callback   : () => {
                     RogueLike_Mains_Gateway.reqRlwSubmitLevelClear(war);
                     Helpers_GameFlow.gotoRlwCampPanel();
-                    UiBridges_AppUiBridge.openBlock({
-                        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
-                        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
-                    });
+                    RogueLike_Mains_Provider.acquireValidationBlock();
                 },
             });
         } else {

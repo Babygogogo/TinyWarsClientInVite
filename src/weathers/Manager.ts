@@ -3,8 +3,8 @@ import {
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     Notifications_Dispatcher,
+    UiBridges_BoardViewFactory,
     Utils_ClientErrorCode,
-    Weathers_View,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
 } from "../internal.ts";
@@ -18,11 +18,11 @@ export class Manager {
     private _expireTurnIndex?       : number | null;
     private _war                    : BaseWar_Model_War.War | undefined;
 
-    private _view                   : Weathers_View.View | undefined;
+    private _view                   : UiBridges_BoardViewFactory.IBoardWeatherView | undefined;
 
     public constructor(isNeedView: boolean) {
         if (isNeedView) {
-            this._view = new Weathers_View.View();
+            this._view = UiBridges_BoardViewFactory.requireFactory().createWeatherView();
         }
     }
 
@@ -72,7 +72,7 @@ export class Manager {
         this._war = war;
     }
 
-    public getView(): Weathers_View.View | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardWeatherView | undefined {
         return this._view;
     }
 

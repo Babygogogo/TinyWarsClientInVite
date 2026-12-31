@@ -3,6 +3,7 @@ import {
     type GameConfigs_GameConfig,
     Geometries_Constants,
     UiBridges_BoardCameraBridge,
+    UiBridges_BoardViewFactory,
 } from "../internal.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
@@ -236,9 +237,12 @@ export function getSafeAreaInsets(): UiBridges_BoardCameraBridge.SafeAreaInsets 
     return _safeAreaInsets;
 }
 
-export function open(options: MapPreviewOpenOptions): Promise<void> {
+export async function open(options: MapPreviewOpenOptions): Promise<void> {
     if (_adapter == null) {
-        return Promise.resolve();
+        await UiBridges_BoardViewFactory.ensureBoardLoaded();
+    }
+    if (_adapter == null) {
+        return;
     }
     return _adapter.open(options);
 }

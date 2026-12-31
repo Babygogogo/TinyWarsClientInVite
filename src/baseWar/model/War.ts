@@ -6,7 +6,6 @@ import {
     BaseWar_Model_BwCommonSettingManager,
     BaseWar_Model_BwDrawVoteManager,
     BaseWar_Model_BwWarStatisticsManager,
-    BaseWar_View_WarView,
     BootTimers_Constants,
     Campaigns_Wars_War,
     Fields_Field,
@@ -18,6 +17,7 @@ import {
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     NormalMap_Model_NormalMapModel,
+    Notifications_Dispatcher,
     Players_Constants,
     Players_Player,
     Players_PlayerManager,
@@ -34,9 +34,9 @@ import {
     TestWar_Model_TwWar,
     Timer_TimerModel,
     Turns_Manager,
+    UiBridges_BoardViewFactory,
     Units_Constants,
     Units_Unit,
-    Units_UnitView,
     Units_Utils_Common,
     Users_Model,
     Users_Utils,
@@ -62,7 +62,7 @@ import type { MovingUnitAndPath } from "../../proto/schema/CommonProto/Structure
 import type { InstanceWarRule } from "../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
-type DamagePreviewSettings = {
+export type DamagePreviewSettings = {
     isEnabled   : boolean;
     settings    : {
         playerIndex             : number;
@@ -83,7 +83,7 @@ export abstract class War {
     private readonly _commonSettingManager  = new BaseWar_Model_BwCommonSettingManager.BwCommonSettingManager();
     private readonly _playerManager         = new Players_PlayerManager.PlayerManager();
 
-    private _view                   : BaseWar_View_WarView.WarView | undefined;
+    private _view                   : UiBridges_BoardViewFactory.IBoardWarView | undefined;
 
     private _gameConfig             : GameConfigs_GameConfig.GameConfig | null = null;
     private _warId                  : number | null = null;
@@ -99,7 +99,7 @@ export abstract class War {
         this._field             = new Fields_Field.Field(isNeedView);
 
         if (isNeedView) {
-            this._setView(new BaseWar_View_WarView.WarView());
+            this._setView(UiBridges_BoardViewFactory.requireFactory().createWarView());
         }
     }
 
@@ -210,6 +210,7 @@ export abstract class War {
         this.startRunning().startRunningView();
         this.updateTilesAndUnitsOnVisibilityChanged(false);
         warView?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : this });
 
         Sounds_SoundPlayer.playCoBgmWithWar({
             war                            : this,
@@ -225,10 +226,10 @@ export abstract class War {
         this.getView()?.fastInit(this);
     }
 
-    public getView(): BaseWar_View_WarView.WarView | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardWarView | undefined {
         return this._view;
     }
-    private _setView(view: BaseWar_View_WarView.WarView | undefined): void {
+    private _setView(view: UiBridges_BoardViewFactory.IBoardWarView | undefined): void {
         this._view = view;
     }
 
@@ -544,6 +545,55 @@ export abstract class War {
     public getDamagePreviewSettings(): DamagePreviewSettings {
         return this._damagePreviewSettings;
     }
+    public setDamagePreviewEnabled(isEnabled: boolean): void {
+        if (this._damagePreviewSettings.isEnabled !== isEnabled) {
+            this._damagePreviewSettings.isEnabled = isEnabled;
+            Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+        }
+    }
+    public toggleDamagePreviewForcedInCoZone(playerIndex: number): void {
+        const settings  = this._damagePreviewSettings.settings;
+        const existing  = settings.find(v => v.playerIndex === playerIndex);
+        if (existing != null) {
+            existing.isForcedInCoZone = !existing.isForcedInCoZone;
+        } else {
+            settings.push({
+                playerIndex            : playerIndex,
+                isForcedInCoZone       : true,
+                extraCommandTowerCount : 0,
+            });
+        }
+        Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+    }
+    public adjustDamagePreviewExtraCommandTowerCount(playerIndex: number, delta: number): void {
+        if (delta === 0) {
+            return;
+        }
+
+        const settings  = this._damagePreviewSettings.settings;
+        const existing  = settings.find(v => v.playerIndex === playerIndex);
+        if (existing != null) {
+            const nextCount = Math.max(0, existing.extraCommandTowerCount + delta);
+            if (nextCount !== existing.extraCommandTowerCount) {
+                existing.extraCommandTowerCount = nextCount;
+                Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+            }
+        } else if (delta > 0) {
+            settings.push({
+                playerIndex            : playerIndex,
+                isForcedInCoZone       : false,
+                extraCommandTowerCount : delta,
+            });
+            Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+        }
+    }
+    public resetDamagePreviewSettings(): void {
+        if ((this._damagePreviewSettings.isEnabled) || (this._damagePreviewSettings.settings.length > 0)) {
+            this._damagePreviewSettings.isEnabled = false;
+            this._damagePreviewSettings.settings.length = 0;
+            Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+        }
+    }
 
     public getInstanceWarRule(): InstanceWarRule {
         return this.getCommonSettingManager().getInstanceWarRule();
@@ -673,7 +723,7 @@ export abstract class War {
     public async showTempUnitMoveAnimation({ movingUnitAndPath, aiming, callback }: {
         movingUnitAndPath : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MovingUnitAndPath>;
         aiming            : AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_GridIndex.GridIndex[]>;
-        callback          : ((tempUnitView: Units_UnitView.UnitView | undefined) => void | Promise<void>) | undefined;
+        callback          : ((tempUnitView: UiBridges_BoardViewFactory.IBoardUnitView | undefined) => void | Promise<void>) | undefined;
     }): Promise<void> {
         if ((this.getView() == null) || (movingUnitAndPath == null)) {
             await callback?.(undefined);

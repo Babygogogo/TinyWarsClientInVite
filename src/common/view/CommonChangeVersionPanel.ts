@@ -2,6 +2,7 @@ import {
     GamePanels_Dict,
     GameVersions_Utils,
     Lang_Utils,
+    Helpers_AppEnv,
     Helpers_Misc,
     GamePanels_Manager,
     Lang_Constants, Lang_TextType,
@@ -72,7 +73,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private async _onTouchedBtnConfirm(): Promise<void> {
         const selectedVersion = this._getSelectedGameVersion();
-        if ((selectedVersion == null) || (selectedVersion === window.GAME_VERSION)) {
+        if ((selectedVersion == null) || (selectedVersion === Helpers_AppEnv.getGameVersion())) {
             this.closePanel();
             return;
         }
@@ -123,7 +124,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const dataArray     = this._createDataForListVersion();
         const listVersion   = this._listVersion;
         await listVersion.bindData(dataArray);
-        listVersion.setSelectedItemIndexes([dataArray.findIndex(v => v.gameVersion === window.GAME_VERSION)]);
+        listVersion.setSelectedItemIndexes([dataArray.findIndex(v => v.gameVersion === Helpers_AppEnv.getGameVersion())]);
     }
 
     private _createDataForListVersion(): DataForVersionRenderer[] {
@@ -185,7 +186,7 @@ class VersionRenderer extends Ui_Components_UiListItemRenderer.UiListItemRendere
 
         const labelCurrent = this._labelCurrent;
         labelCurrent.setText(`(${Lang_Utils.getText(Lang_TextType.TextType.B0623)})`);
-        labelCurrent.setIsVisible(gameVersion === window.GAME_VERSION);
+        labelCurrent.setIsVisible(gameVersion === Helpers_AppEnv.getGameVersion());
     }
 }
 

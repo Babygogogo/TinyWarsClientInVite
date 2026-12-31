@@ -3,7 +3,7 @@ import {
     Egret_Egret,
     Egret_Path,
     Egret_Sys,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type ResourceCallback<T = unknown> = (this: unknown, data: T | null, key: string) => void;
 export type ResourceErrorCode = 1001 | 1002 | 2001 | 2002 | 2003 | 2004 | 2005 | 2006;
@@ -25,6 +25,11 @@ export interface ResourceWithSubkey {
     key: string;
     subkey: string;
 }
+export interface DynamicSubkeyResolution {
+    readonly sheetName : string;
+    readonly subkey    : string;
+}
+export type DynamicSubkeyResolver = (key: string) => DynamicSubkeyResolution | null;
 export interface FileSystem {
     getFile(filename: string): ResourceInfo | null | undefined;
     addFile(data: ResourceInfo): void;
@@ -250,8 +255,17 @@ export class ConfigItemHelper {
 
 export class ResourceConfig {
     public config!: ConfigData;
+    private _dynamicSubkeyResolver: DynamicSubkeyResolver | null = null;
 
     public constructor() {
+    }
+
+    public setDynamicSubkeyResolver(resolver: DynamicSubkeyResolver | null): void {
+        this._dynamicSubkeyResolver = resolver;
+    }
+
+    public getDynamicSubkeyResolver(): DynamicSubkeyResolver | null {
+        return this._dynamicSubkeyResolver;
     }
 
     public init(): Promise<unknown> {
@@ -317,17 +331,42 @@ export class ResourceConfig {
         return "unknown";
     }
     public getResourceWithSubkey(key: string): ResourceWithSubkey | null {
-        key = this.getKeyByAlias(key);
-        const index: number = key.indexOf("#");
-        let subkey: string = "";
-        if (index >= 0) {
-            subkey = key.substr(index + 1);
-            key = key.substr(0, index);
+        if ((!this.config) || (!this.config.fileSystem)) {
+            return null;
         }
-        const r: ResourceInfo | null = this.getResource(key);
-        return r ? {
-            r : r, key : key, subkey : subkey,
-        } : null;
+
+        const resolvedKey: string = this.getKeyByAlias(key);
+        const index: number = resolvedKey.indexOf("#");
+        let subkey: string = "";
+        let resourceKey: string = resolvedKey;
+        if (index >= 0) {
+            subkey = resolvedKey.substr(index + 1);
+            resourceKey = resolvedKey.substr(0, index);
+        }
+        const r: ResourceInfo | null = this.getResource(resourceKey);
+        if (r != null) {
+            return {
+                r      : r,
+                key    : resourceKey,
+                subkey : subkey,
+            };
+        }
+
+        if ((index < 0) && (this._dynamicSubkeyResolver != null)) {
+            const dynamic = this._dynamicSubkeyResolver(key);
+            if (dynamic != null) {
+                const sheetResource: ResourceInfo | null = this.getResource(dynamic.sheetName);
+                if (sheetResource != null) {
+                    return {
+                        r      : sheetResource,
+                        key    : dynamic.sheetName,
+                        subkey : dynamic.subkey,
+                    };
+                }
+            }
+        }
+
+        return null;
     }
     public getKeyByAlias(aliasName: string): string {
         return this.config.alias[aliasName] || aliasName;

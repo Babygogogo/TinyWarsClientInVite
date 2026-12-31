@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -61,12 +62,8 @@ async function loadInternalModulesWithConfigAsset(globals = {}) {
         context,
         identifier: filename,
         initializeImportMeta(meta) {
-          // Provide a single synthetic config asset entry so GameConfigResource.load('1', true)
-          // exercises AssetLoader.fetchBinary -> stubbed hanging fetch.
-          meta.glob = () => ({
-            '../assets/resource/config/FullConfig1.bin': { default: 'memory://FullConfig1.bin' },
-            '../assets/resource/config/FullConfigD0000000.bin': { default: 'memory://FullConfigD0000000.bin' },
-          })
+          // Bundled FullConfig*.bin assets were removed; GameConfigResource now fetches over HTTP.
+          meta.glob = () => ({})
         },
       }))
     }
@@ -129,22 +126,69 @@ async function loadInternalModulesWithConfigAsset(globals = {}) {
   }
 }
 
+const mockSockets = []
+class MockWebSocket {
+  static CONNECTING = 0
+  static OPEN = 1
+  static CLOSING = 2
+  static CLOSED = 3
+
+  constructor(url, protocols) {
+    this.url = url
+    this.protocols = protocols
+    this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
+    this.binaryType = ''
+    this.readyState = MockWebSocket.CONNECTING
+    this.sent = []
+    this.listeners = new Map()
+    mockSockets.push(this)
+  }
+  addEventListener(type, listener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+    this.listeners.get(type).add(listener)
+  }
+  removeEventListener(type, listener) {
+    this.listeners.get(type)?.delete(listener)
+  }
+  send(data) {
+    this.sent.push(data)
+  }
+  close() {
+    this.readyState = MockWebSocket.CLOSED
+  }
+  emit(type, event = {}) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event)
+    }
+  }
+}
+
 const load = await loadInternalModulesWithConfigAsset({
   Uint8Array,
+  ArrayBuffer,
+  WebSocket: MockWebSocket,
   console: mockConsole,
   setInterval: () => 0,
   clearInterval: () => {},
   setTimeout: () => 0,
   clearTimeout: () => {},
   fetch: (url) => {
-    if (url === 'memory://FullConfigD0000000.bin') {
-      const buf = readFileSync(path.join(srcDir, 'assets', 'resource', 'config', 'FullConfigD0000000.bin'))
+    if (/\/api\/config\/D0000000\.bin(?:\?|$)/.test(url)) {
+      const buf = readGameConfigBytes('FullConfigD0000000.bin')
       return Promise.resolve({
         ok: true,
         status: 200,
+        headers: { get: () => null },
         async arrayBuffer() {
           return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
         },
+      })
+    }
+    if (/\/api\/bootstrap(?:\?|$)/.test(url)) {
+      return Promise.resolve({
+        ok: false,
+        status: 503,
+        headers: { get: () => null },
       })
     }
     return new Promise(() => {})
@@ -152,6 +196,7 @@ const load = await loadInternalModulesWithConfigAsset({
   window: {
     URL,
     Number,
+    GAME_VERSION: 'Test',
     CLIENT_VERSION: 'DEVELOP',
     console: mockConsole,
     addEventListener: () => {},
@@ -285,21 +330,15 @@ const READ_RESOURCE_MANIFEST = [
   ['Leaderboard_Model_LeaderboardModel', 'MrwFogRankIndexResource', 'public', 1],
 ]
 
-const BARRIER_MANIFEST = [
-  ['NormalMap_Model_NormalMapModel._briefDataArrayAccessor', 'public'],
-  ['ReplayWar_Model_RwModel._replayInfoArrayAccessor', 'public'],
-  ['SinglePlayerMode_Model_SpmModel._dataArrayAccessor', 'user'],
-  ['MapEditor_Models_MeModel._dataArrayAccessor', 'user'],
-  ['Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor', 'public'],
-  ['RogueLike_Mains_Provider._levelMapRawDataArrayAccessor', 'public'],
-  ['RogueLike_Mains_Provider._userSaveFullDataBarrierAccessor', 'user'],
-]
-
 const LIST_STORE_MANIFEST = [
   ['Chat_Store', 'user'],
   ['Mail_Model_MailStore', 'user'],
   ['Broadcasts_Store', 'public'],
   ['ChangeLogs_Store', 'public'],
+]
+
+const CONTROLLER_MANIFEST = [
+  ['Lobby_BadgeController', 'user'],
 ]
 
 const EXPECTED_ACCESSOR_FILES = new Set([
@@ -329,8 +368,8 @@ const EXPECTED_ACCESSOR_FILES = new Set([
 
 const EXPECTED_ENTRY_MAP = new Map([
   ...READ_RESOURCE_MANIFEST.map(([ns, name, scope]) => [`${ns}.${name}`, scope]),
-  ...BARRIER_MANIFEST,
   ...LIST_STORE_MANIFEST,
+  ...CONTROLLER_MANIFEST,
 ])
 
 async function flushMicrotasks(count = 10) {
@@ -380,6 +419,7 @@ async function bootstrapHeadlessAppCore() {
     autoConnectNetwork: false,
     installGlobalErrorHandlers: false,
     applyScreenOrientation: false,
+    prefetchHttpBootstrap: false,
   })
   // Suppress disconnected-send toast lookups because initLangText is stubbed in headless test mode.
   internal.Networks_Manager.setFeedbackHandler(null)
@@ -429,16 +469,16 @@ function seedPublicListStores() {
   }])
 }
 
-test('full registry inventory (90 entries), read-only ReadResources (79), list stores (4), and static CachedDataAccessor audit (86 across 22 files)', () => {
+test('full registry inventory (84 entries), read-only ReadResources (79), list stores (4), controller (1), and static CachedDataAccessor audit (79 across 22 files)', () => {
   assert.equal(READ_RESOURCE_MANIFEST.length, 79)
-  assert.equal(BARRIER_MANIFEST.length, 7)
   assert.equal(LIST_STORE_MANIFEST.length, 4)
-  assert.equal(EXPECTED_ENTRY_MAP.size, 90)
+  assert.equal(CONTROLLER_MANIFEST.length, 1)
+  assert.equal(EXPECTED_ENTRY_MAP.size, 84)
   assert.equal(EXPECTED_ACCESSOR_FILES.size, 22)
 
   const entries = internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries()
   assert.equal(Object.isFrozen(entries), true)
-  assert.equal(entries.length, 90)
+  assert.equal(entries.length, 84)
 
   const actualMap = new Map()
   let publicCount = 0
@@ -452,8 +492,54 @@ test('full registry inventory (90 entries), read-only ReadResources (79), list s
     else assert.fail(`Unexpected scope for ${entry.id}: ${entry.scope}`)
   }
 
-  assert.equal(publicCount, 62)
-  assert.equal(userCount, 28)
+  assert.equal(publicCount, 58)
+  assert.equal(userCount, 26)
+
+  const expectedInvalidateIds = new Set([
+    'MultiCustomRoom_Model_McrModel.JoinableRoomIdArrayResource',
+    'MultiCustomRoom_Model_McrModel.JoinedRoomIdArrayResource',
+    'MultiCustomRoom_Model_McrModel.RoomPlayerInfoResource',
+    'CoopCustomRoom_Model_CcrModel.JoinableRoomIdArrayResource',
+    'CoopCustomRoom_Model_CcrModel.JoinedRoomIdArrayResource',
+    'CoopCustomRoom_Model_CcrModel.RoomPlayerInfoResource',
+    'MultiFreeRoom_Model_MfrModel.JoinableRoomIdArrayResource',
+    'MultiFreeRoom_Model_MfrModel.JoinedRoomIdArrayResource',
+    'MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource',
+    'MultiMatchRoom_Model_MmrModel.JoinedRoomIdArrayResource',
+    'MultiMatchRoom_Model_MmrModel.RoomInfoResource',
+    'MultiRankRoom_Model_MrrModel.JoinedRoomIdArrayResource',
+    'MultiRankRoom_Model_MrrModel.RoomInfoResource',
+    'AutoTourneys_Rooms_Provider.JoinedRoomIdArrayResource',
+    'AutoTourneys_Rooms_Provider.RoomInfoResource',
+    'AutoTourneys_Mains_Provider.RegistrationInfoResource',
+    'AutoTourneys_Mains_Provider.PhaseInfoResource',
+    'AutoTourneys_Mains_Provider.TourneyInfoResource',
+    'AutoTourneys_Mains_Provider.FullBracketInfoResource',
+    'AutoTourneys_Mains_Provider.UserArrayResource',
+    'MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource',
+    'MultiPlayerWar_Model_MpwModel.WarTimestampResource',
+    'MultiPlayerWar_Model_MpwModel.WarProgressInfoResource',
+    'WatchWar_Model_WwModel.WatchIncomingInfoResource',
+    'WatchWar_Model_WwModel.WatchOutgoingInfoResource',
+    'Users_Model.UserOnlineStateResource',
+    'NormalMap_Model_NormalMapModel.ReviewingMapsResource',
+    'Leaderboard_Model_LeaderboardModel.SpmOverallTopDataArrayResource',
+    'Leaderboard_Model_LeaderboardModel.SpmOverallRankInfoResource',
+    'Leaderboard_Model_LeaderboardModel.MrwStdRankIndexResource',
+    'Leaderboard_Model_LeaderboardModel.MrwFogRankIndexResource',
+  ])
+  assert.equal(expectedInvalidateIds.size, 31)
+  let invalidateCount = 0
+  let noneCount = 0
+  for (const entry of entries) {
+    const policy = internal.AppSessions_DomainReadModelRegistry.getReconnectPolicy(entry.id)
+    const expectedPolicy = expectedInvalidateIds.has(entry.id) ? 'invalidate' : 'none'
+    assert.equal(policy, expectedPolicy, `Reconnect policy mismatch for ${entry.id}`)
+    if (policy === 'invalidate') ++invalidateCount
+    else ++noneCount
+  }
+  assert.equal(invalidateCount, 31)
+  assert.equal(noneCount, 53)
 
   for (const [id, scope] of EXPECTED_ENTRY_MAP) {
     assert.equal(actualMap.get(id), scope, `Registry entry/scope mismatch for ${id}`)
@@ -488,7 +574,7 @@ test('full registry inventory (90 entries), read-only ReadResources (79), list s
     }
   }
 
-  assert.equal(totalAccessors, 86, 'Expected exact total of 86 CachedDataAccessor instantiations')
+  assert.equal(totalAccessors, 79, 'Expected exact total of 79 CachedDataAccessor instantiations')
   assert.deepEqual(
     [...filesWithAccessors].sort(),
     [...EXPECTED_ACCESSOR_FILES].sort(),
@@ -499,6 +585,11 @@ test('full registry inventory (90 entries), read-only ReadResources (79), list s
 test('AppCore NetworkDisconnected aborts all 79 ReadResources without rejecting and preserves cached data', async () => {
   await bootstrapHeadlessAppCore()
   try {
+    internal.Networks_Manager.init()
+    const ws = mockSockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
+
     loginUser(1001, [11], [22], [33])
 
     // Seed representative public and user caches (using keys distinct from sampleKeys where needed,
@@ -562,14 +653,34 @@ test('AppCore NetworkDisconnected aborts all 79 ReadResources without rejecting 
   }
 })
 
-test('AppCore MsgUserLogout clears user scope while preserving public scope; resetForTest clears everything and preserves 90 registrations', async () => {
+test('AppCore MsgUserLogout clears user scope while preserving public scope; resetForTest clears everything and preserves 83 registrations', async () => {
   await bootstrapHeadlessAppCore()
+  let ws = null
   try {
+    internal.Networks_Manager.init()
+    ws = mockSockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
+
     loginUser(2002, [7], [8], [9])
 
-    // Seed all 4 list stores
+    // Seed all 4 list stores and Lobby_BadgeStore
     seedChatAndMailStores(2002)
     seedPublicListStores()
+    internal.Lobby_BadgeStore.applyServerSummary({
+      myTurnWarArray: [{ warId: 10, warType: 1 }],
+      mcrActionableRoomIdArray: [],
+      ccrActionableRoomIdArray: [],
+      mfrActionableRoomIdArray: [],
+      mrrActionableRoomIdArray: [],
+      mmrActionableRoomIdArray: [],
+      atrActionableRoomIdArray: [],
+      watchRequestedWarIdArray: [],
+      registrationTourneyIdArray: [],
+      reviewingMapCount: 0,
+    }, 1000)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().isHydrated, true)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().hasStartButtonRed, true)
 
     // Seed user-scoped ReadResources across every domain with user resources
     internal.NormalMap_Model_NormalMapModel.updateOnMsgMmGetReviewingMaps([MapEditorData.fromJson({})])
@@ -598,20 +709,12 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
     internal.MultiMatchRoom_Model_MmrModel.setJoinedRoomIdArray([44])
     internal.MultiRankRoom_Model_MrrModel.setJoinedRoomIdArray([45])
     internal.AutoTourneys_Rooms_Provider.setJoinedRoomIdArray([46])
-    const spmSeedPromise = internal.SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
+    await internal.SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
       getInfoArray: () => [],
     })
-    const meSeedPromise = internal.MapEditor_Models_MeModel.updateOnMsgMeGetAllMapDataTimestamps({
+    await internal.MapEditor_Models_MeModel.updateOnMsgMeGetAllMapDataTimestamps({
       getInfoArray: () => [],
     })
-    await flushMicrotasks()
-    await internal.SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray({
-      getSlotDataArray: () => [],
-    })
-    await internal.MapEditor_Models_MeModel.updateOnMsgMeGetMapDataArray({
-      getDataArray: () => [],
-    })
-    await Promise.all([spmSeedPromise, meSeedPromise])
     internal.Campaigns_Managements_Provider.updateOnMsgCmGetDesigningCampaignIdArray({
       getCampaignIdArray: () => [51],
     })
@@ -663,26 +766,16 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
       getMessageId: () => 101,
       getMessageData: () => BroadcastMessage.fromJson({ messageId: 101 }),
     })
-    const normalMapSeedPromise = internal.NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions({
+    await internal.NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions({
       getInfoArray: () => [],
     })
-    await flushMicrotasks()
-    await internal.NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataArray({
-      getEncodedBriefDataArray: () => [],
-    })
-    await normalMapSeedPromise
     await internal.MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetWarSettings({
       getWarId: () => 70,
       getWarSettings: () => MpwWarSettings.fromJson({}),
     })
-    const rwSeedPromise = internal.ReplayWar_Model_RwModel.updateOnMsgReplayGetAllInfoVersions({
+    await internal.ReplayWar_Model_RwModel.updateOnMsgReplayGetAllInfoVersions({
       getInfoArray: () => [],
     })
-    await flushMicrotasks()
-    await internal.ReplayWar_Model_RwModel.updateOnMsgReplayGetReplayInfoArray({
-      getEncodedReplayInfoArray: () => [],
-    })
-    await rwSeedPromise
     internal.MultiCustomRoom_Model_McrModel.setJoinableRoomIdArray([71])
     internal.CoopCustomRoom_Model_CcrModel.setJoinableRoomIdArray([72])
     internal.MultiFreeRoom_Model_MfrModel.setJoinableRoomIdArray([73])
@@ -790,10 +883,12 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
     assert.deepEqual([...authSnap.relations.blockingUserIdArray], [])
     assert.deepEqual([...authSnap.relations.favoriteReplayIdArray], [])
 
-    // User list stores cleared
+    // User list stores and Lobby_BadgeStore cleared
     assert.equal(internal.Chat_Store.getSnapshot().messagesByCategory.size, 0)
     assert.equal(internal.Mail_Model_MailStore.getSnapshot().isLoaded, false)
     assert.equal(internal.Mail_Model_MailStore.getSnapshot().mailList.length, 0)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().isHydrated, false)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().hasStartButtonRed, false)
 
     // User legacy arrays in WwModel cleared
     assert.equal(internal.WatchWar_Model_WwModel.getRequestableWarIdArray(), null)
@@ -836,7 +931,7 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
       assert.equal(snap.hasData, false, `Expected ${label} hasData false after resetForTest`)
     }
 
-    assert.equal(internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries().length, 90)
+    assert.equal(internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries().length, 84)
 
     // Post-reset reusability: subscribers receive fresh notifications
     let pubNotified = 0
@@ -861,28 +956,38 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
     unsubUser()
     unsubStore()
   } finally {
+    ws?.emit('close')
     internal.AppSessions_AppCore.resetForTest()
   }
 })
 
-test('public and user barrier accessors abort cleanly on NetworkDisconnected', async () => {
+test('public and user multi-stage timestamp sync RPCs abort cleanly on disconnect', async () => {
   await bootstrapHeadlessAppCore()
   try {
-    loginUser(3003, [], [], [])
+    internal.Networks_Manager.init()
+    const ws = mockSockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
 
-    const campaignBarrierPromise = internal.Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray({
+    loginUser(3003, [], [], [])
+    const sentBefore = ws.sent.length
+
+    const campaignSyncPromise = internal.Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray({
       getCampaignId: () => 12,
       getInfoArray: () => [{ getCampaignMapId: () => 1, getTimestamp: () => 50 }],
     })
-    const rlwBarrierPromise = internal.RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveTimestamps({
+    const rlwSyncPromise = internal.RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveTimestamps({
       getWorldSaveTimestamp: () => 999,
       getWarSaveTimestamp: () => 0,
     })
 
     await flushMicrotasks()
-    internal.Notifications_Dispatcher.dispatch('NetworkDisconnected')
+    assert.equal(ws.sent.length, sentBefore + 2)
+    ws.emit('close')
 
-    await Promise.all([campaignBarrierPromise, rlwBarrierPromise])
+    const [campaignRes, rlwRes] = await Promise.all([campaignSyncPromise, rlwSyncPromise])
+    assert.deepEqual({ ...campaignRes }, { ok: false, reason: 'disconnected' })
+    assert.deepEqual({ ...rlwRes }, { ok: false, reason: 'disconnected' })
     assert.equal(internal.Campaigns_Mains_Provider.CampaignMapTimestampDictResource.getSnapshot(12).hasData, false)
     assert.equal(internal.RogueLike_Mains_Provider.UserSaveResource.getSnapshot(null).hasData, false)
   } finally {

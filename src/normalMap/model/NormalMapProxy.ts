@@ -14,390 +14,278 @@ import type { RuleAvailability } from "../../proto/schema/CommonProto/WarRule/Ru
 import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMapGetMapTag,                             callback : _onMsgMapGetMapTag },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgNormalMapGetAllEnabledBriefDataVersions,  callback : _onMsgNormalMapGetAllEnabledBriefDataVersions },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgNormalMapGetBriefDataVersion,             callback : _onMsgNormalMapGetBriefDataVersion },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgNormalMapGetBriefData,                    callback : _onMsgNormalMapGetBriefData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgNormalMapGetBriefDataArray,               callback : _onMsgNormalMapGetBriefDataArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMapGetRawData,                            callback : _onMsgMapGetRawData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmAddIgnoredReviewingMap,                 callback : _onMsgMmAddIgnoredReviewingMap },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetWarRuleAvailability,                 callback : _onMsgMmSetWarRuleAvailability },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetMapEnabled,                          callback : _onMsgMmSetMapEnabled },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmGetReviewingMaps,                       callback : _onMsgMmGetReviewingMaps },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmReviewMap,                              callback : _onMsgMmReviewMap },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetMapTagIdFlags,                       callback : _onMsgMmSetMapTagIdFlags },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetMapName,                             callback : _onMsgMmSetMapName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmAddWarRule,                             callback : _onMsgMmAddWarRule },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmAddWarEvent,                            callback : _onMsgMmAddWarEvent },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSubmitMapSimpleDialogue,                callback : _onMsgMmSubmitMapSimpleDialogue },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmDeleteRedundantWarEvent,                callback : _onMsgMmDeleteRedundantWarEvent },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmDeleteWarRule,                          callback : _onMsgMmDeleteWarRule },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetWarRuleName,                         callback : _onMsgMmSetWarRuleName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetWarRuleFixedTileTheme,               callback : _onMsgMmSetWarRuleFixedTileTheme },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmSetMapTagSingleData,                    callback : _onMsgMmSetMapTagSingleData },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMapGetMapTag,                 callback : _onPushMsgMapGetMapTag },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgNormalMapGetBriefDataVersion, callback : _onPushMsgNormalMapGetBriefDataVersion },
     ], null);
 }
 
-export function reqMapGetMapTag(): void {
-    Networks_Manager.send({
-        MsgMapGetMapTag : {
-            c : {
-            }, 
-        },
-    });
+export async function reqMapGetMapTag(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMapGetMapTag"]>> {
+    const res = await Networks_Manager.request("MsgMapGetMapTag", () => {}, options);
+    if (res.ok) {
+        _applyMsgMapGetMapTag(res.data);
+    }
+    return res;
 }
-function _onMsgMapGetMapTag(data: Networks_Manager.ResponseMapping["MsgMapGetMapTag"]): void {
+function _applyMsgMapGetMapTag(data: Networks_Manager.ResponseMapping["MsgMapGetMapTag"]): void {
+    NormalMap_Model_NormalMapModel.setMapTag(Helpers_Misc.getExisted(data.getMapTag()));
+    Notifications_Dispatcher.dispatch("MsgMapGetMapTag", { msg: data });
+}
+function _onPushMsgMapGetMapTag(data: Networks_Manager.ResponseMapping["MsgMapGetMapTag"]): void {
     if (!data.getErrorCode()) {
-        NormalMap_Model_NormalMapModel.setMapTag(Helpers_Misc.getExisted(data.getMapTag()));
-        Notifications_Dispatcher.dispatch("MsgMapGetMapTag", { msg: data });
+        _applyMsgMapGetMapTag(data);
     }
 }
 
-export function reqNormalMapGetAllEnabledBriefDataVersions(): void {
-    Networks_Manager.send({
-        MsgNormalMapGetAllEnabledBriefDataVersions : {
-            c : {
-            }, 
-        }, 
-    });
+export async function reqNormalMapGetAllEnabledBriefDataVersions(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetAllEnabledBriefDataVersions"]>> {
+    const res = await Networks_Manager.request("MsgNormalMapGetAllEnabledBriefDataVersions", () => {}, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        const syncRes = await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions(res.data);
+        if (!syncRes.ok) {
+            return Networks_Manager.mapRpcResult(syncRes, () => res.data);
+        }
+        Notifications_Dispatcher.dispatch("MsgNormalMapGetAllEnabledBriefDataVersions", { msg: res.data });
+    }
+    return res;
 }
-async function _onMsgNormalMapGetAllEnabledBriefDataVersions(data: Networks_Manager.ResponseMapping["MsgNormalMapGetAllEnabledBriefDataVersions"]): Promise<void> {
+
+export async function reqNormalMapGetBriefData(normalMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefData"]>> {
+    const res = await Networks_Manager.request("MsgNormalMapGetBriefData", c => {
+        c.setNormalMapId(normalMapId);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefData(res.data);
+        Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefData", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqNormalMapGetBriefDataArray(normalMapIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]>> {
+    return Networks_Manager.request("MsgNormalMapGetBriefDataArray", c => {
+        c.setNormalMapIdArray([...normalMapIdArray]);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+}
+
+export async function reqNormalMapGetBriefDataVersion(normalMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]>> {
+    const res = await Networks_Manager.request("MsgNormalMapGetBriefDataVersion", c => {
+        c.setNormalMapId(normalMapId);
+    }, options);
+    if (res.ok) {
+        await _applyMsgNormalMapGetBriefDataVersion(res.data);
+    }
+    return res;
+}
+async function _applyMsgNormalMapGetBriefDataVersion(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]): Promise<void> {
+    await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataVersion(data);
+    Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefDataVersion", { msg: data });
+}
+async function _onPushMsgNormalMapGetBriefDataVersion(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]): Promise<void> {
     if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data);
-        Notifications_Dispatcher.dispatch("MsgNormalMapGetAllEnabledBriefDataVersions", { msg: data });
+        await _applyMsgNormalMapGetBriefDataVersion(data);
     }
 }
 
-export function reqNormalMapGetBriefData(normalMapId: number): void {
-    Networks_Manager.send({
-        MsgNormalMapGetBriefData : {
-            c : {
-                normalMapId : normalMapId,
-            }, 
-        }, 
-    });
-}
-async function _onMsgNormalMapGetBriefData(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        NormalMap_Model_NormalMapModel.updateOnFailedMsgNormalMapGetBriefData(data);
-    } else {
-        await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefData(data);
-        Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefData", { msg: data });
+export async function reqGetMapRawData(normalMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMapGetRawData"]>> {
+    const res = await Networks_Manager.request("MsgMapGetRawData", c => {
+        c.setNormalMapId(normalMapId);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMapGetRawData(res.data);
+        Notifications_Dispatcher.dispatch("MsgMapGetRawData", { msg: res.data });
     }
+    return res;
 }
 
-export function reqNormalMapGetBriefDataArray(normalMapIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgNormalMapGetBriefDataArray : {
-            c : {
-                normalMapIdArray : normalMapIdArray,
-            }, 
-        }, 
-    });
-}
-async function _onMsgNormalMapGetBriefDataArray(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataArray(data);
-        Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefDataArray", { msg: data });
+export async function reqMmAddIgnoredReviewingMap(designerUserId: number, slotIndex: number, dataTimestamp: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmAddIgnoredReviewingMap"]>> {
+    const res = await Networks_Manager.request("MsgMmAddIgnoredReviewingMap", c => {
+        c.setDesignerUserId(designerUserId);
+        c.setSlotIndex(slotIndex);
+        c.setDataTimestamp(dataTimestamp);
+    }, options);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmAddIgnoredReviewingMap", { msg: res.data });
     }
+    return res;
 }
 
-export function reqNormalMapGetBriefDataVersion(normalMapId: number): void {
-    Networks_Manager.send({
-        MsgNormalMapGetBriefDataVersion : {
-            c : {
-                normalMapId : normalMapId,
-            }, 
-        }, 
-    });
-}
-async function _onMsgNormalMapGetBriefDataVersion(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]): Promise<void> {
-    if (data.getErrorCode()) {
-        NormalMap_Model_NormalMapModel.updateOnFailedMsgNormalMapGetBriefDataVersion(data);
-    } else {
-        await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataVersion(data);
-        Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefDataVersion", { msg: data });
-    }
-}
-
-export function reqGetMapRawData(normalMapId: number): void {
-    Networks_Manager.send({
-        MsgMapGetRawData : {
-            c : {
-                normalMapId : normalMapId,
-            }, 
-        }, 
-    });
-}
-async function _onMsgMapGetRawData(data: Networks_Manager.ResponseMapping["MsgMapGetRawData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        NormalMap_Model_NormalMapModel.updateOnFailedMsgMapGetRawData(data);
-    } else {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMapGetRawData(data);
-        Notifications_Dispatcher.dispatch("MsgMapGetRawData", { msg: data });
-    }
-}
-
-export function reqMmAddIgnoredReviewingMap(designerUserId: number, slotIndex: number, dataTimestamp: number): void {
-    Networks_Manager.send({
-        MsgMmAddIgnoredReviewingMap : {
-            c : {
-                designerUserId : designerUserId,
-                slotIndex      : slotIndex,
-                dataTimestamp  : dataTimestamp,
-            }, 
-        },
-    });
-}
-function _onMsgMmAddIgnoredReviewingMap(data: Networks_Manager.ResponseMapping["MsgMmAddIgnoredReviewingMap"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmAddIgnoredReviewingMap", { msg: data });
-    }
-}
-
-export function reqMmSetWarRuleAvailability({ normalMapId, ruleId, availability }: {
+export async function reqMmSetWarRuleAvailability({ normalMapId, ruleId, availability }: {
     normalMapId     : number;
     ruleId          : number;
     availability    : RuleAvailability;
-}): void {
-    Networks_Manager.send({
-        MsgMmSetWarRuleAvailability : {
-            c : {
-                normalMapId  : normalMapId,
-                ruleId       : ruleId,
-                availability : availability.toJson(),
-            }, 
-        },
-    });
-}
-async function _onMsgMmSetWarRuleAvailability(data: Networks_Manager.ResponseMapping["MsgMmSetWarRuleAvailability"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleAvailability(data);
-        Notifications_Dispatcher.dispatch("MsgMmSetWarRuleAvailability", { msg: data });
+}, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetWarRuleAvailability"]>> {
+    const res = await Networks_Manager.request("MsgMmSetWarRuleAvailability", c => {
+        c.setNormalMapId(normalMapId);
+        c.setRuleId(ruleId);
+        c.setAvailability(availability);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleAvailability(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmSetWarRuleAvailability", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSetMapEnabled(normalMapId: number, isEnabled: boolean): void {
-    Networks_Manager.send({
-        MsgMmSetMapEnabled : {
-            c : {
-                normalMapId : normalMapId,
-                isEnabled   : isEnabled,
-            }, 
-        },
-    });
-}
-function _onMsgMmSetMapEnabled(data: Networks_Manager.ResponseMapping["MsgMmSetMapEnabled"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmSetMapEnabled", { msg: data });
+export async function reqMmSetMapEnabled(normalMapId: number, isEnabled: boolean, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetMapEnabled"]>> {
+    const res = await Networks_Manager.request("MsgMmSetMapEnabled", c => {
+        c.setNormalMapId(normalMapId);
+        c.setIsEnabled(isEnabled);
+    }, options);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmSetMapEnabled", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmGetReviewingMaps(): void {
-    Networks_Manager.send({
-        MsgMmGetReviewingMaps : { c : {} },
-    });
-}
-function _onMsgMmGetReviewingMaps(data: Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]): void {
-    if (!data.getErrorCode()) {
-        NormalMap_Model_NormalMapModel.updateOnMsgMmGetReviewingMaps(data.getMaps());
-        Notifications_Dispatcher.dispatch("MsgMmGetReviewingMaps", { msg: data });
+export async function reqMmGetReviewingMaps(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]>> {
+    const res = await Networks_Manager.request("MsgMmGetReviewingMaps", () => {}, options);
+    if (res.ok) {
+        _applyMsgMmGetReviewingMaps(res.data);
     }
+    return res;
+}
+function _applyMsgMmGetReviewingMaps(data: Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]): void {
+    NormalMap_Model_NormalMapModel.updateOnMsgMmGetReviewingMaps(data.getMaps());
+    Notifications_Dispatcher.dispatch("MsgMmGetReviewingMaps", { msg: data });
 }
 
-export function reqMmReviewMap({ designerUserId, slotIndex, modifiedTime, isAccept, reviewComment }: {
+export async function reqMmReviewMap({ designerUserId, slotIndex, modifiedTime, isAccept, reviewComment }: {
     designerUserId  : number;
     slotIndex       : number;
     modifiedTime    : number;
     isAccept        : boolean;
     reviewComment   : string | null;
-}): void {
-    Networks_Manager.send({
-        MsgMmReviewMap : {
-            c : {
-                designerUserId,
-                slotIndex,
-                modifiedTime,
-                isAccept,
-                reviewComment,
-            }, 
-        },
-    });
-}
-function _onMsgMmReviewMap(data: Networks_Manager.ResponseMapping["MsgMmReviewMap"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmReviewMap", { msg: data });
+}, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmReviewMap"]>> {
+    const res = await Networks_Manager.request("MsgMmReviewMap", c => {
+        c.setDesignerUserId(designerUserId);
+        c.setSlotIndex(slotIndex);
+        c.setModifiedTime(modifiedTime);
+        c.setIsAccept(isAccept);
+        c.setReviewComment(reviewComment);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmReviewMap", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSetMapTagIdFlags(normalMapId: number, mapTagIdFlags: number): void {
-    Networks_Manager.send({
-        MsgMmSetMapTagIdFlags : {
-            c : {
-                normalMapId : normalMapId,
-                mapTagIdFlags,
-            }, 
-        }, 
-    });
-}
-async function _onMsgMmSetMapTagIdFlags(data: Networks_Manager.ResponseMapping["MsgMmSetMapTagIdFlags"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetMapTagIdFlags(data);
-        Notifications_Dispatcher.dispatch("MsgMmSetMapTagIdFlags", { msg: data });
+export async function reqMmSetMapTagIdFlags(normalMapId: number, mapTagIdFlags: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetMapTagIdFlags"]>> {
+    const res = await Networks_Manager.request("MsgMmSetMapTagIdFlags", c => {
+        c.setNormalMapId(normalMapId);
+        c.setMapTagIdFlags(mapTagIdFlags);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetMapTagIdFlags(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmSetMapTagIdFlags", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSetMapName(normalMapId: number, mapNameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgMmSetMapName : {
-            c : {
-                normalMapId  : normalMapId,
-                mapNameArray : mapNameArray.map(v => v.toJson()),
-            }, 
-        }, 
-    });
-}
-async function _onMsgMmSetMapName(data: Networks_Manager.ResponseMapping["MsgMmSetMapName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetMapName(data);
-        Notifications_Dispatcher.dispatch("MsgMmSetMapName", { msg: data });
+export async function reqMmSetMapName(normalMapId: number, mapNameArray: LanguageText[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetMapName"]>> {
+    const res = await Networks_Manager.request("MsgMmSetMapName", c => {
+        c.setNormalMapId(normalMapId);
+        c.setMapNameArray(mapNameArray);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetMapName(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmSetMapName", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmAddWarRule(normalMapId: number, templateWarRule: TemplateWarRule): void {
-    Networks_Manager.send({
-        MsgMmAddWarRule : {
-            c : {
-                normalMapId     : normalMapId,
-                templateWarRule : templateWarRule.toJson(),
-            }, 
-        },
-    });
-}
-async function _onMsgMmAddWarRule(data: Networks_Manager.ResponseMapping["MsgMmAddWarRule"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmAddWarRule(data);
-        Notifications_Dispatcher.dispatch("MsgMmAddWarRule", { msg: data });
+export async function reqMmAddWarRule(normalMapId: number, templateWarRule: TemplateWarRule, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmAddWarRule"]>> {
+    const res = await Networks_Manager.request("MsgMmAddWarRule", c => {
+        c.setNormalMapId(normalMapId);
+        c.setTemplateWarRule(templateWarRule);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmAddWarRule(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmAddWarRule", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmAddWarEvent(normalMapId: number, incrementalWarEventFullData: WarEventFullData): void {
-    Networks_Manager.send({
-        MsgMmAddWarEvent : {
-            c : {
-                normalMapId                 : normalMapId,
-                incrementalWarEventFullData : incrementalWarEventFullData.toJson(),
-            }, 
-        },
-    });
-}
-async function _onMsgMmAddWarEvent(data: Networks_Manager.ResponseMapping["MsgMmAddWarEvent"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmAddWarEvent", { msg: data });
+export async function reqMmAddWarEvent(normalMapId: number, incrementalWarEventFullData: WarEventFullData, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmAddWarEvent"]>> {
+    const res = await Networks_Manager.request("MsgMmAddWarEvent", c => {
+        c.setNormalMapId(normalMapId);
+        c.setIncrementalWarEventFullData(incrementalWarEventFullData);
+    }, options);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmAddWarEvent", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSubmitMapSimpleDialogue(
+export async function reqMmSubmitMapSimpleDialogue(
     normalMapId                 : number,
     mapSimpleDialogueArray      : MapSimpleDialogue[],
     warRuleDialogueInfoArray    : WarRuleDialogueInfo[],
-): void {
-    Networks_Manager.send({
-        MsgMmSubmitMapSimpleDialogue : {
-            c : {
-                normalMapId              : normalMapId,
-                mapSimpleDialogueArray   : mapSimpleDialogueArray.map(v => v.toJson()),
-                warRuleDialogueInfoArray : warRuleDialogueInfoArray.map(v => v.toJson()),
-            }, 
-        },
-    });
-}
-function _onMsgMmSubmitMapSimpleDialogue(data: Networks_Manager.ResponseMapping["MsgMmSubmitMapSimpleDialogue"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmSubmitMapSimpleDialogue", { msg: data });
+    options?: Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSubmitMapSimpleDialogue"]>> {
+    const res = await Networks_Manager.request("MsgMmSubmitMapSimpleDialogue", c => {
+        c.setNormalMapId(normalMapId);
+        c.setMapSimpleDialogueArray(mapSimpleDialogueArray);
+        c.setWarRuleDialogueInfoArray(warRuleDialogueInfoArray);
+    }, options);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmSubmitMapSimpleDialogue", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmDeleteRedundantWarEvent(normalMapId: number): void {
-    Networks_Manager.send({
-        MsgMmDeleteRedundantWarEvent : {
-            c : {
-                normalMapId : normalMapId,
-            }, 
-        },
-    });
-}
-async function _onMsgMmDeleteRedundantWarEvent(data: Networks_Manager.ResponseMapping["MsgMmDeleteRedundantWarEvent"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmDeleteRedundantWarEvent", { msg: data });
+export async function reqMmDeleteRedundantWarEvent(normalMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmDeleteRedundantWarEvent"]>> {
+    const res = await Networks_Manager.request("MsgMmDeleteRedundantWarEvent", c => {
+        c.setNormalMapId(normalMapId);
+    }, options);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmDeleteRedundantWarEvent", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmDeleteWarRule(normalMapId: number, ruleId: number): void {
-    Networks_Manager.send({
-        MsgMmDeleteWarRule : {
-            c : {
-                normalMapId : normalMapId,
-                ruleId,
-            }, 
-        },
-    });
-}
-async function _onMsgMmDeleteWarRule(data: Networks_Manager.ResponseMapping["MsgMmDeleteWarRule"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmDeleteWarRule(data);
-        Notifications_Dispatcher.dispatch("MsgMmDeleteWarRule", { msg: data });
+export async function reqMmDeleteWarRule(normalMapId: number, ruleId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmDeleteWarRule"]>> {
+    const res = await Networks_Manager.request("MsgMmDeleteWarRule", c => {
+        c.setNormalMapId(normalMapId);
+        c.setRuleId(ruleId);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmDeleteWarRule(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmDeleteWarRule", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSetWarRuleName(normalMapId: number, ruleId: number, ruleNameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgMmSetWarRuleName : {
-            c : {
-                normalMapId   : normalMapId,
-                ruleId        : ruleId,
-                ruleNameArray : ruleNameArray.map(v => v.toJson()),
-            }, 
-        },
-    });
-}
-async function _onMsgMmSetWarRuleName(data: Networks_Manager.ResponseMapping["MsgMmSetWarRuleName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleName(data);
-        Notifications_Dispatcher.dispatch("MsgMmSetWarRuleName", { msg: data });
+export async function reqMmSetWarRuleName(normalMapId: number, ruleId: number, ruleNameArray: LanguageText[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetWarRuleName"]>> {
+    const res = await Networks_Manager.request("MsgMmSetWarRuleName", c => {
+        c.setNormalMapId(normalMapId);
+        c.setRuleId(ruleId);
+        c.setRuleNameArray(ruleNameArray);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleName(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmSetWarRuleName", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSetWarRuleFixedTileTheme(normalMapId: number, ruleId: number, tileTheme: number | null): void {
-    Networks_Manager.send({
-        MsgMmSetWarRuleFixedTileTheme : {
-            c : {
-                normalMapId : normalMapId,
-                ruleId      : ruleId,
-                tileTheme   : tileTheme,
-            }, 
-        },
-    });
-}
-async function _onMsgMmSetWarRuleFixedTileTheme(data: Networks_Manager.ResponseMapping["MsgMmSetWarRuleFixedTileTheme"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleFixedTileTheme(data);
-        Notifications_Dispatcher.dispatch("MsgMmSetWarRuleFixedTileTheme", { msg: data });
+export async function reqMmSetWarRuleFixedTileTheme(normalMapId: number, ruleId: number, tileTheme: number | null, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetWarRuleFixedTileTheme"]>> {
+    const res = await Networks_Manager.request("MsgMmSetWarRuleFixedTileTheme", c => {
+        c.setNormalMapId(normalMapId);
+        c.setRuleId(ruleId);
+        c.setTileTheme(tileTheme);
+    }, options);
+    if (res.ok) {
+        await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleFixedTileTheme(res.data);
+        Notifications_Dispatcher.dispatch("MsgMmSetWarRuleFixedTileTheme", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMmSetMapTagSingleData(data: MapTagSingleData): void {
-    Networks_Manager.send({
-        MsgMmSetMapTagSingleData : {
-            c : {
-                data : data.toJson(),
-            }, 
-        },
-    });
-}
-function _onMsgMmSetMapTagSingleData(data: Networks_Manager.ResponseMapping["MsgMmSetMapTagSingleData"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMmSetMapTagSingleData", { msg: data });
+export async function reqMmSetMapTagSingleData(data: MapTagSingleData, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmSetMapTagSingleData"]>> {
+    const res = await Networks_Manager.request("MsgMmSetMapTagSingleData", c => {
+        c.setData(data);
+    }, options);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMmSetMapTagSingleData", { msg: res.data });
     }
+    return res;
 }

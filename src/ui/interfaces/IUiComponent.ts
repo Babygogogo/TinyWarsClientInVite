@@ -6,7 +6,7 @@ import {
     type Helpers_PointerInput,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiComponent {
     ////////////////////////////////////////////////////////////////////////////////////////////////////

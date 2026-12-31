@@ -1,5 +1,6 @@
 import {
     GamePanels_Dict,
+    Helpers_GameFlow,
     NormalMap_Model_NormalMapModel,
     Lang_Utils,
     GameConfigs_Provider,
@@ -187,7 +188,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSearch(): void {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayListPanel, {
+        Helpers_GameFlow.replaceRwReplayList({
             filter               : this._replayFilter,
             usePreviousFilter    : false,
             usePreviousPageIndex : false,

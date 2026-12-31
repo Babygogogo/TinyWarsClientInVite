@@ -3,8 +3,8 @@
  
 export const enum Common {
     MaxMessageLength    = 200,
-    MaxErrorLength      = 2000,
     TeamDivider         = 100,
+    HistoryMessageCount = 50,
 }
 
  

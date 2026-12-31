@@ -1,6 +1,6 @@
 import {
     type Ui_Types_UiHorizontalAlign,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface UiSizerHorizontalAlignOptions {
     align?  : Ui_Types_UiHorizontalAlign.UiHorizontalAlign;    // default: Left

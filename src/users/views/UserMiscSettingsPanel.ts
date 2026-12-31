@@ -1,11 +1,10 @@
 import {
+    AppSessions_UserSettingsController,
     Lang_Utils,
     GamePanels_Dict,
-    Users_Model,
     Lang_Constants, Lang_TextType,
     GamePanels_Manager,
     Sounds_SoundPlayer,
-    Users_Proxy,
     Sounds_Constants,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
@@ -42,6 +41,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelCanAcceptNotFollowingMessages!       : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _uiSwitchCanAcceptNotFollowingMessages!    : Ui_Interfaces_IUiSwitch.IUiSwitch;
 
+    private _unsubscribeUserSettingsController                  : (() => void) | null = null;
+
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                                     callback : this._onNotifyLanguageChanged },
@@ -64,31 +65,48 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
         this._uiSwitchAutoScrollMap.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                isAutoScrollMap : !Users_Model.getSelfSettingsIsAutoScrollMap(),
-                coBgmSettings   : [],
-            });
+            AppSessions_UserSettingsController.toggleAutoScrollMap();
         });
         this._uiSwitchIsReplayResultVisible.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                isReplayResultVisible : !Users_Model.getSelfSettingsIsReplayResultVisible(),
-                coBgmSettings         : [],
-            });
+            AppSessions_UserSettingsController.toggleReplayResultVisible();
         });
         this._uiSwitchSetPath.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                isSetPathMode : !Users_Model.getSelfSettingsIsSetPathMode(),
-                coBgmSettings : [],
-            });
+            AppSessions_UserSettingsController.toggleSetPathMode();
         });
         this._uiSwitchCanAcceptNotFollowingMessages.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                canAcceptNotFollowingMessages : !Users_Model.getSelfSettingsCanAcceptNotFollowingMessages(),
-                coBgmSettings                 : [],
-            });
+            AppSessions_UserSettingsController.toggleCanAcceptNotFollowingMessages();
         });
 
         this._updateView();
+    }
+    protected override _doApplyOpenData(): void {
+        this._subscribeUserSettingsController();
+        this._updateView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        this._unsubscribeFromUserSettingsController();
+        await super._onClosed();
+    }
+
+    private _subscribeUserSettingsController(): void {
+        if (this._unsubscribeUserSettingsController == null) {
+            this._unsubscribeUserSettingsController = AppSessions_UserSettingsController.subscribe(() => {
+                this._onUserSettingsControllerChanged();
+            });
+        }
+    }
+    private _unsubscribeFromUserSettingsController(): void {
+        const unsubscribe = this._unsubscribeUserSettingsController;
+        if (unsubscribe != null) {
+            this._unsubscribeUserSettingsController = null;
+            unsubscribe();
+        }
+    }
+    private _onUserSettingsControllerChanged(): void {
+        this._updateSwitchAutoScrollMap(true);
+        this._updateSwitchIsReplayResultVisible(true);
+        this._updateSwitchSetPath(true);
+        this._updateSwitchCanAcceptNotFollowingMessages(true);
     }
 
     private _onNotifyLanguageChanged(): void {
@@ -118,7 +136,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             currentNumber     : Lang_Utils.getCurrentLanguageType(),
             getNumberMainText : num => Lang_Utils.getLanguageTypeName(num) ?? Lang_Constants.UndefinedError,
             callbackOnConfirm : num => {
-                Lang_Utils.changeLanguageType(num);
+                void Lang_Utils.changeLanguageType(num);
             },
         });
     }
@@ -176,15 +194,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateSwitchAutoScrollMap(isTween: boolean): void {
-        this._uiSwitchAutoScrollMap.setIsSwitchOn(Users_Model.getSelfSettingsIsAutoScrollMap(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().isAutoScrollMap;
+        if ((!isTween) || (this._uiSwitchAutoScrollMap.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchAutoScrollMap.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateSwitchIsReplayResultVisible(isTween: boolean): void {
-        this._uiSwitchIsReplayResultVisible.setIsSwitchOn(Users_Model.getSelfSettingsIsReplayResultVisible(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().isReplayResultVisible;
+        if ((!isTween) || (this._uiSwitchIsReplayResultVisible.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchIsReplayResultVisible.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateSwitchSetPath(isTween: boolean): void {
-        this._uiSwitchSetPath.setIsSwitchOn(Users_Model.getSelfSettingsIsSetPathMode(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().isSetPathMode;
+        if ((!isTween) || (this._uiSwitchSetPath.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchSetPath.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateSwitchCanAcceptNotFollowingMessages(isTween: boolean): void {
-        this._uiSwitchCanAcceptNotFollowingMessages.setIsSwitchOn(Users_Model.getSelfSettingsCanAcceptNotFollowingMessages(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().canAcceptNotFollowingMessages;
+        if ((!isTween) || (this._uiSwitchCanAcceptNotFollowingMessages.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchCanAcceptNotFollowingMessages.setIsSwitchOn(isOn, isTween);
+        }
     }
 }

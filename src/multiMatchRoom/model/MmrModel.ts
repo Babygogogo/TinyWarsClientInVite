@@ -13,6 +13,8 @@ import {
     GameModes_Constants,
     MultiMatchRoom_Model_MmrProxy,
     MultiPlayerRooms_SelfSettings,
+    Lobby_BadgeController,
+    Networks_Manager,
     BootTimers_Constants,
     Logger,
     type WarSettings_PageDataTypes,
@@ -39,12 +41,35 @@ let _bootTimerDaysRangeForFog       = [MultiMatchWars_Constants.BootTimer.Defaul
 const _selfSettingsDict             = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController           = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MmrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MmrRoomInfo>({
-        reqData : (roomId: number) => MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfo(roomId),
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MmrRoomInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
+        ),
+        onDataFetched : (roomId, info) => {
+            if (info == null) {
+                _selfSettingsDict.delete(roomId);
+            } else {
+                _selfSettingsDict.get(roomId)?.resetData(info);
+            }
+        },
     }),
 });
 const _joinedRoomIdArrayController  = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiMatchRoom_Model_MmrProxy.reqMmrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiMatchRoom_Model_MmrProxy.reqMmrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -66,11 +91,17 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiMatchRoom_Model_MmrModel.RoomInfoResource",
     "public",
     _roomInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.register({
     id                    : "MultiMatchRoom_Model_MmrModel.JoinedRoomIdArrayResource",
     scope                 : "user",
+    reconnectPolicy       : "invalidate",
     onNetworkDisconnected : () => _joinedRoomIdArrayController.abortPending(),
+    onReconnected         : () => _joinedRoomIdArrayController.resource.invalidateAll({
+        clearData : false,
+        refetch   : false,
+    }),
     onUserLogout          : () => {
         _joinedRoomIdArrayController.abortPending();
         _joinedRoomIdArrayController.clearMemory();
@@ -191,12 +222,6 @@ export async function updateOnMsgMmrGetRoomPublicInfo(data: MmrGetRoomPublicInfo
         (await getSelfSettings(roomId))?.resetData(roomInfo);
     }
 }
-export function updateOnFailedMsgMmrGetRoomPublicInfo(data: MmrGetRoomPublicInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export async function updateOnMsgMmrSetBannedCoIdArray(data: MmrSetBannedCoIdArrayResponse): Promise<void> {
     const roomId    = Helpers_Misc.getExisted(data.getRoomId());
@@ -257,11 +282,7 @@ export function updateOnMsgMmrDeleteRoomByServer(data: MmrDeleteRoomByServerResp
 }
 
 export async function checkIsRed(): Promise<boolean> {
-    const promiseArray: Promise<boolean>[] = [];
-    for (const roomId of await getJoinedRoomIdArray() ?? []) {
-        promiseArray.push(checkIsRedForRoom(roomId));
-    }
-    return Helpers_Misc.checkIsAnyPromiseTrue(promiseArray);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMmrActionableRoom;
 }
 export async function checkIsRedForRoom(roomId: number): Promise<boolean> {
     const roomInfo = await getRoomInfo(roomId);

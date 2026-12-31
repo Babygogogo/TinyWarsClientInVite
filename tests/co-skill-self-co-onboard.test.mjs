@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 function loadExecutor() {
   const internal = {
@@ -203,7 +204,7 @@ test('all generated configurations migrate selfCoOnboard into unitAttributes wit
   }
 
   for (const [version, expectedSkillIds] of Object.entries(expectedByVersion)) {
-    const config = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const config = FullConfig.decode(readGameConfigBytes(version))
     const effects = config.getCoSkill().filter(skill => skill.getInstantManual()?.getUnitAttributes()?.getSelfCoOnboard())
     assert.deepEqual(Array.from(effects, e => e.getSkillId()), expectedSkillIds)
     for (const rawSkill of effects) {

@@ -1,15 +1,13 @@
 import {
+    AppSessions_AuthController,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
     Lang_TextType,
     Lang_Utils,
-    LocalData_Storage,
     Sounds_Constants,
     Ui_Components_UiPanel,
     Users_Model,
-    Users_Proxy,
-    Users_Utils,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -62,12 +60,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onMsgUserCompleteAccount(): void {
-        const password = this._inputPassword0.trimInputText() ?? ``;
-        if (password.length > 0) {
-            LocalData_Storage.setPassword(password);
-            Users_Model.setSelfPassword(password);
-        }
-
         FloatText.showLang(Lang_TextType.TextType.A1000);
         this.closePanel();
     }
@@ -86,21 +78,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const password0 = this._inputPassword0.trimInputText() ?? ``;
         const password1 = this._inputPassword1.trimInputText() ?? ``;
         const nickname  = this._inputNickname.trimInputText() ?? ``;
-        if (!Users_Utils.checkIsAccountValid(account)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0001));
-        } else if (account.toLocaleLowerCase().indexOf("guest_") === 0) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0367));
-        } else if (!Users_Utils.checkIsPasswordValid(password0)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0003));
-        } else if (password0 !== password1) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0147));
-        } else if (!Users_Utils.checkIsNicknameValid(nickname)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0002));
-        } else if (nickname.toLocaleLowerCase().indexOf("guest_") === 0) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0368));
-        } else {
-            Users_Proxy.reqUserCompleteAccount(account, password0, nickname);
-        }
+        void AppSessions_AuthController.completeAccount(account, password0, password1, nickname);
     }
 
     private _updateComponentsForLanguage(): void {

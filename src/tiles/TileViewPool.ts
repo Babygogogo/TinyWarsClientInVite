@@ -5,7 +5,7 @@ import {
     Notifications_Mapping,
     Notifications_Types,
     Tiles_TileView,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export class TileViewPool {
     private static _instance : TileViewPool | undefined;

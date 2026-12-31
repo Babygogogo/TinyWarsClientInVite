@@ -22,6 +22,7 @@ import {
     Sounds_SoundPlayer,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_AppUiBridge,
     Users_Model,
     WatchWar_Model_WwModel,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -137,17 +138,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const mailId    = this._listMail.getFirstSelectedData()?.mailId;
         const replayId  = (mailId == null ? null : Mail_Model_MailModel.getMail(mailId))?.getMailContainer().getMailEndWarNotification()?.getReplayId();
         if (replayId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
+                if (data) {
+                    await Helpers_GameFlow.gotoReplayWar(data, replayId);
+                }
             });
-
-            const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
-            if (data) {
-                Helpers_GameFlow.gotoReplayWar(data, replayId);
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-            }
         }
     }
 
@@ -169,19 +168,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (warId == null) {
             FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const warData = await WatchWar_Model_WwModel.getWatchWarData(warId);
+                if (warData) {
+                    await Helpers_GameFlow.gotoMultiPlayerWar(warData);
+                } else {
+                    FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                }
             });
-
-            const warData = await WatchWar_Model_WwModel.getWatchWarData(warId);
-            if (warData) {
-                Helpers_GameFlow.gotoMultiPlayerWar(warData);
-            } else {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            }
-
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
         }
     }
 

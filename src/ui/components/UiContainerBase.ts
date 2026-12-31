@@ -13,7 +13,7 @@ import {
     type Ui_Interfaces_IUiContainerBase,
     type Ui_Interfaces_IUiEventAgent,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 // const con = new egret.DisplayObjectContainer();
 // con.touchChildren;

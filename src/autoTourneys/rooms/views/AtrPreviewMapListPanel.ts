@@ -16,13 +16,12 @@ import {
     AutoTourneys_Mains_Provider,
     NormalMap_Model_NormalMapModel,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Helpers_Misc,
     Lang_Utils,
     GameConfigs_Provider,
     GameModes_Constants,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     BootTimers_Constants,
@@ -64,10 +63,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnBack,        callback : this._onTouchedBtnBack },
             { ui : this._btnSwitch,      callback : this._onTouchedBtnSwitch },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listMap.setItemRendererClass(MapNameRenderer);
@@ -112,10 +107,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnSwitch(): Promise<void> {
@@ -140,8 +132,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B1026),
             callback     : tourneyId => {
                 if (tourneyId != currentTourneyId) {
-                    this.closePanel();
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrPreviewMapListPanel, {
+                    Helpers_GameFlow.replacePreviewMapList({
+                        mode      : "Atr",
                         tourneyId : tourneyId,
                     });
                 }

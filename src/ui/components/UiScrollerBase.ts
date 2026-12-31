@@ -1,4 +1,5 @@
 import {
+    Helpers_AppEnv,
     Helpers_Misc,
     Geometries_Utils_Common,
     Helpers_PointerInput,
@@ -220,7 +221,7 @@ export abstract class UiScrollerBase extends Ui_Components_UiContainerBase.UiCon
             }
 
             const data = Helpers_Misc.getExisted(e.data);
-            if (window.CLIENT_VERSION === "DEVELOP") {
+            if (Helpers_AppEnv.isDevelopClient()) {
                 FloatText.show(`pointer id: ${data.pointerId}`);
             }
 

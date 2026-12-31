@@ -4,13 +4,13 @@ import {
     GamePanels_Dict,
     NormalMap_Model_NormalMapModel,
     Helpers_Misc,
-    Common_Model_CommonModel,
     MapEditor_Models_MeModel,
     Lang_Utils,
     GamePanels_Manager,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
+    UiBridges_LegacyUiShell,
     type GameConfigs_GameConfig,
     type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
@@ -107,26 +107,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this.closePanel();
         };
 
-        if (Common_Model_CommonModel.getIsTransparentTouchLayerTouched()) {
-            callback();
-        } else {
-            window.TRANSPARENT_TOUCH_LAYER.style.pointerEvents = "auto";
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0979),
-                getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                showButtonClose   : false,
-                callback          : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await callback();
-                },
-                callbackOnCancel : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await callback();
-                },
-            });
-        }
+        await UiBridges_LegacyUiShell.runWithLegacyClipboardGesture(callback);
     }
     private async _onTouchedBtnImportFromMapClipboardAwbw(): Promise<void> {
         const war = this.getOpenData()?.war;
@@ -166,26 +147,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this.closePanel();
         };
 
-        if (Common_Model_CommonModel.getIsTransparentTouchLayerTouched()) {
-            callback();
-        } else {
-            window.TRANSPARENT_TOUCH_LAYER.style.pointerEvents = "auto";
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0979),
-                getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                showButtonClose   : false,
-                callback          : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await callback();
-                },
-                callbackOnCancel : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await callback();
-                },
-            });
-        }
+        await UiBridges_LegacyUiShell.runWithLegacyClipboardGesture(callback);
     }
     private _onTouchedBtnImportMapFromMapEditorSlot(): void {
         const war = this.getOpenData()?.war;
@@ -222,26 +184,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0235));
         };
 
-        if (Common_Model_CommonModel.getIsTransparentTouchLayerTouched()) {
-            callback();
-        } else {
-            window.TRANSPARENT_TOUCH_LAYER.style.pointerEvents = "auto";
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0979),
-                getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                showButtonClose   : false,
-                callback          : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await callback();
-                },
-                callbackOnCancel : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await callback();
-                },
-            });
-        }
+        await UiBridges_LegacyUiShell.runWithLegacyClipboardGesture(callback);
     }
 
     private _onNotifyLanguageChanged(): void {

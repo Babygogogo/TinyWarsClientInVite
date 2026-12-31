@@ -5,9 +5,9 @@ import {
     GamePanels_Manager,
     Tween_Executor,
     GamePanels_Dict,
+    Helpers_AppEnv,
     Helpers_Misc,
     Lang_Utils,
-    Helpers_Compatibility,
     Users_Model,
     Timer_TimerModel,
     Helpers_GameFlow,
@@ -69,14 +69,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupVersion,       callback : this._onTouchedGroupVersion },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",                        callback : this._onNotifyTimeTick },
-            { type : "MsgUserLogout",                   callback : this._onMsgUserLogout },
-            { type : "MsgUserCompleteAccount",          callback : this._onMsgUserCompleteAccount },
-            { type : "MsgChatGetAllReadProgressList",   callback : this._onMsgChatGetAllReadProgressList },
-            { type : "MsgChatUpdateReadProgress",       callback : this._onMsgChatUpdateReadProgress },
-            { type : "MsgChatGetAllMessages",           callback : this._onMsgChatGetAllMessages },
-            { type : "MsgChatAddMessage",               callback : this._onMsgChatAddMessages },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
 
         applyTouchEnabled(this._groupProfile);
@@ -120,7 +115,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelMapEditor2.setLangText(Lang_TextType.TextType.B1377, languageType2);
         this._labelGameChart1.setLangText(Lang_TextType.TextType.B0900);
         this._labelGameChart2.setLangText(Lang_TextType.TextType.B0900, languageType2);
-        this._labelVersion.setText(Lang_Utils.getGameVersionName(window.GAME_VERSION) ?? Lang_Constants.UndefinedError);
+        this._labelVersion.setText(Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion()) ?? Lang_Constants.UndefinedError);
 
         this._imgProfileRed.setX(this._layoutProfile.getX() + this._labelProfile1.getScaledWidth());
         this._imgChatRed.setX(this._layoutChat.getX() + this._labelChat1.getScaledWidth());
@@ -178,30 +173,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyTimeTick(): void {
-        if ((Timer_TimerModel.getServerTimestamp() % 10 === 0)                                 &&
-            (!Helpers_Compatibility.getIsGameHidden())                               &&
-            (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().LobbyStartPanel))
-        ) {
-            this._updateImgStart();
-        }
-    }
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgUserCompleteAccount(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
+        this._updateImgStart();
         this._updateImgProfileRed();
-    }
-    private _onMsgChatGetAllReadProgressList(): void {
-        this._updateBtnChat();
-    }
-    private _onMsgChatUpdateReadProgress(): void {
-        this._updateBtnChat();
-    }
-    private _onMsgChatGetAllMessages(): void {
-        this._updateBtnChat();
-    }
-    private _onMsgChatAddMessages(): void {
         this._updateBtnChat();
     }
 

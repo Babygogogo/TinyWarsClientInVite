@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const filename = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg.ts', import.meta.url))
@@ -634,7 +635,7 @@ test('Generated FullConfig*.bin files decode migrated promotion skills under Ins
   }
 
   for (const [name, expectedIds] of Object.entries(expectedByVersion)) {
-    const buf = readFileSync(new URL(`../src/assets/resource/config/${name}.bin`, import.meta.url))
+    const buf = readGameConfigBytes(`${name}.bin`)
     const cfg = FullConfig.decode(buf)
     const skills = cfg.getCoSkill()
     const actualPromoIds = []

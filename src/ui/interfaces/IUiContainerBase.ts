@@ -1,6 +1,6 @@
 import {
     type Ui_Interfaces_IUiComponent,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiContainerBase extends Ui_Interfaces_IUiComponent.IUiComponent {
     getIsTouchChildrenEnabled(): boolean;

@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
@@ -46,7 +47,7 @@ const runtime = (async () => {
     vm.runInNewContext(compiled, context)
     internal[name] = context.exports
   }
-  const raw = proto.FullConfig.decode(readFileSync(new URL('../src/assets/resource/config/FullConfigD0000000.bin', import.meta.url)))
+  const raw = proto.FullConfig.decode(readGameConfigBytes('D0000000'))
   return { internal, ...proto, raw, gameConfig: new internal.GameConfigs_GameConfig.GameConfig('D0000000', raw) }
 })()
 
@@ -181,7 +182,7 @@ test('migrated CO groups keep selective fuel reduction without granting it to ot
     B0000002: [[32000, 17], [32001, 4]], C0000000: [], D0000000: [[32000, 4]],
   }
   for (const [version, targets] of Object.entries(groups)) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const gameConfig = new internal.GameConfigs_GameConfig.GameConfig(version, raw)
     for (const co of raw.getCoBasic()) {
       const category = targets.find(([coId]) => coId === co.getCoId())?.[1]

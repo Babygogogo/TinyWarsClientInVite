@@ -1,6 +1,6 @@
 // Legacy UI barrel: re-exports core + board modules and adds all legacy panels/widgets.
 // Export order is significant: eager dependencies must precede their consumers.
-export * from "./internal.ts";
+export * from "./internalBoard.ts";
 
 export * as FloatText from "./FloatText.ts";
 export * as Ui_Components_UiOpenableComponent from "./ui/components/UiOpenableComponent.ts";
@@ -43,7 +43,6 @@ export * as BaseWar_View_BwUnitListPanel from "./baseWar/view/BwUnitListPanel.ts
 export * as BaseWar_View_BwUnitStatisticsPanel from "./baseWar/view/BwUnitStatisticsPanel.ts";
 export * as BaseWar_View_BwWarExtraInfoPanel from "./baseWar/view/BwWarExtraInfoPanel.ts";
 export * as BaseWar_View_BwWarInfoPanel from "./baseWar/view/BwWarInfoPanel.ts";
-export * as BaseWar_View_BwWarPanel from "./baseWar/view/BwWarPanel.ts";
 export * as Broadcasts_Views_BroadcastAddMessagePanel from "./broadcasts/views/BroadcastAddMessagePanel.ts";
 export * as Broadcasts_Views_BroadcastMessageListPanel from "./broadcasts/views/BroadcastMessageListPanel.ts";
 export * as Broadcasts_Views_BroadcastPanel from "./broadcasts/views/BroadcastPanel.ts";

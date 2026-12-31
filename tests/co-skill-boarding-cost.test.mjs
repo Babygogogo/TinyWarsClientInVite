@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
@@ -129,7 +130,7 @@ test('all generated configurations retain Cyrus free boarding with unrestricted 
     ['D0000000', 1],
   ]
   for (const [version, expectedAreaTypeId] of expectedAreaByVersion) {
-    const config = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const config = FullConfig.decode(readGameConfigBytes(version))
     const effects = config.getCoSkill().filter(skill => skill.getPersistent()?.getSelfUnitCommonAttributes()?.getCoBoardingCosts())
     assert.equal(effects.length, 1)
     const effect = CoSkillCfg.decode(effects[0].encode())

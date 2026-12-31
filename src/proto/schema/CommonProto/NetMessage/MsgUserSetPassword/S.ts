@@ -3,16 +3,22 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 
 export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
+    sessionToken?: string | null | undefined;
+    sessionExpireTime?: number | null | undefined;
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
+    private _sessionToken?: string | null | undefined;
+    private _sessionExpireTime?: number | null | undefined;
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
     }
     public override loadJson(obj: SJson): this {
         this.setErrorCode(obj.errorCode);
+        this.setSessionToken(obj.sessionToken);
+        this.setSessionExpireTime(obj.sessionExpireTime);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -22,6 +28,16 @@ export class S extends $ProtoSchemaBase {
             const value = this.getErrorCode();
             (value != null) && (obj.errorCode = value);
         }
+
+        {
+            const value = this.getSessionToken();
+            (value != null) && (obj.sessionToken = value);
+        }
+
+        {
+            const value = this.getSessionExpireTime();
+            (value != null) && (obj.sessionExpireTime = value);
+        }
         return obj;
     }
 
@@ -30,6 +46,20 @@ export class S extends $ProtoSchemaBase {
             const value = this.getErrorCode();
             if (value != null) {
                 writer.uint32(8).int32(value);
+            }
+        }
+
+        {
+            const value = this.getSessionToken();
+            if (value != null) {
+                writer.uint32(18).string(value);
+            }
+        }
+
+        {
+            const value = this.getSessionExpireTime();
+            if (value != null) {
+                writer.uint32(24).uint32(value);
             }
         }
 
@@ -48,6 +78,14 @@ export class S extends $ProtoSchemaBase {
             switch (tag >>> 3) {
                 case 1:
                     msg.setErrorCode(reader.int32());
+                    break;
+
+                case 2:
+                    msg.setSessionToken(reader.string());
+                    break;
+
+                case 3:
+                    msg.setSessionExpireTime(reader.uint32());
                     break;
 
                 default:
@@ -75,5 +113,25 @@ export class S extends $ProtoSchemaBase {
     }
     public setErrorCode(value: number | null | undefined): void {
         this._errorCode = value;
+    }
+
+    public checkHasSessionToken(): boolean {
+        return this._sessionToken != null;
+    }
+    public getSessionToken(): string | null | undefined {
+        return this._sessionToken;
+    }
+    public setSessionToken(value: string | null | undefined): void {
+        this._sessionToken = value;
+    }
+
+    public checkHasSessionExpireTime(): boolean {
+        return this._sessionExpireTime != null;
+    }
+    public getSessionExpireTime(): number | null | undefined {
+        return this._sessionExpireTime;
+    }
+    public setSessionExpireTime(value: number | null | undefined): void {
+        this._sessionExpireTime = value;
     }
 }

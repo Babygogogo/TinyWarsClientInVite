@@ -10,7 +10,7 @@ import {
     Users_Model,
     VisualAssets_TileIconLayers,
     type Ui_Interfaces_IUiImage,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 const getResolutionId = Helpers_Misc.createLazyFunc(() => GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId);
 const getGridWidth    = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);

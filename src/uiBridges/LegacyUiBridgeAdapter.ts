@@ -7,12 +7,12 @@ import {
 } from "../internalLegacy.ts";
 
 export function install(): void {
-    UiBridges_AppUiBridge.setHandler({
+    UiBridges_AppUiBridge.setBaseHandler({
         showToast                 : text => UiBridges_LegacyFloatText.show(text),
         showToastLang             : textType => UiBridges_LegacyFloatText.showLang(textType),
         showAlert                 : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, options),
         showConfirm               : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, options),
-        showError                 : content => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, { content : content }),
+        showError                 : (content, onClose) => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, { content : content, callback : onClose }),
         openBlock                 : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, options),
         closeBlock                : () => GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel),
         showHelp                  : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, options),
@@ -41,7 +41,7 @@ export function install(): void {
         openRlwRunSummary         : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, options),
     });
 
-    UiBridges_WarUiBridge.setHandler({
+    UiBridges_WarUiBridge.setBaseHandler({
         showBeginTurn : options => new Promise<void>(resolve => {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBeginTurnPanel, {
                 gameConfig        : options.gameConfig,
@@ -76,4 +76,9 @@ export function install(): void {
             });
         }),
     });
+}
+
+export function uninstallForTest(): void {
+    UiBridges_AppUiBridge.clearBaseHandler();
+    UiBridges_WarUiBridge.clearBaseHandler();
 }

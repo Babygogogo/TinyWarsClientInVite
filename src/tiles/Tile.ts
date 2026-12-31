@@ -24,11 +24,10 @@ import {
     Tiles_Constants_Common,
     Tiles_Constants_DefaultCustomTileData,
     Tiles_Constants_MapWeapon,
-    Tiles_TileView,
-    Tiles_TileViewPool,
     Tiles_Utils_Common,
     Tiles_Utils_CustomTileData,
     Tiles_Utils_Serialization,
+    UiBridges_BoardViewFactory,
     Units_Constants,
     Units_Utils_Common,
     Utils_ClientErrorCode,
@@ -75,13 +74,13 @@ export class Tile {
     private _customLaserTurretData      : AuxiliaryTypes_AuxiliaryTypes.Undefinable<TileCustomLaserTurretData>;
     private _customBuildingData         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<TileCustomBuildingData>;
 
-    private _view           : Tiles_TileView.TileView | undefined;
+    private _view           : UiBridges_BoardViewFactory.IBoardTileView | undefined;
     private _hasFog         = false;
     private _war?           : BaseWar_Model_War.War;
 
     public constructor(needView: boolean) {
         if (needView) {
-            this._setView(Tiles_TileViewPool.TileViewPool.getInstance().acquire());
+            this._setView(UiBridges_BoardViewFactory.requireFactory().acquireTileView());
         }
     }
 
@@ -104,8 +103,7 @@ export class Tile {
 
         const view = this.getView();
         if (view) {
-            view.dispose();
-            Tiles_TileViewPool.TileViewPool.getInstance().release(view);
+            UiBridges_BoardViewFactory.requireFactory().releaseTileView(view);
             this._setView(undefined);
         }
     }
@@ -326,10 +324,10 @@ export class Tile {
     ////////////////////////////////////////////////////////////////////////////////
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////
-    public getView(): Tiles_TileView.TileView | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardTileView | undefined {
         return this._view;
     }
-    private _setView(view: Tiles_TileView.TileView | undefined): void {
+    private _setView(view: UiBridges_BoardViewFactory.IBoardTileView | undefined): void {
         this._view = view;
     }
     public flushDataToView(): void {

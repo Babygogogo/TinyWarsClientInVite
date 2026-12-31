@@ -1,10 +1,9 @@
 import {
+    AppSessions_AuthController,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
-    Helpers_NoSleep,
-    Helpers_PointerInput,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -13,9 +12,7 @@ import {
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiPanel,
-    Users_Model,
-    Users_Proxy,
-    Users_Utils,
+    Ui_Types_UiInputEventType,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -47,6 +44,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnRegister!              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnLogin!                 : Ui_Interfaces_IUiButton.IUiButton;
 
+    private _unsubscribeAuthController          : (() => void) | null = null;
+
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",     callback : this._onNotifyLanguageChanged },
@@ -54,7 +53,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgUserSilentLogin",  callback : this._onMsgUserSilentLogin },
         ]);
         this._setUiListenerArray([
-            { ui : this._groupLogin,             callback : this._onTouchedGroupLogin,            mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
             { ui : this._btnGuest,               callback : this._onTouchedBtnGuest },
             { ui : this._btnLogin,               callback : this._onTouchedBtnLogin },
             { ui : this._btnRegister,            callback : this._onTouchedBtnRegister },
@@ -80,15 +78,73 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             // }, },
         ]);
 
-        const isRememberPassword = LocalData_Storage.getIsRememberPassword();
-        this._inputAccount.setInputText(LocalData_Storage.getAccount());
-        this._inputPassword.setInputText(isRememberPassword ? LocalData_Storage.getPassword() : ``);
-        this._imgRememberPasswordCheck.setIsVisible(isRememberPassword);
+        this._setInputListenerArray([
+            { ui : this._inputAccount, callback : this._onInputAccountChanged, eventType : Ui_Types_UiInputEventType.UiInputEventType.KeyInput },
+            { ui : this._inputAccount, callback : this._onInputAccountChanged, eventType : Ui_Types_UiInputEventType.UiInputEventType.FocusOut },
+        ]);
+
+        const passwordPrompt = this._inputPassword.getPromptComponent();
+        if (passwordPrompt) {
+            passwordPrompt.setFontSize(16);
+            passwordPrompt.setTextColor(0xA8B8D0);
+            passwordPrompt.setAutoShrinkWidth(310);
+        }
+
         this._btnLogin.setShortSfxCode(Sounds_Constants.ShortSfxCode.ButtonConfirm01);
+        this._syncAuthView();
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        // nothing to do
+        this._ensureAuthSubscription();
+        this._btnLogin.setIsTouchEnabled(true);
+        this._syncAuthView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        this._unsubscribeAuthController?.();
+        this._unsubscribeAuthController = null;
+        await super._onClosed();
+    }
+
+    private _ensureAuthSubscription(): void {
+        if (this._unsubscribeAuthController == null) {
+            this._unsubscribeAuthController = AppSessions_AuthController.subscribe(() => {
+                this._onAuthSnapshotChanged();
+            });
+        }
+    }
+
+    private _checkHasSavedSessionForCurrentAccount(): boolean {
+        const authSnap = AppSessions_AuthController.getSnapshot();
+        const account  = this._inputAccount.getInputText() ?? ``;
+        return authSnap.hasSavedSession && (authSnap.savedAccount != null) && (authSnap.savedAccount === account);
+    }
+
+    private _updatePasswordPrompt(): void {
+        this._inputPassword.setPromptText(
+            this._checkHasSavedSessionForCurrentAccount()
+                ? Lang_Utils.getText(Lang_TextType.TextType.LoginSavedPasswordPrompt)
+                : ``,
+        );
+    }
+
+    private _onAuthSnapshotChanged(): void {
+        this._imgRememberPasswordCheck.setIsVisible(AppSessions_AuthController.getSnapshot().rememberSession);
+        this._updatePasswordPrompt();
+    }
+
+    private _onInputAccountChanged(): void {
+        this._updatePasswordPrompt();
+    }
+
+    private _syncAuthView(): void {
+        const authSnap = AppSessions_AuthController.getSnapshot();
+        const account = authSnap.hasSavedSession
+            ? (authSnap.savedAccount ?? LocalData_Storage.getAccount())
+            : LocalData_Storage.getAccount();
+        this._inputAccount.setInputText(account);
+        this._inputPassword.setInputText(``);
+        this._imgRememberPasswordCheck.setIsVisible(authSnap.rememberSession);
+        this._updatePasswordPrompt();
     }
 
     private _onMsgUserLogin(): void {
@@ -102,43 +158,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onTouchedGroupLogin(): void {
-        Sounds_SoundPlayer.init();
-    }
-
     private _onTouchedBtnGuest(): void {
-        Helpers_NoSleep.enable();
-
-        const silentToken = LocalData_Storage.getSilentLoginToken();
-        if (silentToken) {
-            Users_Model.setSelfSilentLoginToken(silentToken);
-        }
-        Users_Proxy.reqUserSilentLogin(silentToken, false);
+        void AppSessions_AuthController.loginAsGuest();
     }
 
     private _onTouchedBtnLogin(): void {
-        Helpers_NoSleep.enable();
-
         const account  = this._inputAccount.getInputText() ?? ``;
         const password = this._inputPassword.getInputText() ?? ``;
-        if (!Users_Utils.checkIsAccountValid(account)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0001));
+        if ((this._checkHasSavedSessionForCurrentAccount()) && (password.length === 0)) {
+            void AppSessions_AuthController.loginWithSavedSession();
         } else {
-            if (!Users_Utils.checkIsPasswordValid(password)) {
-                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0003));
-            } else {
-                LocalData_Storage.setAccount(account);
-                LocalData_Storage.setPassword(password);
-                Users_Model.setSelfAccount(account);
-                Users_Model.setSelfPassword(password);
-                Users_Proxy.reqLogin(account, password, false);
-            }
+            void AppSessions_AuthController.loginWithPassword(account, password);
         }
     }
 
     private _onTouchedBtnRegister(): void {
-        Helpers_NoSleep.enable();
-
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserRegisterPanel, void 0);
     }
 
@@ -149,10 +183,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedGroupRememberPassword(): void {
-        const isRemember = LocalData_Storage.getIsRememberPassword();
-        LocalData_Storage.setIsRememberPassword(!isRemember);
-        Sounds_SoundPlayer.playShortSfx(isRemember ? Sounds_Constants.ShortSfxCode.ButtonCancel01 : Sounds_Constants.ShortSfxCode.ButtonConfirm01);
-        this._imgRememberPasswordCheck.setIsVisible(!isRemember);
+        const nextRemember = !AppSessions_AuthController.getSnapshot().rememberSession;
+        AppSessions_AuthController.setRememberSession(nextRemember);
+        Sounds_SoundPlayer.playShortSfx(nextRemember ? Sounds_Constants.ShortSfxCode.ButtonConfirm01 : Sounds_Constants.ShortSfxCode.ButtonCancel01);
+        this._imgRememberPasswordCheck.setIsVisible(nextRemember);
+        this._updatePasswordPrompt();
     }
 
     private _updateComponentsForLanguage(): void {
@@ -163,6 +198,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelRememberPassword.setLangText(Lang_TextType.TextType.B0172);
         this._labelAccount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0170)}:`);
         this._labelPassword.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0171)}:`);
+        this._updatePasswordPrompt();
     }
 
     protected async _showOpenAnimation(): Promise<void> {

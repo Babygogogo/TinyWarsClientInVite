@@ -1,6 +1,7 @@
 import {
     Lang_Constants, Lang_TextType,
     Lang_Utils,
+    Notifications_Dispatcher,
     SinglePlayerWars_War,
     UiBridges_AppUiBridge,
     WarOperations_Executors_Types,
@@ -26,6 +27,7 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoSy
     war.updateTilesAndUnitsOnVisibilityChanged(isFast);
     if (!isFast) {
         war.getView()?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : war });
     }
 }
 
@@ -78,6 +80,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     war.updateTilesAndUnitsOnVisibilityChanged(isFast);
     if (!isFast) {
         war.getView()?.updatePersistentText();
+        Notifications_Dispatcher.dispatch("BwPersistentTextChanged", { war : war });
     }
 }
 

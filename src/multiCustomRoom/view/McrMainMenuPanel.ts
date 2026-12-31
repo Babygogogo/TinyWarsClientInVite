@@ -10,12 +10,10 @@ import {
     MultiMatchRoom_Model_MmrModel,
     MultiRankRoom_Model_MrrModel,
     WatchWar_Model_WwModel,
-    GamePanels_Manager,
+    Helpers_GameFlow,
     Tween_Executor,
-    GamePanels_Dict,
     Lang_Utils,
     GameModes_Constants,
-    MultiPlayerRooms_Constants,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
     Ui_Components_UiPanel,
@@ -79,14 +77,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onNotifyMsgUserLogout },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMrrGetJoinedRoomIdArray",          callback : this._onMsgMrrGetJoinedRoomIdArray },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onNotifyMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._btnRanking,                 callback : this._onTouchedBtnRanking },
@@ -111,56 +104,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Mrr");
     }
     private _onTouchedBtnSinglePlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Spm");
     }
     private _onTouchedBtnCreateRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.openCreateMapList("Mcr");
     }
     private _onTouchedBtnJoinRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        // PanelHelpers.open(PanelHelpers.PanelDict.McrJoinRoomListPanel, { filter: null });
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwJoinRoomListPanel, { preferredRoomType : MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr, filter : null });
+        Helpers_GameFlow.openMpwJoinRoomList("Mcr");
     }
     private _onTouchedBtnMyRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+        Helpers_GameFlow.openMpwMyRoomList();
     }
     private _onTouchedBtnContinueWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyWarListPanel, void 0);
+        Helpers_GameFlow.openMpwMyWarList();
     }
     private _onTouchedBtnWatchWar(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Ww");
     }
     private _onTouchedBtnReplayWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayListPanel, {
-            filter               : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.openRwReplayList();
     }
     private _onTouchedBtnMode(): void {
         Lobby_View_LobbyModePanelHelpers.openMultiPlayerModePanel(GameModes_Constants.ModeId.Versus);
@@ -169,28 +134,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnMultiPlayer();
+        this._updateBtnRanking();
         this._updateBtnMyRoom();
-    }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-        this._updateBtnMode();
-    }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onMsgMrrGetJoinedRoomIdArray(): void {
-        this._updateBtnRanking();
-    }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
-        this._updateBtnMultiPlayer();
-        this._updateBtnRanking();
         this._updateBtnContinueWar();
         this._updateBtnMode();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
         this._updateBtnWatchWar();
     }
 

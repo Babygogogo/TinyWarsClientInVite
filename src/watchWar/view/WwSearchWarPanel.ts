@@ -3,6 +3,7 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_GameFlow,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
@@ -115,9 +116,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSearch(): void {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwMakeRequestWarsPanel, {
-            filter : this._filter,
-        });
+        Helpers_GameFlow.replaceWatchWar("MakeRequest", this._filter);
         this.closePanel();
     }
 

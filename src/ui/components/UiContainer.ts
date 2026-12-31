@@ -4,7 +4,7 @@ import {
     type Egret_Egret,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export class UiContainer extends Ui_Components_UiContainerBase.UiContainerBase implements Ui_Interfaces_IUiContainer.IUiContainer {
     public getUiChildAt(index: number): Ui_Interfaces_IUiComponent.IUiComponent | undefined {

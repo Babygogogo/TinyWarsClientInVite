@@ -15,10 +15,28 @@ import {
     type Ui_Types_UiSizerVerticalAlignOptions,
     type Ui_Types_UiSkinAttrs,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
+
+let _isInitialized = false;
+
+export function isInitialized(): boolean {
+    return _isInitialized;
+}
 
 export function init(): void {
+    if (_isInitialized) {
+        return;
+    }
+    _isInitialized = true;
     Timer_TimerModel.addTickCallback(applyAutoSizerInfoDict, -1);
+}
+
+export function resetForTest(): void {
+    if (_isInitialized) {
+        _isInitialized = false;
+        Timer_TimerModel.removeTickCallback?.(applyAutoSizerInfoDict);
+    }
+    AutoSizerInfoDict.clear();
 }
 
 export function loadSizerOptions(sizer: Ui_Interfaces_IUiComponent.IUiComponent, skinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {
@@ -155,6 +173,9 @@ export function checkAndAddAutoSizerInfo(sizer: Ui_Interfaces_IUiComponent.IUiCo
 export function deleteAutoSizerInfo(sizerInfo: Ui_Interfaces_IUiSizerInfo.IUiSizerInfo): void {
     AutoSizerInfoDict.delete(sizerInfo);
 }
+export function flushAutoSizer(): void {
+    applyAutoSizerInfoDict();
+}
 function applyAutoSizerInfoDict(): void {
     if (!AutoSizerInfoDict.size) {
         return;
@@ -288,15 +309,23 @@ function updateSize({ sizer, parentWidth, widthOptions, parentHeight, heightOpti
     const cosValue          = Math.cos(rotationInRadian);
     const sinValue          = Math.sin(rotationInRadian);
     let maxWidth1 = aabbWidth == null  ? undefined : Math.abs(aabbWidth / cosValue);
-    (maxWidth1 != null) && (isNaN(maxWidth1)) && (maxWidth1 = Infinity);
+    if ((maxWidth1 != null) && (isNaN(maxWidth1))) {
+        maxWidth1 = Infinity;
+    }
     let maxWidth2 = aabbHeight == null ? undefined : Math.abs(aabbHeight / sinValue);
-    (maxWidth2 != null) && (isNaN(maxWidth2)) && (maxWidth2 = Infinity);
+    if ((maxWidth2 != null) && (isNaN(maxWidth2))) {
+        maxWidth2 = Infinity;
+    }
     const maxWidth = ((maxWidth1 == null) && (maxWidth2 == null)) ? undefined : Math.min(maxWidth1 ?? Infinity, maxWidth2 ?? Infinity);
 
     let maxHeight1 = aabbWidth == null  ? undefined : Math.abs(aabbWidth / (-sinValue));
-    (maxHeight1 != null) && (isNaN(maxHeight1)) && (maxHeight1 = Infinity);
+    if ((maxHeight1 != null) && (isNaN(maxHeight1))) {
+        maxHeight1 = Infinity;
+    }
     let maxHeight2 = aabbHeight == null ? undefined : Math.abs(aabbHeight / cosValue);
-    (maxHeight2 != null) && (isNaN(maxHeight2)) && (maxHeight2 = Infinity);
+    if ((maxHeight2 != null) && (isNaN(maxHeight2))) {
+        maxHeight2 = Infinity;
+    }
     const maxHeight = ((maxHeight1 == null) && (maxHeight2 == null)) ? undefined : Math.min(maxHeight1 ?? Infinity, maxHeight2 ?? Infinity);
 
     if (maxWidth == null) {

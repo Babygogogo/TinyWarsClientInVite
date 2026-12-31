@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import ts from "typescript";
 
-const fakeInternalPath = fileURLToPath(new URL("../src/internal.ts", import.meta.url));
+const fakeInternalPath = fileURLToPath(new URL("../src/internalBoard.ts", import.meta.url));
 
 function transpileTs(filename) {
     return ts.transpileModule(readFileSync(filename, "utf8"), {
@@ -134,7 +134,7 @@ async function loadEgretEngine() {
 
     async function resolve(specifier, parent) {
         let filename = path.resolve(path.dirname(parent.identifier), specifier);
-        if (filename.endsWith(".js") && !filename.endsWith("internal.js")) {
+        if (filename.endsWith(".js") && !filename.endsWith("internalBoard.js")) {
             filename = filename.slice(0, -3) + ".ts";
         }
         return getModule(filename);

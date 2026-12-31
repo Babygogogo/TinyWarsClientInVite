@@ -2,7 +2,7 @@ import {
     Ui_Utils_UiHelpers,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiAabbParams,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export class UiAabbCache {
     private _params?    : Ui_Types_UiAabbParams.UiAabbParams;

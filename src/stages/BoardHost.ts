@@ -7,27 +7,37 @@ import {
     Geometries_Constants,
     Graphics_Constants,
     Graphics_Utils,
+    Helpers_Compatibility,
+    Helpers_PointerInput,
     Logger,
     Notifications_Dispatcher,
+    type Notifications_Mapping,
+    Stages_BoardRuntime,
     Stages_EgretHost,
     Stages_StageManager,
     Tween_Executor,
     type Ui_Interfaces_IUiLayer,
+    Ui_Utils_UiSizerHelpers,
     UiBridges_BoardCameraBridge,
     UiBridges_CanvasSurfaceBridge,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export interface BoardHostRuntimeAdapter {
-    ensureBoardReady            : () => Promise<unknown>;
-    acquireRenderLease          : (owner: string) => () => void;
-    getSceneLayer               : () => Ui_Interfaces_IUiLayer.IUiLayer | null;
-    getStageSize                : () => { width: number; height: number } | null;
-    getCanvasBoundingClientRect : () => DOMRect | null;
-    addStageResizeListener      : (callback: () => void) => () => void;
-    addZoomableMovedListener    : (callback: () => void) => () => void;
-    addTransformChangedListener : (callback: () => void) => () => void;
-    animateFadeIn               : (view: BaseWar_View_WarView.WarView) => void;
-    cancelFadeIn                : (view: BaseWar_View_WarView.WarView) => void;
+    ensureBoardReady                 : () => Promise<unknown>;
+    acquireRenderLease               : (owner: string) => () => void;
+    getSceneLayer                    : () => Ui_Interfaces_IUiLayer.IUiLayer | null;
+    getStageSize                     : () => { width: number; height: number } | null;
+    getCanvasBoundingClientRect      : () => DOMRect | null;
+    addStageResizeListener           : (callback: () => void) => () => void;
+    addZoomableMovedListener         : (callback: () => void) => () => void;
+    addTransformChangedListener      : (callback: () => void) => () => void;
+    animateFadeIn                    : (view: BaseWar_View_WarView.WarView) => void;
+    cancelFadeIn                     : (view: BaseWar_View_WarView.WarView) => void;
+    isPc?                            : () => boolean;
+    getMouseStagePoint?              : () => { x: number; y: number } | null;
+    addPointerMoveListener?          : (callback: (stageX: number, stageY: number) => void) => () => void;
+    addMousePositionClearedListener? : (callback: () => void) => () => void;
+    flushAutoSizer?                  : () => void;
 }
 
 const FADE_IN_DURATION_MS = 1000;
@@ -88,6 +98,22 @@ const _defaultRuntimeAdapter: BoardHostRuntimeAdapter = {
     cancelFadeIn : view => {
         Tween_Executor.Executor.removeTweens(view);
     },
+    isPc               : () => Helpers_Compatibility.isPc,
+    getMouseStagePoint : () => {
+        const x = Helpers_PointerInput.getMouseX();
+        const y = Helpers_PointerInput.getMouseY();
+        return ((x != null) && (y != null)) ? { x : x, y : y } : null;
+    },
+    addPointerMoveListener : callback => Notifications_Dispatcher.addEventListener(
+        "PointerGlobalMove",
+        (data: Notifications_Mapping.PointerGlobalMovePayload) => {
+            callback(data.stageX, data.stageY);
+        },
+    ),
+    addMousePositionClearedListener : callback => Helpers_PointerInput.addMousePositionClearedListener(callback),
+    flushAutoSizer                  : () => {
+        Ui_Utils_UiSizerHelpers?.flushAutoSizer?.();
+    },
 };
 
 let _runtimeAdapter                : BoardHostRuntimeAdapter = _defaultRuntimeAdapter;
@@ -118,6 +144,37 @@ function _applyCurrentSafeAreaToView(warView: BaseWar_View_WarView.WarView): voi
     }
 }
 
+function _syncHoveredGridFromStagePoint(stageX: number, stageY: number): void {
+    const isPc = _runtimeAdapter.isPc?.() ?? Helpers_Compatibility.isPc;
+    if ((!isPc) || (_mountedWar == null) || (_mountedWarView == null)) {
+        UiBridges_BoardCameraBridge.setHoveredGridIndex(null);
+        return;
+    }
+    UiBridges_BoardCameraBridge.setHoveredGridIndex(
+        UiBridges_BoardCameraBridge.stagePointToGrid(stageX, stageY),
+    );
+}
+
+function _syncHoveredGridFromCurrentMouse(): void {
+    const isPc = _runtimeAdapter.isPc?.() ?? Helpers_Compatibility.isPc;
+    if ((!isPc) || (_mountedWar == null) || (_mountedWarView == null)) {
+        UiBridges_BoardCameraBridge.setHoveredGridIndex(null);
+        return;
+    }
+    const point = _runtimeAdapter.getMouseStagePoint?.() ?? null;
+    if (point == null) {
+        UiBridges_BoardCameraBridge.setHoveredGridIndex(null);
+        return;
+    }
+    UiBridges_BoardCameraBridge.setHoveredGridIndex(
+        UiBridges_BoardCameraBridge.stagePointToGrid(point.x, point.y),
+    );
+}
+
+function _onMousePositionCleared(): void {
+    UiBridges_BoardCameraBridge.setHoveredGridIndex(null);
+}
+
 function _onStageResize(): void {
     const warView = _mountedWarView;
     const insets  = UiBridges_BoardCameraBridge.getSafeAreaInsets();
@@ -132,18 +189,22 @@ function _onStageResize(): void {
         }
     }
     UiBridges_BoardCameraBridge.notifyCameraChanged();
+    _syncHoveredGridFromCurrentMouse();
 }
 
 function _onCameraSignal(): void {
     UiBridges_BoardCameraBridge.notifyCameraChanged();
+    _syncHoveredGridFromCurrentMouse();
 }
 
 function _attachCameraListeners(): void {
     _detachCameraListeners();
-    const removeResize    = _runtimeAdapter.addStageResizeListener(_onStageResize);
-    const removeMoved     = _runtimeAdapter.addZoomableMovedListener(_onCameraSignal);
-    const removeTransform = _runtimeAdapter.addTransformChangedListener(_onCameraSignal);
-    let isDetached        = false;
+    const removeResize       = _runtimeAdapter.addStageResizeListener(_onStageResize);
+    const removeMoved        = _runtimeAdapter.addZoomableMovedListener(_onCameraSignal);
+    const removeTransform    = _runtimeAdapter.addTransformChangedListener(_onCameraSignal);
+    const removePointerMove  = _runtimeAdapter.addPointerMoveListener?.(_syncHoveredGridFromStagePoint);
+    const removeMouseCleared = _runtimeAdapter.addMousePositionClearedListener?.(_onMousePositionCleared);
+    let isDetached           = false;
     _detachCameraListenersFn = () => {
         if (isDetached) {
             return;
@@ -152,6 +213,8 @@ function _attachCameraListeners(): void {
         removeResize();
         removeMoved();
         removeTransform();
+        removePointerMove?.();
+        removeMouseCleared?.();
     };
 }
 
@@ -269,6 +332,7 @@ function _unmountCurrentView(): void {
     UiBridges_CanvasSurfaceBridge.setBoardActive(false);
 
     if (view == null) {
+        UiBridges_BoardCameraBridge.setHoveredGridIndex(null);
         return;
     }
 
@@ -278,6 +342,7 @@ function _unmountCurrentView(): void {
             layer.removeUiChild(view);
         }
     }
+    UiBridges_BoardCameraBridge.setHoveredGridIndex(null);
     UiBridges_BoardCameraBridge.notifyCameraChanged();
 }
 
@@ -304,7 +369,8 @@ async function _mountWarAsync(war: BaseWar_Model_War.War, generation: number): P
         return;
     }
 
-    const warView    = war.getView();
+    const rawWarView = war.getView();
+    const warView    = rawWarView != null ? Stages_BoardRuntime.asConcreteWarView(rawWarView) : null;
     const sceneLayer = _runtimeAdapter.getSceneLayer();
     if ((warView == null) || (sceneLayer == null)) {
         _targetWar = null;
@@ -324,6 +390,7 @@ async function _mountWarAsync(war: BaseWar_Model_War.War, generation: number): P
     _attachCameraListeners();
     _runtimeAdapter.animateFadeIn(warView);
     UiBridges_BoardCameraBridge.notifyCameraChanged();
+    _syncHoveredGridFromCurrentMouse();
 }
 
 function _syncActiveWar(entry: AppSessions_NavigationTypes.ActiveWarEntry | null): void {
@@ -370,6 +437,54 @@ export function install(): () => void {
 
     _syncActiveWar(AppSessions_ActiveWarStore.getActiveWar());
     return uninstall;
+}
+
+export interface BoardCameraSnapshot {
+    readonly war          : BaseWar_Model_War.War;
+    readonly transformId  : Geometries_Constants.BoardViewTransformId;
+    readonly contentScale : number;
+    readonly contentX     : number;
+    readonly contentY     : number;
+    readonly stageWidth   : number;
+    readonly stageHeight  : number;
+}
+
+export function captureCameraSnapshot(): BoardCameraSnapshot | null {
+    if ((_mountedWar == null) || (_mountedWarView == null)) {
+        return null;
+    }
+    const state = _mountedWarView.getCameraState();
+    return Object.freeze({
+        war          : _mountedWar,
+        transformId  : state.transformId,
+        contentScale : state.contentScale,
+        contentX     : state.contentX,
+        contentY     : state.contentY,
+        stageWidth   : state.stageWidth,
+        stageHeight  : state.stageHeight,
+    });
+}
+
+export function restoreCameraSnapshot(snapshot: BoardCameraSnapshot | null): boolean {
+    if (
+        (snapshot == null)
+        || (_mountedWar !== snapshot.war)
+        || (_mountedWarView == null)
+        || (_mountedWarView.getBoardViewTransformId() !== snapshot.transformId)
+    ) {
+        return false;
+    }
+    const container = _mountedWarView.getFieldContainer();
+    if (container == null) {
+        return false;
+    }
+    _runtimeAdapter.flushAutoSizer?.();
+    container.setContentScale(snapshot.contentScale, true);
+    container.setContentX(snapshot.contentX, true);
+    container.setContentY(snapshot.contentY, true);
+    UiBridges_BoardCameraBridge.notifyCameraChanged();
+    _syncHoveredGridFromCurrentMouse();
+    return true;
 }
 
 export function getMountedWar(): BaseWar_Model_War.War | null {

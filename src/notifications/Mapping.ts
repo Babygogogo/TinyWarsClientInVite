@@ -4,9 +4,11 @@ import {
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwCursor,
     type BaseWar_Model_War,
-    type Helpers_PointerInput,
+    type MapEditor_Models_MeWar,
     type PlayerRules_Constants,
     type Players_Player,
+    type ReplayWar_Model_RwWar,
+    type SinglePlayerWars_War,
     type Tiles_Tile,
     type Units_Unit,
 } from "../internal.ts";
@@ -93,7 +95,6 @@ import type { S as MsgCommonGetServerStatusS } from "../proto/schema/CommonProto
 import type { S as MsgCommonHeartbeatS } from "../proto/schema/CommonProto/NetMessage/MsgCommonHeartbeat/S.ts";
 import type { S as MsgCommonLatestConfigVersionS } from "../proto/schema/CommonProto/NetMessage/MsgCommonLatestConfigVersion/S.ts";
 import type { S as MsgGmAddUserMedalS } from "../proto/schema/CommonProto/NetMessage/MsgGmAddUserMedal/S.ts";
-import type { S as MsgGmDeleteSpmAllScoreAndReplayS } from "../proto/schema/CommonProto/NetMessage/MsgGmDeleteSpmAllScoreAndReplay/S.ts";
 import type { S as MsgGmSetUserPrivilegeS } from "../proto/schema/CommonProto/NetMessage/MsgGmSetUserPrivilege/S.ts";
 import type { S as MsgLbMrwGetRankIndexS } from "../proto/schema/CommonProto/NetMessage/MsgLbMrwGetRankIndex/S.ts";
 import type { S as MsgLbSpmOverallGetRankInfoS } from "../proto/schema/CommonProto/NetMessage/MsgLbSpmOverallGetRankInfo/S.ts";
@@ -147,7 +148,6 @@ import type { S as MsgMmDeleteRedundantWarEventS } from "../proto/schema/CommonP
 import type { S as MsgMmDeleteWarRuleS } from "../proto/schema/CommonProto/NetMessage/MsgMmDeleteWarRule/S.ts";
 import type { S as MsgMmGetReviewingMapsS } from "../proto/schema/CommonProto/NetMessage/MsgMmGetReviewingMaps/S.ts";
 import type { S as MsgMmrDeleteRoomByServerS } from "../proto/schema/CommonProto/NetMessage/MsgMmrDeleteRoomByServer/S.ts";
-import type { S as MsgMmReloadAllMapsS } from "../proto/schema/CommonProto/NetMessage/MsgMmReloadAllMaps/S.ts";
 import type { S as MsgMmReviewMapS } from "../proto/schema/CommonProto/NetMessage/MsgMmReviewMap/S.ts";
 import type { S as MsgMmrGetBannedNormalMapIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgMmrGetBannedNormalMapIdArray/S.ts";
 import type { S as MsgMmrGetBootTimerDaysRangeS } from "../proto/schema/CommonProto/NetMessage/MsgMmrGetBootTimerDaysRange/S.ts";
@@ -167,6 +167,7 @@ import type { S as MsgMmSetWarRuleAvailabilityS } from "../proto/schema/CommonPr
 import type { S as MsgMmSetWarRuleFixedTileThemeS } from "../proto/schema/CommonProto/NetMessage/MsgMmSetWarRuleFixedTileTheme/S.ts";
 import type { S as MsgMmSetWarRuleNameS } from "../proto/schema/CommonProto/NetMessage/MsgMmSetWarRuleName/S.ts";
 import type { S as MsgMmSubmitMapSimpleDialogueS } from "../proto/schema/CommonProto/NetMessage/MsgMmSubmitMapSimpleDialogue/S.ts";
+import type { S as MsgMpwCommonBroadcastGameStartS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonBroadcastGameStart/S.ts";
 import type { S as MsgMpwCommonContinueWarS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonContinueWar/S.ts";
 import type { S as MsgMpwCommonGetHalfwayReplayDataS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonGetHalfwayReplayData/S.ts";
 import type { S as MsgMpwCommonGetJoinedMpwIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonGetJoinedMpwIdArray/S.ts";
@@ -292,9 +293,25 @@ import type { S as MsgUserSetShowMedalIdArrayS } from "../proto/schema/CommonPro
 import type { S as MsgUserSilentLoginS } from "../proto/schema/CommonProto/NetMessage/MsgUserSilentLogin/S.ts";
 import type { S as MsgUserVerifyEmailS } from "../proto/schema/CommonProto/NetMessage/MsgUserVerifyEmail/S.ts";
 
+export type PointerGlobalMovePayload = {
+    pointerId    : number;
+    stageX       : number;
+    stageY       : number;
+    wheelValue   : number | undefined;
+    lastHover    : unknown;
+    currentHover : unknown;
+    lastPress    : unknown;
+    currentPress : unknown;
+    rawEvent     : PointerEvent | WheelEvent | undefined;
+    dispatcher   : unknown;
+};
+
 export type Mapping = {
     GameShown: undefined;
     GameHidden: undefined;
+
+    LobbyBadgeUpdated: undefined;
+    AutoTourneyRegistrationNotifiedChanged: undefined;
 
     NetworkConnected: undefined;
     NetworkDisconnected: undefined;
@@ -317,7 +334,7 @@ export type Mapping = {
     UserSettingsIsSetPathModeChanged: undefined;
     UserSettingsCanAcceptNotFollowingMessagesChanged: undefined;
 
-    PointerGlobalMove: Helpers_PointerInput.PointerUnifiedEventData;
+    PointerGlobalMove: PointerGlobalMovePayload;
     MouseWheel: { num: number };
     MouseRightButtonClicked: PointerEvent;
     ZoomableContentsMoved: undefined;
@@ -376,7 +393,7 @@ export type Mapping = {
         prevStateId : ActionPlanners_Constants.StateId;
         stateId     : ActionPlanners_Constants.StateId;
     };
-    ActionPlannerMovePathChanged: undefined;
+    ActionPlannerMovePathChanged: { war: BaseWar_Model_War.War };
 
     BwProduceUnitPanelOpened: undefined;
     BwProduceUnitPanelClosed: undefined;
@@ -396,6 +413,12 @@ export type Mapping = {
     WarOperationNormalExecuted: undefined;
 
     SpwRetractStateLoaded: undefined;
+    SpwAiPausedChanged: { war: SinglePlayerWars_War.War; isPaused: boolean };
+    BwVisionTeamIndexChanged: { war: BaseWar_Model_War.War; visionTeamIndex: number | null };
+    RwShowAllUnitsChanged: { war: ReplayWar_Model_RwWar.RwWar; isShowAllUnits: boolean };
+    ActionPlannerPreviewFilterChanged: { war: BaseWar_Model_War.War };
+    BwDamagePreviewSettingsChanged: { war: BaseWar_Model_War.War };
+    BwPersistentTextChanged: { war: BaseWar_Model_War.War };
 
     ReplayAutoReplayChanged: undefined;
     ReplayTick: undefined;
@@ -411,6 +434,10 @@ export type Mapping = {
     MeWarRuleWarEventIdArrayChanged: undefined;
     MeWarRuleTaskObjectiveIdArrayChanged: undefined;
     MeWarRuleMapSimpleDialogueIdArrayChanged: undefined;
+    MeDrawerCheckpointChanged: { war: MapEditor_Models_MeWar.MeWar };
+    MeDrawerPasteDataChanged: { war: MapEditor_Models_MeWar.MeWar };
+    MeDrawerSymmetryChanged: { war: MapEditor_Models_MeWar.MeWar };
+    MeMapModifiedChanged: { war: MapEditor_Models_MeWar.MeWar; isModified: boolean };
     RuleEditor_PlayerRuleChanged: { playerIndex: number, ruleType: PlayerRules_Constants.RuleTypeId };
 
     MeMapSimpleDialogueChanged: undefined;
@@ -526,7 +553,6 @@ export type Mapping = {
 
     MsgMmAddIgnoredReviewingMap: { msg: MsgMmAddIgnoredReviewingMapS };
     MsgMmSetWarRuleAvailability: { msg: MsgMmSetWarRuleAvailabilityS };
-    MsgMmReloadAllMaps: { msg: MsgMmReloadAllMapsS };
     MsgMmSetMapEnabled: { msg: MsgMmSetMapEnabledS };
     MsgMmGetReviewingMaps: { msg: MsgMmGetReviewingMapsS };
     MsgMmReviewMap: { msg: MsgMmReviewMapS };
@@ -700,6 +726,7 @@ export type Mapping = {
 
     MsgMpwCommonGetJoinedMpwIdArray: { msg: MsgMpwCommonGetJoinedMpwIdArrayS };
     MsgMpwCommonGetWarTimestamp: { msg: MsgMpwCommonGetWarTimestampS };
+    MsgMpwCommonBroadcastGameStart: { msg: MsgMpwCommonBroadcastGameStartS };
     MsgMpwCommonContinueWarFailed: { msg: MsgMpwCommonContinueWarS };
     MsgMpwCommonContinueWar: { msg: MsgMpwCommonContinueWarS };
     MsgMpwCommonSyncWar: { msg: MsgMpwCommonSyncWarS };
@@ -741,7 +768,6 @@ export type Mapping = {
     MsgSpmValidateSrw: { msg: MsgSpmValidateSrwS };
     MsgSpmGetReplayData: { msg: MsgSpmGetReplayDataS };
 
-    MsgGmDeleteSpmAllScoreAndReplay: { msg: MsgGmDeleteSpmAllScoreAndReplayS };
     MsgGmAddUserMedal: { msg: MsgGmAddUserMedalS };
 
     MsgLbSpmOverallGetTopDataArray: { msg: MsgLbSpmOverallGetTopDataArrayS };

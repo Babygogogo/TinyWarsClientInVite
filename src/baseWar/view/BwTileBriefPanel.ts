@@ -1,11 +1,10 @@
 import {
     ActionPlanners_Constants,
-    Destructions_Utils,
+    BaseWar_Model_BwHudHelpers,
     GamePanels_Dict,
     GamePanels_Manager,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    Notifications_Dispatcher,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Tiles_TileViewBox,
@@ -13,7 +12,6 @@ import {
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiPanel,
-    Units_Unit,
     WarTypes_Constants,
     WarTypes_Utils,
     type BaseWar_Model_War,
@@ -227,22 +225,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.B0535),
                         war          : war,
                         callback     : unitData => {
-                            const unitMap = war.getUnitMap();
-                            if (unitMap.getUnitOnMap(gridIndex)) {
-                                Destructions_Utils.destroyUnitOnMap(war, gridIndex, false);
-                            }
-
-                            const unitId        = unitMap.getNextUnitId();
-                            const unit          = new Units_Unit.Unit(true);
-                            unitData.setUnitId(unitId);
-                            unitData.setGridIndex(gridIndex.toProto());
-                            unit.init(unitData, war.getGcData());
-                            unit.startRunning(war);
-                            unit.flushDataToView();
-                            unitMap.setUnitOnMap(unit);
-                            unitMap.setNextUnitId(unitId + 1);
-                            war.updateTilesAndUnitsOnVisibilityChanged(false);
-                            Notifications_Dispatcher.dispatch("BwUnitChanged", { gridIndex : gridIndex });
+                            BaseWar_Model_BwHudHelpers.cheatAddUnitOnMap(war, gridIndex, unitData);
                         },
                     });
                 },

@@ -1,5 +1,4 @@
 import {
-    ActionPlanners_ActionPlannerView,
     ActionPlanners_Constants,
     ActionPlanners_States_ChoosingCoActiveSkillTarget,
     ActionPlanners_States_ChoosingTileProductionTarget,
@@ -59,6 +58,7 @@ import {
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
     UiBridges_AppUiBridge,
+    UiBridges_BoardViewFactory,
     Units_Constants,
     Users_Model,
     Utils_ClientErrorCode,
@@ -81,7 +81,7 @@ import {
 import { MovePath } from "../proto/schema/CommonProto/Structure/MovePath.ts";
 
 export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlanner {
-    private readonly _view                      = new ActionPlanners_ActionPlannerView.ActionPlannerView();
+    private readonly _view                      : ActionPlanners_IActionPlannerView.IActionPlannerView = UiBridges_BoardViewFactory.requireFactory().createActionPlannerView();
 
     private _war?                               : BaseWar_Model_War.War;
     private _mapSize?                           : AuxiliaryTypes_MapSize.MapSize;
@@ -660,7 +660,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
     }
     public setMovePath(movePath: AuxiliaryTypes_MovePathNode.MovePathNode[]): void {
         this._movePath = movePath;
-        Notifications_Dispatcher.dispatch("ActionPlannerMovePathChanged");
+        Notifications_Dispatcher.dispatch("ActionPlannerMovePathChanged", { war : this.getWar() });
     }
     public getMovePath(): AuxiliaryTypes_MovePathNode.MovePathNode[] {
         return this._movePath;
@@ -867,11 +867,17 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         return this._isIgnoreAllyForPreviewAttack;
     }
     public setIsIgnoreAllyForPreviewingAttackableArea(isIgnore: boolean): void {
+        if (this._isIgnoreAllyForPreviewAttack === isIgnore) {
+            return;
+        }
         this._isIgnoreAllyForPreviewAttack = isIgnore;
 
         if (this.getStateId() === ActionPlanners_Constants.StateId.PreviewingUnitAttackableArea) {
             this._resetAreaForPreviewingAttackableArea();
             this.updateView();
+        }
+        if (this._war != null) {
+            Notifications_Dispatcher.dispatch("ActionPlannerPreviewFilterChanged", { war : this._war });
         }
     }
 
@@ -879,11 +885,17 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         return this._isIgnoreEnemyForPreviewAttack;
     }
     public setIsIgnoreEnemyForPreviewingAttackableArea(isIgnore: boolean): void {
+        if (this._isIgnoreEnemyForPreviewAttack === isIgnore) {
+            return;
+        }
         this._isIgnoreEnemyForPreviewAttack = isIgnore;
 
         if (this.getStateId() === ActionPlanners_Constants.StateId.PreviewingUnitAttackableArea) {
             this._resetAreaForPreviewingAttackableArea();
             this.updateView();
+        }
+        if (this._war != null) {
+            Notifications_Dispatcher.dispatch("ActionPlannerPreviewFilterChanged", { war : this._war });
         }
     }
 
@@ -941,11 +953,17 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         return this._isIgnoreEnemyForPreviewMove;
     }
     public setIsIgnoreEnemyForPreviewingMovableArea(isIgnore: boolean): void {
+        if (this._isIgnoreEnemyForPreviewMove === isIgnore) {
+            return;
+        }
         this._isIgnoreEnemyForPreviewMove = isIgnore;
 
         if (this.getStateId() === ActionPlanners_Constants.StateId.PreviewingUnitMovableArea) {
             this.resetAreaForPreviewingMovableArea();
             this.updateView();
+        }
+        if (this._war != null) {
+            Notifications_Dispatcher.dispatch("ActionPlannerPreviewFilterChanged", { war : this._war });
         }
     }
 

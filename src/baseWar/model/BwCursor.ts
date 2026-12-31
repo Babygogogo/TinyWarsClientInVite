@@ -1,6 +1,6 @@
 import {
     type Notifications_Mapping,
-    BaseWar_View_BwCursorView,
+    UiBridges_BoardViewFactory,
     AuxiliaryTypes_GridIndex,
     ReplayWar_Model_RwWarBase,
     type BaseWar_Model_War,
@@ -18,7 +18,7 @@ export class BwCursor {
     private _previousGridIndex  : AuxiliaryTypes_GridIndex.GridIndex | null = null;
     private _mapSize?           : AuxiliaryTypes_MapSize.MapSize;
     private _isMovableByTouches = true;
-    private readonly _view      = new BaseWar_View_BwCursorView.BwCursorView();
+    private readonly _view      : UiBridges_BoardViewFactory.IBoardCursorView = UiBridges_BoardViewFactory.requireFactory().createCursorView();
 
     private _war?               : BaseWar_Model_War.War;
 
@@ -92,7 +92,7 @@ export class BwCursor {
         return this._war;
     }
 
-    public getView(): BaseWar_View_BwCursorView.BwCursorView {
+    public getView(): UiBridges_BoardViewFactory.IBoardCursorView {
         return this._view;
     }
     public updateView(): void {

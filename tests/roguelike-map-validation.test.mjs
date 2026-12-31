@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Map/MapRawData.ts', import.meta.url)))
@@ -128,7 +129,7 @@ const runtime = (async () => {
 })()
 
 function loadGameConfig(internal, FullConfig, version = 'C0000000') {
-  const bytes = readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url))
+  const bytes = readGameConfigBytes(version)
   return new internal.GameConfigs_GameConfig.GameConfig(version, FullConfig.decode(bytes))
 }
 
@@ -590,7 +591,7 @@ test('RLW difficulty rule helpers resolve, initialize, and toggle 1-4 rules clea
 function makeCustomTalentGameConfig({ internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg }) {
   const { EnergyTypeId } = internal.Cos_Constants
   const { RarityId } = internal.RogueLike_Constants
-  const bytes = readFileSync(new URL('../src/assets/resource/config/FullConfigC0000000.bin', import.meta.url))
+  const bytes = readGameConfigBytes('C0000000')
   const fullConfig = FullConfig.decode(bytes)
   fullConfig.setCoBasic([
     CoBasicCfg.fromJson({ coId: 0, coCategoryId: 0, name: '(No CO)', coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 0, maxBoardCount: 0, isEnabled: true, isEnabledForRlw: true }),

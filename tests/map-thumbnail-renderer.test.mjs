@@ -824,3 +824,237 @@ test('MapThumbnailRenderer keeps returned URL live when maxEntries is 0 and clea
     manifest.resetForTest()
   }
 })
+
+test('MapThumbnailRenderer lease API protects active URLs across LRU overflow, clearCache, backfill eviction, zero-cache, ephemeral maps, concurrency, and backend swap', async () => {
+  const env = await loadRendererEnv()
+  const { renderer, manifest, graphicsConstants, unitsConstants } = env
+  const gameConfig = makeFakeGameConfig(unitsConstants)
+  const opts = {
+    resolutionId: graphicsConstants.TextureResolutionId.Dor,
+    version: graphicsConstants.TextureVersionId.V0,
+  }
+
+  // Part 1: LRU skip, all-active non-infinite loop, idempotent release, backfill eviction, deferred clearCache revoke
+  const fb = createFakeBackend()
+  renderer.setBackendForTest(fb.backend)
+  renderer.setMaxCacheEntries(1)
+  try {
+    const map1 = makeFakeMapRawData({ normalMapId: 101, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const map2 = makeFakeMapRawData({ normalMapId: 102, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const map3 = makeFakeMapRawData({ normalMapId: 103, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+
+    const lease1a = await renderer.acquireMapRawDataThumbnail(map1, gameConfig, undefined, opts)
+    const lease1b = await renderer.acquireMapRawDataThumbnail(map1, gameConfig, undefined, opts)
+    assert.ok(lease1a && lease1b)
+    assert.equal(lease1a.url, lease1b.url)
+    assert.equal(Object.isFrozen(lease1a), true)
+    assert.equal(renderer.getActiveLeaseCount(lease1a.url), 2)
+    assert.equal(renderer.getActiveLeaseCount(), 2)
+
+    // LRU overflow skips leased map1 (cache temporarily exceeds maxEntries=1 without looping).
+    const lease2 = await renderer.acquireMapRawDataThumbnail(map2, gameConfig, undefined, opts)
+    assert.ok(lease2)
+    assert.deepEqual(toPlain(renderer.getCacheStats()), { size: 2, maxEntries: 1 })
+    assert.deepEqual(fb.revokedUrls, [])
+
+    // Double release of lease1a is strictly idempotent and must not drop lease1b.
+    lease1a.release()
+    lease1a.release()
+    assert.equal(renderer.getActiveLeaseCount(lease1a.url), 1)
+    assert.deepEqual(fb.revokedUrls, [])
+
+    // Releasing lease1b drops map1 to 0 and triggers backfill eviction since cache.size (2) > maxEntries (1).
+    lease1b.release()
+    assert.equal(renderer.getActiveLeaseCount(lease1a.url), 0)
+    assert.deepEqual(fb.revokedUrls, [lease1a.url])
+    assert.deepEqual(toPlain(renderer.getCacheStats()), { size: 1, maxEntries: 1 })
+
+    // Insert unleased map3 while map2 is leased -> protected from self-eviction so render* returns a live URL.
+    const res3 = await renderer.renderMapRawDataThumbnail(map3, gameConfig, undefined, opts)
+    assert.ok(res3)
+    assert.deepEqual(toPlain(renderer.getCacheStats()), { size: 2, maxEntries: 1 })
+    assert.equal(fb.revokedUrls.includes(res3.url), false)
+
+    // clearCache() revokes unleased map3 immediately and defers leased map2 until release().
+    renderer.clearCache()
+    assert.deepEqual(toPlain(renderer.getCacheStats()), { size: 0, maxEntries: 1 })
+    assert.deepEqual(fb.revokedUrls, [lease1a.url, res3.url])
+
+    lease2.release()
+    assert.deepEqual(fb.revokedUrls, [lease1a.url, res3.url, lease2.url])
+    assert.equal(renderer.getActiveLeaseCount(), 0)
+  } finally {
+    renderer.resetForTest()
+  }
+
+  // Part 2: maxEntries === 0 and ephemeral leases revoke on final release; unleased render* stays live
+  const fbZero = createFakeBackend()
+  renderer.setBackendForTest(fbZero.backend)
+  renderer.setMaxCacheEntries(0)
+  try {
+    const mapZ = makeFakeMapRawData({ normalMapId: 104, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const leaseZ = await renderer.acquireMapRawDataThumbnail(mapZ, gameConfig, undefined, { ...opts, cacheKey: 'zero-lease' })
+    assert.ok(leaseZ)
+    assert.equal(fbZero.revokedUrls.length, 0)
+    leaseZ.release()
+    assert.deepEqual(fbZero.revokedUrls, [leaseZ.url])
+
+    const unleasedZ = await renderer.renderMapRawDataThumbnail(mapZ, gameConfig, undefined, { ...opts, cacheKey: 'zero-render' })
+    assert.ok(unleasedZ)
+    assert.equal(fbZero.revokedUrls.includes(unleasedZ.url), false)
+
+    const eph = makeFakeMapRawData({ width: 1, height: 1, tiles: [makeFakeTile()] })
+    const ephLease = await renderer.acquireMapRawDataThumbnail(eph, gameConfig, undefined, opts)
+    assert.ok(ephLease)
+    assert.equal(ephLease.key, '')
+    assert.equal(fbZero.revokedUrls.includes(ephLease.url), false)
+    ephLease.release()
+    assert.equal(fbZero.revokedUrls.includes(ephLease.url), true)
+  } finally {
+    renderer.resetForTest()
+  }
+
+  // Part 3: Concurrent acquire* dedup, acquireWarDataThumbnail, and zero-TOCTOU clearCache + backend swap
+  const gate = createDeferred()
+  const fbConcurrent = createFakeBackend({
+    beforeConvertToBlob: () => gate.promise,
+  })
+  const fbOther = createFakeBackend()
+  const stubInternal = new Proxy(env.internal, {
+    get(target, prop) {
+      if (prop === 'GameConfigs_Provider') {
+        return { getGameConfig: async () => gameConfig }
+      }
+      return target[prop]
+    },
+  })
+  const compiled = ts.transpileModule(
+    readFileSync(path.join(srcDir, 'visualAssets/MapThumbnailRenderer.ts'), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const ctx = {
+    exports: {},
+    console,
+    URL,
+    require(specifier) {
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return stubInternal
+    },
+  }
+  vm.runInNewContext(compiled, ctx)
+  const warRenderer = ctx.exports
+  warRenderer.setBackendForTest(fbConcurrent.backend)
+  try {
+    const war = makeFakeWarData({ warId: 500, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const pA = warRenderer.acquireWarDataThumbnail(war, false, undefined, { ...opts, cacheKey: 'war-lease' })
+    const pB = warRenderer.acquireWarDataThumbnail(war, false, undefined, { ...opts, cacheKey: 'war-lease' })
+    gate.resolve()
+    const [lA, lB] = await Promise.all([pA, pB])
+    assert.ok(lA && lB)
+    assert.equal(lA.url, lB.url)
+    assert.equal(fbConcurrent.createdCanvases.length, 1)
+    assert.equal(warRenderer.getActiveLeaseCount(lA.url), 2)
+
+    // Swapping backend calls clearCache() -> defers revoke on ORIGINAL backend (fbConcurrent), not fbOther.
+    warRenderer.setBackendForTest(fbOther.backend)
+    assert.deepEqual(fbConcurrent.revokedUrls, [])
+    assert.deepEqual(fbOther.revokedUrls, [])
+    lA.release()
+    assert.deepEqual(fbConcurrent.revokedUrls, [])
+    lB.release()
+    assert.deepEqual(fbConcurrent.revokedUrls, [lA.url])
+    assert.deepEqual(fbOther.revokedUrls, [])
+
+    // Retain helper on render* result and empty string no-op
+    const rendered = await warRenderer.renderMapRawDataThumbnail(
+      makeFakeMapRawData({ normalMapId: 201, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] }),
+      gameConfig,
+      undefined,
+      opts,
+    )
+    const releaseEmpty = warRenderer.retainThumbnail('')
+    releaseEmpty()
+    const releaseRetainedObj = warRenderer.retainThumbnail(rendered)
+    const releaseRetainedUrl = warRenderer.retainThumbnail(rendered.url)
+    assert.equal(warRenderer.getActiveLeaseCount(rendered.url), 2)
+    warRenderer.clearCache()
+    assert.deepEqual(fbOther.revokedUrls, [])
+    releaseRetainedObj()
+    assert.deepEqual(fbOther.revokedUrls, [])
+    releaseRetainedUrl()
+    assert.deepEqual(fbOther.revokedUrls, [rendered.url])
+
+    // Immediate clearCache() right after cache-hit acquire* must not revoke before release()
+    const cachedMap = makeFakeMapRawData({ normalMapId: 202, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const primed = await warRenderer.renderMapRawDataThumbnail(cachedMap, gameConfig, undefined, opts)
+    const hitPromise = warRenderer.acquireMapRawDataThumbnail(cachedMap, gameConfig, undefined, opts)
+    warRenderer.clearCache()
+    const hitLease = await hitPromise
+    assert.equal(hitLease.url, primed.url)
+    assert.equal(fbOther.revokedUrls.includes(primed.url), false)
+    hitLease.release()
+    assert.equal(fbOther.revokedUrls.includes(primed.url), true)
+
+    // resetForTest() revokes leased pending URLs and ignores stale post-reset release()
+    const resetMap = makeFakeMapRawData({ normalMapId: 203, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const resetLease = await warRenderer.acquireMapRawDataThumbnail(resetMap, gameConfig, undefined, opts)
+    warRenderer.resetForTest()
+    assert.equal(fbOther.revokedUrls.includes(resetLease.url), true)
+    assert.equal(warRenderer.getActiveLeaseCount(), 0)
+    resetLease.release()
+    assert.equal(warRenderer.getActiveLeaseCount(), 0)
+
+    // In-flight clearCache() during acquireMapRawDataThumbnail (keyed and ephemeral) resolves null without leaking blob URLs.
+    const inFlightGate = createDeferred()
+    const bothEnteredBlob = createDeferred()
+    let enteredBlobCount = 0
+    const fbInFlight = createFakeBackend({
+      beforeConvertToBlob: () => {
+        if (++enteredBlobCount === 2) {
+          bothEnteredBlob.resolve()
+        }
+        return inFlightGate.promise
+      },
+    })
+    warRenderer.setBackendForTest(fbInFlight.backend)
+    const keyedInFlightMap = makeFakeMapRawData({ normalMapId: 204, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const keyedInFlightPromise = warRenderer.acquireMapRawDataThumbnail(keyedInFlightMap, gameConfig, undefined, { ...opts, cacheKey: 'inflight-clear-keyed' })
+    const ephInFlightMap = makeFakeMapRawData({ width: 1, height: 1, tiles: [makeFakeTile()] })
+    const ephInFlightPromise = warRenderer.acquireMapRawDataThumbnail(ephInFlightMap, gameConfig, undefined, opts)
+    await bothEnteredBlob.promise
+    assert.equal(fbInFlight.createdCanvases.length, 2)
+    warRenderer.clearCache()
+    inFlightGate.resolve()
+    const [keyedInFlightResult, ephInFlightResult] = await Promise.all([keyedInFlightPromise, ephInFlightPromise])
+    assert.equal(keyedInFlightResult, null)
+    assert.equal(ephInFlightResult, null)
+    assert.deepEqual(fbInFlight.createdUrls, [])
+    assert.deepEqual(fbInFlight.revokedUrls, [])
+    assert.equal(warRenderer.getActiveLeaseCount(), 0)
+
+    // setMaxCacheEntries(0) shrink while leased defers eviction/revoke until each lease releases.
+    const fbShrink = createFakeBackend()
+    warRenderer.setBackendForTest(fbShrink.backend)
+    warRenderer.setMaxCacheEntries(2)
+    const shrinkMap1 = makeFakeMapRawData({ normalMapId: 205, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const shrinkMap2 = makeFakeMapRawData({ normalMapId: 206, modifiedTime: 1, width: 1, height: 1, tiles: [makeFakeTile()] })
+    const shrinkLease1 = await warRenderer.acquireMapRawDataThumbnail(shrinkMap1, gameConfig, undefined, opts)
+    const shrinkLease2 = await warRenderer.acquireMapRawDataThumbnail(shrinkMap2, gameConfig, undefined, opts)
+    assert.ok(shrinkLease1 && shrinkLease2)
+    assert.deepEqual(toPlain(warRenderer.getCacheStats()), { size: 2, maxEntries: 2 })
+    warRenderer.setMaxCacheEntries(0)
+    assert.deepEqual(fbShrink.revokedUrls, [])
+    assert.deepEqual(toPlain(warRenderer.getCacheStats()), { size: 2, maxEntries: 0 })
+    shrinkLease1.release()
+    assert.deepEqual(fbShrink.revokedUrls, [shrinkLease1.url])
+    assert.deepEqual(toPlain(warRenderer.getCacheStats()), { size: 1, maxEntries: 0 })
+    shrinkLease2.release()
+    assert.deepEqual(fbShrink.revokedUrls, [shrinkLease1.url, shrinkLease2.url])
+    assert.deepEqual(toPlain(warRenderer.getCacheStats()), { size: 0, maxEntries: 0 })
+    assert.equal(warRenderer.getActiveLeaseCount(), 0)
+  } finally {
+    warRenderer.resetForTest()
+    renderer.resetForTest()
+    manifest.resetForTest()
+  }
+})

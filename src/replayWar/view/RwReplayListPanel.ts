@@ -24,12 +24,11 @@ import {
     Lang_Utils,
     Numbers_Utils,
     Helpers_GameFlow,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
+    UiBridges_AppUiBridge,
     Timer_TimerModel,
     type ReplayWar_Types,
 } from "../../internalLegacy.ts";
@@ -82,10 +81,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnPrevPage,    callback : this._onTouchedBtnPrevPage },
             { ui : this._btnNextPage,    callback : this._onTouchedBtnNextPage },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listReplay.setItemRendererClass(ReplayRenderer);
@@ -136,10 +131,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
     private _onTouchedBtnSearch(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwSearchReplayPanel, {
@@ -149,17 +141,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _onTouchedBtnNextStep(): Promise<void> {
         const replayId = this._getSelectedReplayId();
         if (replayId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
+                if (data) {
+                    await Helpers_GameFlow.gotoReplayWar(data, replayId);
+                }
             });
-
-            const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
-            if (data) {
-                Helpers_GameFlow.gotoReplayWar(data, replayId);
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-            }
         }
     }
     private async _onTouchedBtnPrevPage(): Promise<void> {
@@ -284,7 +274,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const replayId = this._getSelectedReplayId();
             this._tabSettings.updatePageData(0, await this._createDataForCommonWarMapInfoPage());
             this._tabSettings.updatePageData(1, await this._createDataForCommonWarPlayerInfoPage());
-            this._tabSettings.updatePageData(2, (replayId == null ? null : { replayId }) as ReplayWar_View_RwReplayWarInfoPage.OpenData);
+            this._tabSettings.updatePageData(2, (replayId == null ? null : { replayId : replayId }) as ReplayWar_View_RwReplayWarInfoPage.OpenData);
         }
     }
     private _updateBtnNextStep(): void {

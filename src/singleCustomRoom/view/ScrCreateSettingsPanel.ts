@@ -22,9 +22,7 @@ import {
     Helpers_GameFlow,
     GameModes_Constants,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
     SinglePlayerMode_Model_SpmProxy,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     WarRules_Utils_CommonData,
@@ -64,10 +62,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgSpmCreateScw",                 callback : this._onNotifyMsgSpmCreateScw },
             { type : "WarCreator_SaveSlotIndexChanged",     callback : this._onNotifyScrCreateWarSaveSlotChanged },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
     }
@@ -97,13 +91,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ScrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.goBack();
     }
     private async _onTouchedBtnConfirm(): Promise<void> {
         const openData = this.getOpenData();

@@ -69,6 +69,13 @@ export interface BoardCameraAdapter {
 
 export type CameraChangedListener = (snapshot: BoardCameraSnapshot) => void;
 
+export interface BoardHoverSnapshot {
+    readonly gridIndex : AuxiliaryTypes_GridIndex.GridIndex | null;
+    readonly revision  : number;
+}
+
+export type HoverChangedListener = (snapshot: BoardHoverSnapshot) => void;
+
 const _ZERO_PADDING: StagePadding = Object.freeze({
     left   : 0,
     right  : 0,
@@ -76,11 +83,20 @@ const _ZERO_PADDING: StagePadding = Object.freeze({
     bottom : 0,
 });
 
+const _EMPTY_HOVER_SNAPSHOT: BoardHoverSnapshot = Object.freeze({
+    gridIndex : null,
+    revision  : 0,
+});
+
 let _adapter                 : BoardCameraAdapter | null = null;
 let _safeAreaInsets          : SafeAreaInsets | null = null;
+let _emptySnapshot           : BoardCameraSnapshot | null = null;
 let _lastPublishedSnapshot   : BoardCameraSnapshot | null = null;
+let _lastReadSnapshot        : BoardCameraSnapshot | null = null;
 let _lastPublishedCanvasRect : Rect2D | null = null;
+let _hoverSnapshot           : BoardHoverSnapshot = _EMPTY_HOVER_SNAPSHOT;
 const _listeners             = new Set<CameraChangedListener>();
+const _hoverListeners        = new Set<HoverChangedListener>();
 
 function _sanitizeNonNegative(value: number): number {
     return Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -108,17 +124,20 @@ function _isValidCanvasRect(rect: { left: number; top: number; width: number; he
         && _isPositiveFinite(rect.height);
 }
 
-function _buildEmptySnapshot(): BoardCameraSnapshot {
-    return Object.freeze({
-        isReady       : false,
-        stageWidth    : 0,
-        stageHeight   : 0,
-        contentScale  : 1,
-        contentX      : 0,
-        contentY      : 0,
-        transformId   : Geometries_Constants.BoardViewTransformId.Identity,
-        safeAreaStage : _ZERO_PADDING,
-    });
+function _getEmptySnapshot(): BoardCameraSnapshot {
+    if (_emptySnapshot == null) {
+        _emptySnapshot = Object.freeze({
+            isReady       : false,
+            stageWidth    : 0,
+            stageHeight   : 0,
+            contentScale  : 1,
+            contentX      : 0,
+            contentY      : 0,
+            transformId   : Geometries_Constants.BoardViewTransformId.Identity,
+            safeAreaStage : _ZERO_PADDING,
+        });
+    }
+    return _emptySnapshot;
 }
 
 function _freezePadding(padding: StagePadding): StagePadding {
@@ -181,7 +200,7 @@ function _isRectEqual(a: Rect2D | null, b: Rect2D | null): boolean {
 function _computeSnapshot(): BoardCameraSnapshot {
     const adapter = _adapter;
     if ((adapter == null) || (!adapter.isReady())) {
-        return _buildEmptySnapshot();
+        return _getEmptySnapshot();
     }
 
     const stageSize        = adapter.getStageSize();
@@ -219,14 +238,16 @@ function _applySafeAreaToAdapter(adapter: BoardCameraAdapter): void {
 
 export function bindAdapter(adapter: BoardCameraAdapter | null): void {
     _adapter = adapter;
-    if ((_adapter != null) && _adapter.isReady() && (_safeAreaInsets != null)) {
-        _applySafeAreaToAdapter(_adapter);
+    if (adapter == null) {
+        setHoveredGridIndex(null);
+    } else if (adapter.isReady() && (_safeAreaInsets != null)) {
+        _applySafeAreaToAdapter(adapter);
     }
     notifyCameraChanged();
 }
 
 export function notifyCameraChanged(): void {
-    const previousSnapshot   = _lastPublishedSnapshot ?? _buildEmptySnapshot();
+    const previousSnapshot   = _lastPublishedSnapshot ?? _getEmptySnapshot();
     const previousCanvasRect = _lastPublishedCanvasRect;
     const nextSnapshot       = _computeSnapshot();
     const nextCanvasRect     = _readCanvasRect();
@@ -236,6 +257,7 @@ export function notifyCameraChanged(): void {
     }
 
     _lastPublishedSnapshot   = nextSnapshot;
+    _lastReadSnapshot        = nextSnapshot;
     _lastPublishedCanvasRect = nextCanvasRect;
 
     for (const listener of Array.from(_listeners)) {
@@ -247,9 +269,14 @@ export function notifyCameraChanged(): void {
 
 export function getCameraSnapshot(): BoardCameraSnapshot {
     const current = _computeSnapshot();
+    if ((_lastReadSnapshot != null) && _isSnapshotEqual(_lastReadSnapshot, current)) {
+        return _lastReadSnapshot;
+    }
     if ((_lastPublishedSnapshot != null) && _isSnapshotEqual(_lastPublishedSnapshot, current)) {
+        _lastReadSnapshot = _lastPublishedSnapshot;
         return _lastPublishedSnapshot;
     }
+    _lastReadSnapshot = current;
     return current;
 }
 
@@ -264,6 +291,58 @@ export function subscribeCameraChanged(listener: CameraChangedListener): () => v
         isUnsubscribed = true;
         _listeners.delete(listener);
     };
+}
+
+export function getHoverSnapshot(): BoardHoverSnapshot {
+    return _hoverSnapshot;
+}
+
+export function subscribeHoverChanged(listener: HoverChangedListener): () => void {
+    _hoverListeners.add(listener);
+
+    let isUnsubscribed = false;
+    return () => {
+        if (isUnsubscribed) {
+            return;
+        }
+        isUnsubscribed = true;
+        _hoverListeners.delete(listener);
+    };
+}
+
+export function setHoveredGridIndex(
+    gridIndex: AuxiliaryTypes_GridIndex.GridIndex | null,
+): BoardHoverSnapshot {
+    const normalized = (gridIndex != null)
+        && Number.isFinite(gridIndex.getX())
+        && Number.isFinite(gridIndex.getY())
+        ? gridIndex
+        : null;
+    const prev = _hoverSnapshot.gridIndex;
+    if ((prev == null) && (normalized == null)) {
+        return _hoverSnapshot;
+    }
+    if ((prev != null) && (normalized != null) && prev.checkIsEqual(normalized)) {
+        return _hoverSnapshot;
+    }
+
+    let clonedGrid: AuxiliaryTypes_GridIndex.GridIndex | null = null;
+    if (normalized != null) {
+        clonedGrid = new AuxiliaryTypes_GridIndex.GridIndex(normalized.getX(), normalized.getY());
+        Object.freeze(clonedGrid);
+    }
+    const next: BoardHoverSnapshot = Object.freeze({
+        gridIndex : clonedGrid,
+        revision  : _hoverSnapshot.revision + 1,
+    });
+    _hoverSnapshot = next;
+
+    for (const listener of Array.from(_hoverListeners)) {
+        if (_hoverListeners.has(listener)) {
+            listener(next);
+        }
+    }
+    return next;
 }
 
 export function setSafeAreaInsets(insets: SafeAreaInsets | null): void {
@@ -446,9 +525,12 @@ export function gridToViewportRect(gridIndex: AuxiliaryTypes_GridIndex.GridIndex
     };
 }
 
-export function viewportToGrid(clientX: number, clientY: number): AuxiliaryTypes_GridIndex.GridIndex | null {
+export function stagePointToGrid(
+    stageX : number,
+    stageY : number,
+): AuxiliaryTypes_GridIndex.GridIndex | null {
     const adapter = _adapter;
-    if ((adapter == null) || (!adapter.isReady())) {
+    if ((adapter == null) || (!adapter.isReady()) || (!Number.isFinite(stageX)) || (!Number.isFinite(stageY))) {
         return null;
     }
 
@@ -463,12 +545,7 @@ export function viewportToGrid(clientX: number, clientY: number): AuxiliaryTypes
         return null;
     }
 
-    const stagePoint = viewportPointToStage(clientX, clientY);
-    if (stagePoint == null) {
-        return null;
-    }
-
-    const localPoint = adapter.stageToLocalPoint(stagePoint);
+    const localPoint = adapter.stageToLocalPoint({ x : stageX, y : stageY });
     if (!_isValidPoint(localPoint)) {
         return null;
     }
@@ -486,6 +563,14 @@ export function viewportToGrid(clientX: number, clientY: number): AuxiliaryTypes
         mapSize,
         transformId,
     );
+}
+
+export function viewportToGrid(clientX: number, clientY: number): AuxiliaryTypes_GridIndex.GridIndex | null {
+    const stagePoint = viewportPointToStage(clientX, clientY);
+    if (stagePoint == null) {
+        return null;
+    }
+    return stagePointToGrid(stagePoint.x, stagePoint.y);
 }
 
 export function focusGrid(
@@ -584,7 +669,11 @@ export function resetBoardViewTransform(): boolean {
 export function resetForTest(): void {
     _adapter                 = null;
     _safeAreaInsets          = null;
+    _emptySnapshot           = null;
     _lastPublishedSnapshot   = null;
+    _lastReadSnapshot        = null;
     _lastPublishedCanvasRect = null;
+    _hoverSnapshot           = _EMPTY_HOVER_SNAPSHOT;
     _listeners.clear();
+    _hoverListeners.clear();
 }

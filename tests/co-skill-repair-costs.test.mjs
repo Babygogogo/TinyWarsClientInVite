@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const loader = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
@@ -79,7 +80,7 @@ const runtime = (async () => {
   }
 
   const { FullConfig, CoSkillCfg, SelfUnitCommonAttributes, SelfTileCommonAttributes } = proto
-  const raw = FullConfig.decode(readFileSync(new URL('../src/assets/resource/config/FullConfigD0000000.bin', import.meta.url)))
+  const raw = FullConfig.decode(readGameConfigBytes('D0000000'))
   const gameConfig = new internal.GameConfigs_GameConfig.GameConfig('D0000000', raw)
   return { internal, gameConfig, raw, FullConfig, CoSkillCfg, SelfUnitCommonAttributes, SelfTileCommonAttributes }
 })()

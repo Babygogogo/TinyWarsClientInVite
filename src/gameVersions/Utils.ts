@@ -1,5 +1,6 @@
 import {
     GameVersions_Constants,
+    Helpers_AppEnv,
     Helpers_Misc,
     type GameVersions_Types,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -9,5 +10,5 @@ export function getGameEssentialConfig(version: GameVersions_Constants.TypeName)
     return GameVersions_Constants.ConfigDict.get(version);
 }
 export function getCurrentGameEssentialConfig(): GameVersions_Types.GameVersionConfig {
-    return Helpers_Misc.getExisted(getGameEssentialConfig(window.GAME_VERSION));
+    return Helpers_Misc.getExisted(getGameEssentialConfig(Helpers_AppEnv.getGameVersion()));
 }

@@ -8,9 +8,9 @@ import {
     GamePanels_Manager,
     Tween_Executor,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Lang_Utils,
     GameModes_Constants,
-    MultiPlayerRooms_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
@@ -72,11 +72,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnMode,            callback : this._onTouchedBtnMode },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onMsgMfrGetRoomPlayerInfo },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
     }
     protected override async _doApplyOpenData(): Promise<void> {
@@ -87,34 +85,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Mrr");
     }
     private _onTouchedBtnSinglePlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Spm");
     }
     private _onTouchedBtnCreateRoom(): void {
         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0198));
     }
     private _onTouchedBtnJoinRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        // PanelHelpers.open(PanelHelpers.PanelDict.MfrJoinRoomListPanel, { filter: null });
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwJoinRoomListPanel, { preferredRoomType : MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr, filter : null });
+        Helpers_GameFlow.openMpwJoinRoomList("Mfr");
     }
     private _onTouchedBtnMyRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+        Helpers_GameFlow.openMpwMyRoomList();
     }
     private _onTouchedBtnContinueWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyWarListPanel, void 0);
+        Helpers_GameFlow.openMpwMyWarList();
     }
     private _onTouchedBtnHelp(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
@@ -132,18 +118,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnContinueWar();
         this._updateBtnMode();
         this._updateBtnRanking();
         this._updateBtnMultiPlayer();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onMsgMfrGetRoomPlayerInfo(): void {
         this._updateBtnMyRoom();
-        this._updateBtnMultiPlayer();
     }
 
     ////////////////////////////////////////////////////////////////////////////////

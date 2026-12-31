@@ -73,7 +73,7 @@ export class RequestingUnitDive implements ActionPlanners_States_IState.IState {
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitDive);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitDive(
+            void SinglePlayerWars_LocalGateway.reqUnitDive(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

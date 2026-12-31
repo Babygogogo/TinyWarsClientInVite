@@ -1,6 +1,7 @@
 import {
     AppSessions_AuthUserStore,
     AppSessions_DomainReadModelRegistry,
+    AppSessions_UserSettingsController,
     AutoTourneys_Constants,
     AuxiliaryTypes_CachedDataAccessor,
     AuxiliaryTypes_ReadResource,
@@ -9,11 +10,13 @@ import {
     GameVersions_Constants,
     GameVersions_Utils,
     Graphics_Constants,
+    Helpers_AppEnv,
     Helpers_Collection,
     Helpers_Compatibility,
     Helpers_Misc,
     Lang_TextType,
     LocalData_Storage,
+    Networks_Manager,
     Notifications_Dispatcher,
     Sounds_Constants,
     UiBridges_AppUiBridge,
@@ -21,7 +24,6 @@ import {
     Users_Proxy,
     Utils_ClientErrorCode,
     WarTypes_Constants,
-    WatchWar_Model_WwProxy,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Notifications_Mapping,
 } from "../internal.ts";
@@ -32,6 +34,7 @@ import type { S as UserCompleteAccountResponse } from "../proto/schema/CommonPro
 import type { S as UserGetBriefInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetBriefInfo/S.ts";
 import type { S as UserGetOnlineStateResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineState/S.ts";
 import type { S as UserGetPublicInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetPublicInfo/S.ts";
+import type { S as UserLoginBySessionTokenResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLoginBySessionToken/S.ts";
 import type { S as UserLoginResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
 import type { S as UserModifyFavoriteReplayIdArrayResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserModifyFavoriteReplayIdArray/S.ts";
 import type { S as UserRequestEmailVerificationCodeResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserRequestEmailVerificationCode/S.ts";
@@ -41,6 +44,7 @@ import type { S as UserSetDiscordInfoResponse } from "../proto/schema/CommonProt
 import type { S as UserSetMapEditorAutoSaveTimeResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetMapEditorAutoSaveTime/S.ts";
 import type { S as UserSetMapRatingResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetMapRating/S.ts";
 import type { S as UserSetNicknameResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetNickname/S.ts";
+import type { S as UserSetPasswordResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetPassword/S.ts";
 import type { S as UserSetRelationResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetRelation/S.ts";
 import type { S as UserSetSceneBgmSettingsResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSceneBgmSettings/S.ts";
 import type { S as UserSetSettingsResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSettings/S.ts";
@@ -64,21 +68,68 @@ import type { UserMpwStatistics } from "../proto/schema/CommonProto/User/UserWar
 let _isLoggedIn                 = false;
 let _selfInfo                   : UserSelfInfo | null = null;
 let _selfAccount                : string | null = null;
-let _selfPassword               : string | null = null;
 let _selfSilentLoginToken       : string | null = null;
+let _activeSessionToken         : string | null = null;
+let _activeSessionExpireTime    : number | null = null;
+let _activeSessionIsPersistent  = false;
+const ROTATED_SESSION_GUARD_MS                                                    = 2_000;
+let _rotatedSessionGuardCleanup : (() => void) | null                             = null;
+let _rotatedSessionGuardTimerId : ReturnType<typeof globalThis.setTimeout> | null = null;
 const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
-        reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
+        maxBatchSize : 16,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetPublicInfoArray(userIdArray),
+            data => {
+                const map = new Map<number, UserPublicInfo>();
+                for (const info of data.getInfoArray()) {
+                    const userId = info.getUserId();
+                    if (userId != null) {
+                        map.set(userId, info);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 const _userBriefInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserBriefInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
-        reqData : (userId: number) => Users_Proxy.reqUserGetBriefInfo(userId),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetBriefInfoArray(userIdArray),
+            data => {
+                const map = new Map<number, UserBriefInfo>();
+                for (const info of data.getInfoArray()) {
+                    const userId = info.getUserId();
+                    if (userId != null) {
+                        map.set(userId, info);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 const _userOnlineStateController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
-        reqData        : userId => Users_Proxy.reqUserGetOnlineState(userId),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetOnlineStateArray(userIdArray),
+            data => {
+                const map = new Map<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>();
+                for (const item of data.getInfoArray()) {
+                    const userId = item.getUserId();
+                    if (userId != null) {
+                        map.set(userId, Object.freeze({
+                            isOnline              : !!item.getIsOnline(),
+                            lastActivityTimestamp : item.getLastActivityTime() ?? 0,
+                        }));
+                    }
+                }
+                return map;
+            },
+        ),
         dataExpireTime : 5,
     }),
     normalizeData : state => state == null ? null : Object.freeze({ ...state }),
@@ -102,6 +153,7 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "Users_Model.UserOnlineStateResource",
     "public",
     _userOnlineStateController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function init(): void {
@@ -112,18 +164,28 @@ export function init(): void {
 }
 
 function _getProjectedTextureVersion(): Graphics_Constants.TextureVersionId {
-    if ((typeof window !== "undefined") && (GameVersions_Utils.getGameEssentialConfig(window.GAME_VERSION) != null)) {
+    if (GameVersions_Utils.getGameEssentialConfig(Helpers_AppEnv.getGameVersion()) != null) {
         return getSelfSettingsTextureVersion();
     }
     return getSelfSettings()?.getUnitAndTileTextureVersion() ?? Graphics_Constants.TextureVersionId.V0;
 }
 
-function _syncAuthUserStore(forceBumpRevision = false): void {
+function _syncAuthUserStore(): void {
     const selfInfo        = getSelfInfo();
     const selfComplexInfo = getSelfUserComplexInfo();
     const privilege       = getSelfUserPrivilege();
     const rawDiscordInfo  = getSelfDiscordInfo();
     const rawOpacity      = getSelfSettingsOpacitySettings();
+    const mapRatings      : AppSessions_AuthUserStore.AuthUserMapRatingSnapshot[] = [];
+    for (const item of selfComplexInfo?.getUserMapRatingArray() ?? []) {
+        const normalMapId = item.getNormalMapId();
+        if (normalMapId != null) {
+            mapRatings.push({
+                normalMapId : normalMapId,
+                rating      : item.getRating() ?? null,
+            });
+        }
+    }
 
     AppSessions_AuthUserStore.applyProjection({
         auth : {
@@ -139,7 +201,12 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
             unverifiedEmailAddress        : selfComplexInfo?.getUnverifiedEmailAddress() ?? null,
             emailVerificationEndTimestamp : selfComplexInfo?.getEmailVerificationEndTimestamp() ?? null,
             showMedalIdArray              : getSelfShowMedalIdArray(),
-            discordInfo                   : rawDiscordInfo == null
+            ownMedalArray                 : (selfComplexInfo?.getUserMedalInfo()?.getOwnMedalArray() ?? []).map(item => ({
+                medalId         : item.getMedalId(),
+                obtainTimestamp : item.getObtainTimestamp(),
+                expireTimestamp : item.getExpireTimestamp() ?? null,
+            })),
+            discordInfo : rawDiscordInfo == null
                 ? null
                 : {
                     discordId                   : rawDiscordInfo.getDiscordId() ?? null,
@@ -149,6 +216,8 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
                 },
         },
         privileges : {
+            canLogin               : !!privilege?.getCanLogin(),
+            canChat                : !!privilege?.getCanChat(),
             isAdmin                : getIsSelfAdmin(),
             isMapCommittee         : getIsSelfMapCommittee(),
             isChangeLogEditor      : !!privilege?.getIsChangeLogEditor(),
@@ -178,21 +247,59 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
                     tileObjectOpacity     : rawOpacity.getTileObjectOpacity() ?? null,
                     unitOpacity           : rawOpacity.getUnitOpacity() ?? null,
                 },
+            coBgmSettings : (getSelfSettings()?.getCoBgmSettings() ?? []).map(item => ({
+                coCategoryId : item.getCoCategoryId() ?? 0,
+                bgmCodeArray : item.getBgmCodeArray(),
+            })),
         },
         relations : {
             followingUserIdArray  : getFollowingUserIdArray() ?? [],
             blockingUserIdArray   : getSelfInfo()?.getUserRelationInfo()?.getBlockingUserIdArray() ?? [],
             favoriteReplayIdArray : getFavoriteReplayIdArray() ?? [],
         },
-        forceBumpRevision : forceBumpRevision,
+        records : {
+            mapRatings    : mapRatings,
+            cawHighScores : (selfComplexInfo?.getUserWarStatistics()?.getCawArray() ?? []).map(item => ({
+                campaignId          : item.getCampaignId(),
+                campaignMapId       : item.getCampaignMapId(),
+                campaignMapRevision : item.getCampaignMapRevision(),
+                configVersion       : item.getConfigVersion() ?? ``,
+                highScore           : item.getHighScore() ?? null,
+            })),
+            canRegisterAutoTourney : checkCanRegisterAutoTourney(),
+        },
     });
+}
+
+export function cleanupLocalTokensForLogoutReason(reason: number | null | undefined): void {
+    if (reason === Users_Constants.LogoutTypeId.AccountBanned) {
+        LocalData_Storage.clearSavedSessionToken();
+        LocalData_Storage.clearSavedSessionAccount();
+        return;
+    }
+
+    if (reason === Users_Constants.LogoutTypeId.AccountCompleted) {
+        LocalData_Storage.clearSilentLoginToken();
+    }
+
+    if (
+        (reason === Users_Constants.LogoutTypeId.PasswordChanged)
+        || (reason === Users_Constants.LogoutTypeId.AccountCompleted)
+        || (reason === Users_Constants.LogoutTypeId.SessionRevoked)
+    ) {
+        const activeToken = _activeSessionToken;
+        if ((activeToken != null) && (LocalData_Storage.getSavedSessionToken() === activeToken)) {
+            LocalData_Storage.clearSavedSessionToken();
+            LocalData_Storage.clearSavedSessionAccount();
+        }
+    }
 }
 
 export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
     _selfAccount = null;
-    setSelfPassword(null);
+    clearActiveSession();
     setSelfSilentLoginToken(null);
     _syncAuthUserStore();
 }
@@ -226,11 +333,95 @@ export function getSelfAccount(): string | null {
     return _selfAccount;
 }
 
-export function setSelfPassword(password: string | null): void {
-    _selfPassword = password;
+function _disarmRotatedSavedSessionGuard(): void {
+    if (_rotatedSessionGuardTimerId != null) {
+        globalThis.clearTimeout(_rotatedSessionGuardTimerId);
+        _rotatedSessionGuardTimerId = null;
+    }
+    const cleanup = _rotatedSessionGuardCleanup;
+    _rotatedSessionGuardCleanup = null;
+    cleanup?.();
 }
-export function getSelfPassword(): string | null {
-    return _selfPassword;
+
+function _persistAndGuardRotatedSavedSession(sessionToken: string, account: string | null): void {
+    _disarmRotatedSavedSessionGuard();
+    LocalData_Storage.setSavedSessionToken(sessionToken);
+    if (account) {
+        LocalData_Storage.setSavedSessionAccount(account);
+    }
+
+    if ((typeof window === "undefined") || (typeof window.addEventListener !== "function")) {
+        return;
+    }
+
+    const tokenKey   = LocalData_Storage.getSavedSessionTokenStorageKey?.();
+    const accountKey = LocalData_Storage.getSavedSessionAccountStorageKey?.();
+    if ((tokenKey == null) || (accountKey == null)) {
+        return;
+    }
+
+    const onStorage = (event: StorageEvent): void => {
+        if (
+            (!_isLoggedIn)
+            || (_activeSessionToken !== sessionToken)
+            || (!_activeSessionIsPersistent)
+            || (!LocalData_Storage.getIsRememberSession())
+        ) {
+            _disarmRotatedSavedSessionGuard();
+            return;
+        }
+
+        const resolvedAccount = account ?? _selfAccount ?? LocalData_Storage.getSavedSessionAccount();
+        const isEmptyNewValue = (event.newValue == null) || (event.newValue.length === 0);
+        if ((event.key === tokenKey) && (event.oldValue === sessionToken) && isEmptyNewValue) {
+            LocalData_Storage.setSavedSessionToken(sessionToken);
+            if (resolvedAccount) {
+                LocalData_Storage.setSavedSessionAccount(resolvedAccount);
+            }
+        } else if (
+            (event.key === accountKey)
+            && (resolvedAccount != null)
+            && (event.oldValue === resolvedAccount)
+            && isEmptyNewValue
+            && (LocalData_Storage.getSavedSessionToken() === sessionToken)
+        ) {
+            LocalData_Storage.setSavedSessionAccount(resolvedAccount);
+        }
+    };
+
+    window.addEventListener("storage", onStorage);
+    _rotatedSessionGuardCleanup = () => {
+        if (typeof window.removeEventListener === "function") {
+            window.removeEventListener("storage", onStorage);
+        }
+    };
+    const timerId = globalThis.setTimeout(() => {
+        _disarmRotatedSavedSessionGuard();
+    }, ROTATED_SESSION_GUARD_MS);
+    (timerId as unknown as { unref?: () => void })?.unref?.();
+    _rotatedSessionGuardTimerId = timerId;
+}
+
+export function setActiveSession(token: string, expireTime: number | null, isPersistent: boolean): void {
+    _disarmRotatedSavedSessionGuard();
+    _activeSessionToken        = token;
+    _activeSessionExpireTime   = expireTime;
+    _activeSessionIsPersistent = isPersistent;
+}
+export function clearActiveSession(): void {
+    _disarmRotatedSavedSessionGuard();
+    _activeSessionToken        = null;
+    _activeSessionExpireTime   = null;
+    _activeSessionIsPersistent = false;
+}
+export function getActiveSessionToken(): string | null {
+    return _activeSessionToken;
+}
+export function getActiveSessionExpireTime(): number | null {
+    return _activeSessionExpireTime;
+}
+export function getActiveSessionIsPersistent(): boolean {
+    return _activeSessionIsPersistent;
 }
 
 export function getSelfSilentLoginToken(): string | null {
@@ -311,6 +502,62 @@ function setSelfDiscordInfo(discordInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinab
 export function checkHasUserPublicInfo(userId: number): boolean {
     return _userPublicInfoController.hasKey(userId);
 }
+interface UserPublicAndBriefPatch {
+    readonly nickname?         : string;
+    readonly avatarId?         : number;
+    readonly showMedalIdArray? : readonly number[];
+    readonly userPrivilege?    : UserPrivilege;
+}
+
+function _patchCachedUserPublicAndBriefInfo(
+    userId : number | null | undefined,
+    patch  : UserPublicAndBriefPatch,
+): void {
+    if (userId == null) {
+        return;
+    }
+
+    if (_userPublicInfoController.hasKey(userId)) {
+        const cached = UserPublicInfoResource.getSnapshot(userId).data;
+        if (cached != null) {
+            const cloned = cached.clone();
+            if (patch.nickname !== undefined) {
+                cloned.setNickname(patch.nickname);
+            }
+            if (patch.avatarId !== undefined) {
+                cloned.setAvatarId(patch.avatarId);
+            }
+            if (patch.showMedalIdArray !== undefined) {
+                cloned.setShowMedalIdArray([...patch.showMedalIdArray]);
+            }
+            if (patch.userPrivilege !== undefined) {
+                cloned.setUserPrivilege(patch.userPrivilege.clone());
+            }
+            _userPublicInfoController.setData(userId, cloned);
+        }
+    }
+
+    const hasBriefPatch = (patch.nickname !== undefined)
+        || (patch.avatarId !== undefined)
+        || (patch.showMedalIdArray !== undefined);
+    if (hasBriefPatch && _userBriefInfoController.hasKey(userId)) {
+        const cached = UserBriefInfoResource.getSnapshot(userId).data;
+        if (cached != null) {
+            const cloned = cached.clone();
+            if (patch.nickname !== undefined) {
+                cloned.setNickname(patch.nickname);
+            }
+            if (patch.avatarId !== undefined) {
+                cloned.setAvatarId(patch.avatarId);
+            }
+            if (patch.showMedalIdArray !== undefined) {
+                cloned.setShowMedalIdArray([...patch.showMedalIdArray]);
+            }
+            _userBriefInfoController.setData(userId, cloned);
+        }
+    }
+}
+
 export function getUserPublicInfo(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPublicInfo>> {
     return UserPublicInfoResource.load(userId);
 }
@@ -412,16 +659,7 @@ export function setSelfSettingsOpacitySettings(opacitySettings: UserOpacitySetti
     Notifications_Dispatcher.dispatch("UserSettingsOpacitySettingsChanged");
 }
 export function reqTickSelfSettingsUnitOpacity(): void {
-    const unitOpacity = getSelfSettingsOpacitySettings()?.getUnitOpacity();
-    if ((unitOpacity === 100) || (unitOpacity == null)) {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 75 }, coBgmSettings : [] });
-    } else if (unitOpacity === 75) {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 50 }, coBgmSettings : [] });
-    } else if (unitOpacity === 50) {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 0 }, coBgmSettings : [] });
-    } else {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 100 }, coBgmSettings : [] });
-    }
+    void AppSessions_UserSettingsController.tickUnitOpacity();
 }
 function mergeSelfSettingsOpacitySettings(newOpacitySettings: UserOpacitySettings): void {
     const selfSettings = getSelfSettings();
@@ -508,14 +746,11 @@ function setSelfCawHighScore({ configVersion, campaignId, campaignMapId, campaig
         }));
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 
-export function updateOnMsgUserLogin(data: UserLoginResponse): void {
+function _applyLoginSuccessCommon(userSelfInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserSelfInfo>): void {
     setIsLoggedIn(true);
-    setSelfSilentLoginToken(null);
-
-    const userSelfInfo = data.getUserSelfInfo();
     if (userSelfInfo) {
         setSelfInfo(userSelfInfo);
     }
@@ -524,17 +759,43 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
     _updateDocumentTitle();
     Chat_Gateway.reqGetAllMessages();
     Chat_Gateway.reqGetAllReadProgressList();
-    WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
+}
+
+export function updateOnMsgUserLogin(data: UserLoginResponse, isPersistent = false): void {
+    setSelfSilentLoginToken(null);
+
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, isPersistent);
+    }
+
+    _applyLoginSuccessCommon(data.getUserSelfInfo());
+}
+export function updateOnMsgUserLoginBySessionToken(
+    data          : UserLoginBySessionTokenResponse,
+    sessionToken? : string,
+    isPersistent? : boolean,
+): void {
+    const userSelfInfo  = data.getUserSelfInfo();
+    const resolvedToken = sessionToken ?? _activeSessionToken;
+    if (resolvedToken) {
+        setActiveSession(
+            resolvedToken,
+            data.getSessionExpireTime?.() ?? _activeSessionExpireTime,
+            isPersistent ?? _activeSessionIsPersistent,
+        );
+    }
+
+    if (userSelfInfo?.getIsSilentAccount()) {
+        _selfAccount = null;
+    } else {
+        setSelfSilentLoginToken(null);
+    }
+
+    _applyLoginSuccessCommon(userSelfInfo);
 }
 export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
-    setIsLoggedIn(true);
     _selfAccount = null;
-    setSelfPassword(null);
-
-    const userSelfInfo = data.getUserSelfInfo();
-    if (userSelfInfo) {
-        setSelfInfo(userSelfInfo);
-    }
 
     const silentToken = data.getSilentToken();
     if (silentToken) {
@@ -542,11 +803,23 @@ export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void 
         setSelfSilentLoginToken(silentToken);
     }
 
-    _syncAuthUserStore();
-    _updateDocumentTitle();
-    Chat_Gateway.reqGetAllMessages();
-    Chat_Gateway.reqGetAllReadProgressList();
-    WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, false);
+    }
+
+    _applyLoginSuccessCommon(data.getUserSelfInfo());
+}
+export function updateOnMsgUserSetPassword(data: UserSetPasswordResponse): void {
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        const isPersistent = _activeSessionIsPersistent;
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, isPersistent);
+        if (isPersistent && LocalData_Storage.getIsRememberSession()) {
+            const account = _selfAccount ?? LocalData_Storage.getSavedSessionAccount();
+            _persistAndGuardRotatedSavedSession(sessionToken, account);
+        }
+    }
 }
 export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse): void {
     const selfInfo = getSelfInfo();
@@ -557,6 +830,7 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
     const nickname = data.getNickname();
     if (nickname) {
         setSelfNickname(nickname);
+        _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { nickname : nickname });
         _updateDocumentTitle();
     }
 
@@ -564,6 +838,14 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
     if (account) {
         _selfAccount = account;
         LocalData_Storage.setAccount(account);
+    }
+
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, true);
+        if (LocalData_Storage.getIsRememberSession()) {
+            _persistAndGuardRotatedSavedSession(sessionToken, account ?? null);
+        }
     }
 
     setSelfSilentLoginToken(null);
@@ -580,35 +862,19 @@ export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse):
         },
     );
 }
-export function updateOnFailedMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _userOnlineStateController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): void {
     setUserPublicInfo(data.getUserId() ?? 0, data.getUserPublicInfo());
-}
-export function updateOnFailedMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _userPublicInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
 }
 
 export function updateOnMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): void {
     setUserBriefInfo(data.getUserId() ?? 0, data.getUserBriefInfo() ?? null);
 }
-export function updateOnFailedMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _userBriefInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgUserSetNickname(data: UserSetNicknameResponse): void {
-    setSelfNickname(Helpers_Misc.getExisted(data.getNickname()));
+    const nickname = Helpers_Misc.getExisted(data.getNickname());
+    setSelfNickname(nickname);
+    _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { nickname : nickname });
 
     _syncAuthUserStore();
     _updateDocumentTitle();
@@ -619,10 +885,12 @@ export function updateOnMsgUserSetDiscordInfo(data: UserSetDiscordInfoResponse):
 }
 export function updateOnMsgGmSetUserPrivilege(data: GmSetUserPrivilegeResponse): void {
     const userId = data.getUserId() ?? 0;
+    const userPrivilege = data.getUserPrivilege() ?? new UserPrivilege();
     if (userId === getSelfUserId()) {
-        setSelfUserPrivilege(data.getUserPrivilege() ?? new UserPrivilege());
+        setSelfUserPrivilege(userPrivilege);
         _syncAuthUserStore();
     }
+    _patchCachedUserPublicAndBriefInfo(userId, { userPrivilege : userPrivilege });
 }
 export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void {
     const selfSettings  = getSelfSettings();
@@ -640,15 +908,33 @@ export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void 
     const oldUnitMoveAniSpeedMultiplierPct  = getSelfSettingsUnitMoveAniSpeedMultiplierPct();
     const oldCanAcceptNotFollowingMessages  = getSelfSettingsCanAcceptNotFollowingMessages();
     const oldIsScreenVibrationEnabled       = getSelfSettingsIsScreenVibrationEnabled();
-    (newSettings.getIsSetPathMode() != null)                 && (selfSettings.setIsSetPathMode(newSettings.getIsSetPathMode()));
-    (newSettings.getIsShowGridBorder() != null)              && (selfSettings.setIsShowGridBorder(newSettings.getIsShowGridBorder()));
-    (newSettings.getUnitAndTileTextureVersion() != null)     && (selfSettings.setUnitAndTileTextureVersion(newSettings.getUnitAndTileTextureVersion()));
-    (newSettings.getIsAutoScrollMap() != null)               && (selfSettings.setIsAutoScrollMap(newSettings.getIsAutoScrollMap()));
-    (newSettings.getIsUnitFlickeringOnFullEnergy() != null)  && (selfSettings.setIsUnitFlickeringOnFullEnergy(newSettings.getIsUnitFlickeringOnFullEnergy()));
-    (newSettings.getUnitMoveAniSpeedMultiplierPct() != null) && (selfSettings.setUnitMoveAniSpeedMultiplierPct(newSettings.getUnitMoveAniSpeedMultiplierPct()));
-    (newSettings.getIsReplayResultVisible() != null)         && (selfSettings.setIsReplayResultVisible(newSettings.getIsReplayResultVisible()));
-    (newSettings.getCanAcceptNotFollowingMessages() != null) && (selfSettings.setCanAcceptNotFollowingMessages(newSettings.getCanAcceptNotFollowingMessages()));
-    (newSettings.getIsScreenVibrationEnabled() != null)      && (selfSettings.setIsScreenVibrationEnabled(newSettings.getIsScreenVibrationEnabled()));
+    if (newSettings.getIsSetPathMode() != null) {
+        selfSettings.setIsSetPathMode(newSettings.getIsSetPathMode());
+    }
+    if (newSettings.getIsShowGridBorder() != null) {
+        selfSettings.setIsShowGridBorder(newSettings.getIsShowGridBorder());
+    }
+    if (newSettings.getUnitAndTileTextureVersion() != null) {
+        selfSettings.setUnitAndTileTextureVersion(newSettings.getUnitAndTileTextureVersion());
+    }
+    if (newSettings.getIsAutoScrollMap() != null) {
+        selfSettings.setIsAutoScrollMap(newSettings.getIsAutoScrollMap());
+    }
+    if (newSettings.getIsUnitFlickeringOnFullEnergy() != null) {
+        selfSettings.setIsUnitFlickeringOnFullEnergy(newSettings.getIsUnitFlickeringOnFullEnergy());
+    }
+    if (newSettings.getUnitMoveAniSpeedMultiplierPct() != null) {
+        selfSettings.setUnitMoveAniSpeedMultiplierPct(newSettings.getUnitMoveAniSpeedMultiplierPct());
+    }
+    if (newSettings.getIsReplayResultVisible() != null) {
+        selfSettings.setIsReplayResultVisible(newSettings.getIsReplayResultVisible());
+    }
+    if (newSettings.getCanAcceptNotFollowingMessages() != null) {
+        selfSettings.setCanAcceptNotFollowingMessages(newSettings.getCanAcceptNotFollowingMessages());
+    }
+    if (newSettings.getIsScreenVibrationEnabled() != null) {
+        selfSettings.setIsScreenVibrationEnabled(newSettings.getIsScreenVibrationEnabled());
+    }
 
     {
         const opacitySettings = newSettings.getOpacitySettings();
@@ -703,10 +989,12 @@ export function updateOnMsgUserSetMapRating(data: UserSetMapRatingResponse): voi
         }));
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetAvatarId(data: UserSetAvatarIdResponse): void {
-    setSelfAvatarId(Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00));
+    const avatarId = Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00);
+    setSelfAvatarId(avatarId);
+    _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { avatarId : avatarId });
 }
 export function updateOnMsgUserSetMapEditorAutoSaveTime(data: UserSetMapEditorAutoSaveTimeResponse): void {
     setSelfMapEditorAutoSaveTime(data.getTime());
@@ -736,7 +1024,7 @@ export function updateOnMsgUserSetCoBgmSettings(data: UserSetCoBgmSettingsRespon
         }
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetSceneBgmSettings(data: UserSetSceneBgmSettingsResponse): void {
     const selfSettings = getSelfSettings();
@@ -791,7 +1079,9 @@ export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArray
         return;
     }
 
-    selfInfo.createIfNotExistsUserComplexInfo().createIfNotExistsUserMedalInfo().setShowMedalIdArray(data.getShowMedalIdArray());
+    const showMedalIdArray = data.getShowMedalIdArray();
+    selfInfo.createIfNotExistsUserComplexInfo().createIfNotExistsUserMedalInfo().setShowMedalIdArray(showMedalIdArray);
+    _patchCachedUserPublicAndBriefInfo(getSelfUserId(), { showMedalIdArray : showMedalIdArray });
     _syncAuthUserStore();
 }
 export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavoriteReplayIdArrayResponse): void {
@@ -858,6 +1148,14 @@ function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogo
         UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0006);
     } else if (reason === Users_Constants.LogoutTypeId.NetworkFailure) {
         UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0013);
+    } else if (reason === Users_Constants.LogoutTypeId.AccountBanned) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1075);
+    } else if (reason === Users_Constants.LogoutTypeId.PasswordChanged) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1076);
+    } else if (reason === Users_Constants.LogoutTypeId.AccountCompleted) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1077);
+    } else if (reason === Users_Constants.LogoutTypeId.SessionRevoked) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1078);
     }
 
     setIsLoggedIn(false);
@@ -870,7 +1168,7 @@ function _updateDocumentTitle(): void {
     Helpers_Compatibility.setDocumentTitle(nickname == null ? prefix : `${prefix} - ${nickname}`);
 }
 function _getDocumentTitlePrefix(): string {
-    switch (window.GAME_VERSION) {
+    switch (Helpers_AppEnv.getGameVersion()) {
         case GameVersions_Constants.TypeName.Legacy       : return `TW Classic`;
         case GameVersions_Constants.TypeName.Trilogy      : return `TW Tri.`;
         case GameVersions_Constants.TypeName.Test         : return `TW Exp.`;

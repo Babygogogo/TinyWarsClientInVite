@@ -1,12 +1,14 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ChunkSync,
     AuxiliaryTypes_ReadResource,
     GameConfigs_Provider,
     Helpers_Misc,
     Helpers_ProtoSchema_WarSerialization_SerialWar,
     LocalData_Storage,
     Logger,
+    Networks_Manager,
     NormalMap_Model_NormalMapModel,
     ReplayWar_Model_RwProxy,
     ReplayWar_Model_RwWar,
@@ -25,31 +27,82 @@ import { SerialTileMap } from "../../proto/schema/CommonProto/WarSerialization/S
 import { SerialUnitMap } from "../../proto/schema/CommonProto/WarSerialization/SerialUnitMap.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
+export const CATALOG_SYNC_BATCH_SIZE          = 200;
+export const CATALOG_SYNC_MAX_RETRY_COUNT     = 5;
+export const CATALOG_SYNC_RETRY_BASE_DELAY_MS = 1000;
+export const CATALOG_SYNC_RETRY_MAX_DELAY_MS  = 8000;
+
+export type CatalogSyncStatus = AuxiliaryTypes_ChunkSync.ChunkSyncStatus;
+export type CatalogSyncProgressSnapshot = AuxiliaryTypes_ChunkSync.ChunkSyncProgressSnapshot;
+
+const _catalogSyncRunner = AuxiliaryTypes_ChunkSync.createChunkSyncRunner({
+    batchSize        : CATALOG_SYNC_BATCH_SIZE,
+    maxRetryCount    : CATALOG_SYNC_MAX_RETRY_COUNT,
+    retryBaseDelayMs : CATALOG_SYNC_RETRY_BASE_DELAY_MS,
+    retryMaxDelayMs  : CATALOG_SYNC_RETRY_MAX_DELAY_MS,
+});
+
+export const CatalogSyncProgressStore: AuxiliaryTypes_ChunkSync.ReadOnlyChunkSyncProgressStore = _catalogSyncRunner.progressStore;
+
 let _war                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayWar_Model_RwWar.RwWar>;
 
 const _replaySelfRatingController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetSelfRating(replayId),
+        maxBatchSize : 64,
+        fetchBatch   : async (replayIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await ReplayWar_Model_RwProxy.reqReplayGetSelfRatingArray(replayIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const replayId = item.getReplayId();
+                    const rating   = item.getRating();
+                    if ((replayId != null) && (rating != null)) {
+                        map.set(replayId, rating);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 const _replayIdSetController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlySet<number>>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlySet<number>>({
-        reqData : () => ReplayWar_Model_RwProxy.reqReplayGetAllInfoVersions(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await ReplayWar_Model_RwProxy.reqReplayGetAllInfoVersions(),
+            data => new Set(data.getInfoArray().map(v => v.getReplayId() ?? 0)),
+        ),
     }),
     normalizeData : data => data == null ? null : new Set(data),
 });
 const _infoVersionController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqMsgReplayGetInfoVersion(replayId),
+        fetchData : async (replayId: number) => Networks_Manager.mapRpcResult(
+            await ReplayWar_Model_RwProxy.reqMsgReplayGetInfoVersion(replayId),
+            data => data.getInfoVersion() ?? 0,
+        ),
     }),
-});
-/** 只用于保证收到过消息 */
-const _replayInfoArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
-    reqData : () => { /** nothing to do */ },
 });
 const _replayInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, ReplayInfo, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, ReplayInfo>({
-        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetReplayInfo(replayId),
+        maxBatchSize  : CATALOG_SYNC_BATCH_SIZE,
+        batchWindowMs : 12,
+        fetchBatch    : async (replayIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await ReplayWar_Model_RwProxy.reqReplayGetReplayInfoArray(replayIdArray),
+            data => {
+                const map = new Map<number, ReplayInfo>();
+                for (const encodedData of data.getEncodedReplayInfoArray()) {
+                    const replayInfo = ReplayInfo.decode(encodedData);
+                    const replayId   = replayInfo.getReplayId();
+                    if (replayId != null) {
+                        map.set(replayId, replayInfo);
+                    }
+                }
+                return map;
+            },
+        ),
+        onDataFetched : (replayId, data) => data == null
+            ? undefined
+            : LocalData_Storage.StoreMpmFullReplayInfo.setData(replayId, data),
     }),
     getVersion        : (replayId: number) => getInfoVersion(replayId),
     isLocalFresh      : (localData, version) => localData.getInfoVersion() === version,
@@ -59,7 +112,13 @@ const _replayInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResou
 });
 const _replayDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetData(replayId),
+        fetchData : async (replayId: number) => Networks_Manager.mapRpcResult(
+            await ReplayWar_Model_RwProxy.reqReplayGetData(replayId),
+            data => {
+                const encodedWar = data.getEncodedWar();
+                return encodedWar ? SerialWar.decode(encodedWar) : null;
+            },
+        ),
     }),
     readLocal  : (replayId: number) => LocalData_Storage.StoreMpmFullReplayData.getData(replayId),
     writeLocal : (replayId: number, data) => LocalData_Storage.StoreMpmFullReplayData.setData(replayId, data),
@@ -79,17 +138,22 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "ReplayWar_Model_RwModel.ReplayIdSetResource",
     "public",
-    _replayIdSetController,
+    {
+        resource     : _replayIdSetController.resource,
+        abortPending : () => {
+            _catalogSyncRunner.abort();
+            _replayIdSetController.abortPending();
+        },
+        clearMemory  : () => {
+            _catalogSyncRunner.reset();
+            _replayIdSetController.clearMemory();
+        },
+    },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "ReplayWar_Model_RwModel.InfoVersionResource",
     "public",
     _infoVersionController,
-);
-AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
-    "ReplayWar_Model_RwModel._replayInfoArrayAccessor",
-    "public",
-    _replayInfoArrayAccessor,
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "ReplayWar_Model_RwModel.ReplayInfoResource",
@@ -144,13 +208,19 @@ function setReplayData(replayId: number, replayData: SerialWar | null): Promise<
     return Helpers_Misc.getExisted(_replayDataController.setDataAndPersist)(replayId, replayData);
 }
 
-export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfoVersionsResponse): Promise<void> {
-    const existingInfoDict  = await LocalData_Storage.StoreMpmFullReplayInfo.getAllDataDict();
+export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfoVersionsResponse): Promise<Networks_Manager.RpcResult<ReadonlySet<number>>> {
+    const token = _catalogSyncRunner.beginGeneration();
+
+    const existingInfoDict = await LocalData_Storage.StoreMpmFullReplayInfo.getAllDataDict();
+    if (!token.isCurrent()) {
+        return { ok : false, reason : "disconnected" };
+    }
+
     const neededReplayIdSet = new Set<number>();
     const infoArray         = data.getInfoArray();
     for (const info of infoArray) {
-        const replayId      = info.getReplayId() ?? 0;
-        const infoVersion   = info.getInfoVersion() ?? 0;
+        const replayId    = info.getReplayId() ?? 0;
+        const infoVersion = info.getInfoVersion() ?? 0;
         setInfoVersion(replayId, infoVersion);
 
         const existingInfo = existingInfoDict.get(replayId);
@@ -164,24 +234,41 @@ export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfo
         }
     }
 
-    _replayInfoArrayAccessor.invalidate(null, { clearData : true });
-    ReplayWar_Model_RwProxy.reqReplayGetReplayInfoArray([...neededReplayIdSet]);
-    if (!(await _replayInfoArrayAccessor.getData(null))) {
-        return;
+    const idSet   = new Set(infoArray.map(v => v.getReplayId() ?? 0));
+    const syncRes = await _catalogSyncRunner.run(
+        {
+            ids        : [...neededReplayIdSet],
+            fetchChunk : chunk => ReplayWar_Model_RwProxy.reqReplayGetReplayInfoArray(chunk),
+            applyChunk : resData => updateOnMsgReplayGetReplayInfoArray(resData),
+            onComplete : () => {
+                _replayIdSetController.setData(null, idSet);
+            },
+        },
+        token,
+    );
+    if (!syncRes.ok) {
+        return AuxiliaryTypes_ChunkSync.toFailureRpcResult(syncRes);
     }
-
-    _replayIdSetController.setData(null, new Set(infoArray.map(v => v.getReplayId() ?? 0)));
+    return { ok : true, data : idSet };
 }
 
 export async function updateOnMsgReplayGetReplayInfoArray(data: ReplayGetReplayInfoArrayResponse): Promise<void> {
-    const promiseArray: Promise<void>[] = [];
+    const entries: Array<readonly [number, ReplayInfo]> = [];
     for (const encodedData of data.getEncodedReplayInfoArray()) {
         const replayInfo = ReplayInfo.decode(encodedData);
-        promiseArray.push(setReplayInfo(replayInfo.getReplayId(), replayInfo));
+        const replayId   = replayInfo.getReplayId();
+        if (replayId != null) {
+            _replayInfoController.setData(replayId, replayInfo, { persist : false });
+            entries.push([replayId, replayInfo]);
+        }
     }
-    await Promise.all(promiseArray);
-
-    _replayInfoArrayAccessor.setData(null, true);
+    if (entries.length > 0) {
+        try {
+            await LocalData_Storage.StoreMpmFullReplayInfo.setDataBatch(entries);
+        } catch (error) {
+            Logger.warn("RwModel.updateOnMsgReplayGetReplayInfoArray() failed to persist batch.", error);
+        }
+    }
 }
 
 export function updateOnMsgReplayGetInfoVersion(data: ReplayGetInfoVersionResponse): Promise<void> {
@@ -190,33 +277,15 @@ export function updateOnMsgReplayGetInfoVersion(data: ReplayGetInfoVersionRespon
 
     return addReplayId(replayId);  // 没有必要区分这个replay是否应当被缓存，直接统一缓存
 }
-export function updateOnFailedMsgReplayGetInfoVersion(data: ReplayGetInfoVersionResponse): void {
-    const replayId = data.getReplayId();
-    if (replayId != null) {
-        _infoVersionController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgReplayGetReplayInfo(data: ReplayGetReplayInfoResponse): Promise<void> {
     const encodedInfo = data.getEncodedReplayInfo();
     return setReplayInfo(data.getReplayId() ?? 0, encodedInfo == null ? null : ReplayInfo.decode(encodedInfo));
 }
-export function updateOnFailedMsgReplayGetReplayInfo(data: ReplayGetReplayInfoResponse): void {
-    const replayId = data.getReplayId();
-    if (replayId != null) {
-        _replayInfoController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgReplayGetData(data: ReplayGetDataResponse): Promise<void> {
     const encodedWar = data.getEncodedWar();
     return setReplayData(data.getReplayId() ?? 0, encodedWar ? SerialWar.decode(encodedWar) : null);
-}
-export function updateOnFailedMsgReplayGetData(data: ReplayGetDataResponse): void {
-    const replayId = data.getReplayId();
-    if (replayId != null) {
-        _replayDataController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
-    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -228,13 +297,14 @@ export async function loadWar(warData: SerialWar, replayId: number): Promise<Rep
         unloadWar();
     }
 
-    const normalMapId = Helpers_ProtoSchema_WarSerialization_SerialWar.getNormalMapId(warData);
+    const workingWarData = warData.clone();
+    const normalMapId = Helpers_ProtoSchema_WarSerialization_SerialWar.getNormalMapId(workingWarData);
     if (normalMapId != null) {
         const mapRawData    = Helpers_Misc.getExisted(await NormalMap_Model_NormalMapModel.getRawData(normalMapId));
         const unitDataArray = mapRawData.getUnitDataArray();
-        const field         = Helpers_Misc.getExisted(warData.getField());
+        const field         = Helpers_Misc.getExisted(workingWarData.getField());
 
-        warData.setSeedRandomCurrentState(warData.getSeedRandomInitialState()?.clone());
+        workingWarData.setSeedRandomCurrentState(workingWarData.getSeedRandomInitialState()?.clone());
         field.setTileMap(SerialTileMap.fromJson({
             tiles               : mapRawData.getTileDataArray().map(v => v.toJson()),
             tileCustomNameArray : mapRawData.getTileCustomNameArray().map(v => v.toJson()),
@@ -246,26 +316,26 @@ export async function loadWar(warData: SerialWar, replayId: number): Promise<Rep
         }));
     }
     {
-        const settingsForMfw = warData.getSettingsForMfw();
+        const settingsForMfw = workingWarData.getSettingsForMfw();
         if (settingsForMfw) {
             const initialWarData            = Helpers_Misc.getExisted(settingsForMfw.getInitialWarData());
             const seedRandomInitialState    = initialWarData.getSeedRandomInitialState();
-            warData.setRemainingVotesForDraw(initialWarData.getRemainingVotesForDraw());
-            warData.setDrawVoteManager(initialWarData.getDrawVoteManager()?.clone());
-            warData.setWeatherManager(initialWarData.getWeatherManager()?.clone());
-            warData.setWarEventManager(initialWarData.getWarEventManager()?.clone());
-            warData.setPlayerManager(initialWarData.getPlayerManager()?.clone());
-            warData.setTurnManager(initialWarData.getTurnManager()?.clone());
-            warData.setField(initialWarData.getField()?.clone());
-            warData.setSeedRandomInitialState(seedRandomInitialState?.clone());
-            warData.setSeedRandomCurrentState(seedRandomInitialState?.clone());
-            warData.setTaskObjectiveManager(initialWarData.getTaskObjectiveManager()?.clone());
+            workingWarData.setRemainingVotesForDraw(initialWarData.getRemainingVotesForDraw());
+            workingWarData.setDrawVoteManager(initialWarData.getDrawVoteManager()?.clone());
+            workingWarData.setWeatherManager(initialWarData.getWeatherManager()?.clone());
+            workingWarData.setWarEventManager(initialWarData.getWarEventManager()?.clone());
+            workingWarData.setPlayerManager(initialWarData.getPlayerManager()?.clone());
+            workingWarData.setTurnManager(initialWarData.getTurnManager()?.clone());
+            workingWarData.setField(initialWarData.getField()?.clone());
+            workingWarData.setSeedRandomInitialState(seedRandomInitialState?.clone());
+            workingWarData.setSeedRandomCurrentState(seedRandomInitialState?.clone());
+            workingWarData.setTaskObjectiveManager(initialWarData.getTaskObjectiveManager()?.clone());
         }
     }
 
     const war = new ReplayWar_Model_RwWar.RwWar(true);
     war.setReplayId(replayId);
-    war.init(warData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())));
+    war.init(workingWarData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(workingWarData.getSettingsForCommon()?.getConfigVersion())));
     war.startRunning().startRunningView();
     _war = war;
     return _war;
@@ -294,12 +364,6 @@ function setReplaySelfRating(replayId: number, rating: AuxiliaryTypes_AuxiliaryT
 
 export function updateOnMsgReplayGetSelfRating(data: ReplayGetSelfRatingResponse): void {
     setReplaySelfRating(data.getReplayId() ?? 0, data.getRating() ?? null);
-}
-export function updateOnFailedMsgReplayGetSelfRating(data: ReplayGetSelfRatingResponse): void {
-    const replayId = data.getReplayId();
-    if (replayId != null) {
-        _replaySelfRatingController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
-    }
 }
 
 export function updateOnMsgReplaySetSelfRating(data: ReplaySetSelfRatingResponse): void {

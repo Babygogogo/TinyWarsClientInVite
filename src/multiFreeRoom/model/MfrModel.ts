@@ -16,7 +16,9 @@ import {
     Players_Constants,
     MultiFreeRoom_Model_MfrProxy,
     ForceSkins_Constants,
+    Lobby_BadgeController,
     LocalData_Storage,
+    Networks_Manager,
     BootTimers_Constants,
     UiBridges_AppUiBridge,
     type WarSettings_PageDataTypes,
@@ -30,25 +32,59 @@ import type { S as MfrGetRoomStaticInfoResponse } from "../../proto/schema/Commo
 
 const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MfrRoomStaticInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MfrRoomStaticInfo>({
-        reqData : (roomId: number) => MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomStaticInfo(roomId),
+        maxBatchSize  : 16,
+        batchWindowMs : 12,
+        fetchBatch    : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomStaticInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MfrRoomStaticInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
+        ),
+        onDataFetched : (roomId, data) => LocalData_Storage.StoreMfrRoomStaticInfo.setData(roomId, data),
     }),
     readLocal  : (roomId: number) => LocalData_Storage.StoreMfrRoomStaticInfo.getData(roomId),
     writeLocal : (roomId: number, data) => LocalData_Storage.StoreMfrRoomStaticInfo.setData(roomId, data),
 });
 const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MfrRoomPlayerInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MfrRoomPlayerInfo>({
-        reqData : (roomId: number) => MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomPlayerInfo(roomId),
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomPlayerInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MfrRoomPlayerInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 const _joinableRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinableRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinableRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -67,16 +103,19 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource",
     "public",
     _roomPlayerInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiFreeRoom_Model_MfrModel.JoinableRoomIdArrayResource",
     "public",
     _joinableRoomIdArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiFreeRoom_Model_MfrModel.JoinedRoomIdArrayResource",
     "user",
     _joinedRoomIdArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -160,12 +199,7 @@ async function getFilteredRoomIdSet(roomIdArray: number[], filter: AuxiliaryType
 }
 
 export async function checkIsRed(): Promise<boolean> {
-    for (const roomId of await getJoinedRoomIdSetWithFilter(null)) {
-        if (await checkIsRedForRoom(roomId)) {
-            return true;
-        }
-    }
-    return false;
+    return (await Lobby_BadgeController.ensureHydrated()).hasMfrActionableRoom;
 }
 export async function checkIsRedForRoom(roomId: number): Promise<boolean> {
     const [roomStaticInfo, roomPlayerInfo] = await Promise.all([
@@ -213,21 +247,9 @@ export async function checkCanStartGame(roomId: number): Promise<boolean> {
 export function updateOnMsgMfrGetRoomStaticInfo(data: MfrGetRoomStaticInfoResponse): Promise<void> {
     return setRoomStaticInfo(data.getRoomId() ?? 0, data.getRoomStaticInfo() ?? null);
 }
-export function updateOnFailedMsgMfrGetRoomStaticInfo(data: MfrGetRoomStaticInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomStaticInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgMfrGetRoomPlayerInfo(data: MfrGetRoomPlayerInfoResponse): void {
     setRoomPlayerInfo(data.getRoomId() ?? 0, data.getRoomPlayerInfo() ?? null);
-}
-export function updateOnFailedMsgMfrGetRoomPlayerInfo(data: MfrGetRoomPlayerInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomPlayerInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

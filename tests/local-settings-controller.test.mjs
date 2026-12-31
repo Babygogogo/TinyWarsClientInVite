@@ -426,3 +426,222 @@ test('LocalSettingsController integrates with LocalSettingsStore, LocalData_Stor
     store.reset()
   }
 })
+
+test('LocalSettingsController.applyRemoteSettings updates all slices without storage writes, APK calls, or redundant notifications', async () => {
+  const load = await loadInternalModules()
+  const ctrl = await load(path.join(srcDir, 'appSessions', 'LocalSettingsController.ts'))
+  const store = await load(path.join(srcDir, 'appSessions', 'LocalSettingsStore.ts'))
+
+  const calls = []
+  const appliedScales = []
+
+  ctrl.resetForTest()
+  store.reset()
+  ctrl.setStageScaleApplier(scale => appliedScales.push(scale))
+  ctrl.setRuntimeAdapterForTest({
+    setShowTileAnimationStore: show => calls.push(['setShowTileAnimationStore', show]),
+    setShowUnitAnimationStore: show => calls.push(['setShowUnitAnimationStore', show]),
+    setShowWeatherAnimationStore: show => calls.push(['setShowWeatherAnimationStore', show]),
+    startTileAnimationTick: () => calls.push(['startTileAnimationTick']),
+    stopTileAnimationTick: () => calls.push(['stopTileAnimationTick']),
+    startUnitAnimationTick: () => calls.push(['startUnitAnimationTick']),
+    stopUnitAnimationTick: () => calls.push(['stopUnitAnimationTick']),
+    dispatchWeatherAnimationChanged: () => calls.push(['dispatchWeatherAnimationChanged']),
+    setMainMute: v => calls.push(['setMainMute', v]),
+    setMainVolume: v => calls.push(['setMainVolume', v]),
+    setBgmMute: v => calls.push(['setBgmMute', v]),
+    setBgmVolume: v => calls.push(['setBgmVolume', v]),
+    setEffectMute: v => calls.push(['setEffectMute', v]),
+    setEffectVolume: v => calls.push(['setEffectVolume', v]),
+    persistMainMute: () => calls.push(['persistMainMute']),
+    persistMainVolume: () => calls.push(['persistMainVolume']),
+    persistBgmMute: () => calls.push(['persistBgmMute']),
+    persistBgmVolume: () => calls.push(['persistBgmVolume']),
+    persistEffectMute: () => calls.push(['persistEffectMute']),
+    persistEffectVolume: () => calls.push(['persistEffectVolume']),
+    setReplayPauseTimeStore: v => calls.push(['setReplayPauseTimeStore', v]),
+    setShowReplayTurnStartPopupStore: v => calls.push(['setShowReplayTurnStartPopupStore', v]),
+    setShowAutoAdjustToggleStore: v => calls.push(['setShowAutoAdjustToggleStore', v]),
+    dispatchAutoAdjustToggleChanged: () => calls.push(['dispatchAutoAdjustToggleChanged']),
+    setShowExportMapCachePopupStore: v => calls.push(['setShowExportMapCachePopupStore', v]),
+    setScreenOrientationStore: v => calls.push(['setScreenOrientationStore', v]),
+    applyApkScreenOrientation: v => calls.push(['applyApkScreenOrientation', v]),
+    setStageScaleStore: v => calls.push(['setStageScaleStore', v]),
+    getConfirmedStageScale: () => 100,
+  })
+
+  try {
+    const patch = {
+      audio: {
+        isMainMute: true,
+        mainVolume: 0.4,
+        isBgmMute: true,
+        bgmVolume: 0.6,
+        isEffectMute: true,
+        effectVolume: 0.2,
+      },
+      graphics: {
+        showTileAnimation: false,
+        showUnitAnimation: false,
+        showWeatherAnimation: false,
+      },
+      replay: {
+        pauseTime: 900,
+        isShowTurnStartPopup: false,
+      },
+      mapEditor: {
+        showAutoAdjustToggle: false,
+        showExportMapCachePopup: false,
+      },
+      display: {
+        screenOrientation: 2,
+        stageScale: 155,
+      },
+    }
+
+    ctrl.applyRemoteSettings(patch)
+    assert.deepEqual(calls, [
+      ['setMainMute', true],
+      ['setMainVolume', 0.4],
+      ['setBgmMute', true],
+      ['setBgmVolume', 0.6],
+      ['setEffectMute', true],
+      ['setEffectVolume', 0.2],
+      ['stopTileAnimationTick'],
+      ['stopUnitAnimationTick'],
+      ['dispatchWeatherAnimationChanged'],
+      ['dispatchAutoAdjustToggleChanged'],
+    ])
+    assert.deepEqual(appliedScales, [155])
+    assert.deepEqual(toPlain(store.getSnapshot()), {
+      ...patch,
+      revision: 1,
+    })
+
+    // Re-applying unchanged patch produces zero side-effect calls and zero revision bump
+    calls.length = 0
+    appliedScales.length = 0
+    ctrl.applyRemoteSettings(patch)
+    assert.deepEqual(calls, [])
+    assert.deepEqual(appliedScales, [])
+    assert.equal(store.getSnapshot().revision, 1)
+
+    // Partial patch turning graphics back on triggers only changed fields
+    ctrl.applyRemoteSettings({
+      graphics: { showTileAnimation: true, showUnitAnimation: true, showWeatherAnimation: false },
+      display: { screenOrientation: 2, stageScale: 155 },
+    })
+    assert.deepEqual(calls, [
+      ['startTileAnimationTick'],
+      ['startUnitAnimationTick'],
+    ])
+    assert.deepEqual(appliedScales, [])
+  } finally {
+    ctrl.resetForTest()
+    store.reset()
+  }
+})
+
+test('LocalSettingsController.applyRemoteSettings integrates with real Store, SoundPlayer, CommonModel, Notifications, and skips storage/APK', async () => {
+  const { map, storage } = createMemoryStorage()
+  const timers = createTrackingTimers()
+  const apkCalls = []
+  const win = {
+    URL,
+    Number,
+    GAME_VERSION: 'Test',
+    localStorage: storage,
+    TW_APK_INJECT: {
+      setScreenOrientation: orientation => apkCalls.push(orientation),
+    },
+  }
+
+  const load = await loadInternalModules({
+    ...timers.globals,
+    AudioContext: createFakeAudioContextClass(),
+    window: win,
+    localStorage: undefined,
+  })
+  const ctrl = await load(path.join(srcDir, 'appSessions', 'LocalSettingsController.ts'))
+  const store = await load(path.join(srcDir, 'appSessions', 'LocalSettingsStore.ts'))
+  const soundPlayer = await load(path.join(srcDir, 'sounds', 'SoundPlayer.ts'))
+  const commonModel = await load(path.join(srcDir, 'common', 'model', 'CommonModel.ts'))
+  const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
+
+  const notified = []
+  const appliedScales = []
+  const unsubWeather = dispatcher.addEventListener('UserSettingsIsShowWeatherAnimationChanged', () => {
+    notified.push('weather')
+  })
+  const unsubAutoAdjust = dispatcher.addEventListener('MeAutoAdjustToggleVisibilityChanged', () => {
+    notified.push('autoAdjust')
+  })
+
+  try {
+    ctrl.resetForTest()
+    store.reset()
+    await soundPlayer.init()
+    commonModel.startTileAnimationTick()
+    commonModel.startUnitAnimationTick()
+    ctrl.setStageScaleApplier(scale => appliedScales.push(scale))
+
+    const keysBefore = map.size
+    const patch = {
+      audio: {
+        isMainMute: true,
+        mainVolume: 0.35,
+        isBgmMute: true,
+        bgmVolume: 0.5,
+        isEffectMute: true,
+        effectVolume: 0.45,
+      },
+      graphics: {
+        showTileAnimation: false,
+        showUnitAnimation: false,
+        showWeatherAnimation: false,
+      },
+      replay: {
+        pauseTime: 1100,
+        isShowTurnStartPopup: false,
+      },
+      mapEditor: {
+        showAutoAdjustToggle: false,
+        showExportMapCachePopup: false,
+      },
+      display: {
+        screenOrientation: 1,
+        stageScale: 135,
+      },
+    }
+
+    ctrl.applyRemoteSettings(patch)
+    assert.equal(map.size, keysBefore)
+    assert.deepEqual(apkCalls, [])
+    assert.equal(soundPlayer.getIsMainMute(), true)
+    assert.equal(soundPlayer.getMainVolume(), 0.35)
+    assert.equal(soundPlayer.getIsBgmMute(), true)
+    assert.equal(soundPlayer.getBgmVolume(), 0.5)
+    assert.equal(soundPlayer.getIsEffectMute(), true)
+    assert.equal(soundPlayer.getEffectVolume(), 0.45)
+    assert.equal(commonModel.checkIsTileAnimationTicking(), false)
+    assert.equal(commonModel.getIsUnitAnimationTicking(), false)
+    assert.deepEqual(notified, ['weather', 'autoAdjust'])
+    assert.deepEqual(appliedScales, [135])
+
+    const revAfterFirst = store.getSnapshot().revision
+    ctrl.applyRemoteSettings(patch)
+    assert.equal(store.getSnapshot().revision, revAfterFirst)
+    assert.deepEqual(notified, ['weather', 'autoAdjust'])
+    assert.deepEqual(appliedScales, [135])
+    assert.equal(map.size, keysBefore)
+    assert.deepEqual(apkCalls, [])
+  } finally {
+    unsubWeather()
+    unsubAutoAdjust()
+    commonModel.stopTileAnimationTick()
+    commonModel.stopUnitAnimationTick()
+    timers.cleanup()
+    ctrl.resetForTest()
+    store.reset()
+  }
+})

@@ -1,6 +1,7 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ChunkSync,
     AuxiliaryTypes_ReadResource,
     Helpers_Collection,
     Helpers_GameFlow,
@@ -9,6 +10,8 @@ import {
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
+    Logger,
+    Networks_Manager,
     Notifications_Dispatcher,
     RogueLike_Constants,
     RogueLike_Mains_Gateway,
@@ -74,36 +77,101 @@ function _parseLevelMapKey(cacheKey: string): RogueLikeLevelMapKey {
     };
 }
 
+export const MAP_SYNC_BATCH_SIZE = 10;
+
+const _mapSyncRunner = AuxiliaryTypes_ChunkSync.createKeyedChunkSyncRunner<number>({
+    batchSize : MAP_SYNC_BATCH_SIZE,
+});
+
+export const MapSyncProgressStore: AuxiliaryTypes_ChunkSync.ReadOnlyKeyedChunkSyncProgressStore<number> = _mapSyncRunner.progressStore;
+
 const _campaignInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, RlwCampaignInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, RlwCampaignInfo>({
-        reqData : (rlwCampaignId: number) => RogueLike_Mains_Gateway.reqRlwGetCampaignInfo(rlwCampaignId),
+        maxBatchSize : 16,
+        fetchBatch   : async (rlwCampaignIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await RogueLike_Mains_Gateway.reqRlwGetCampaignInfoArray(rlwCampaignIdArray),
+            data => {
+                const map = new Map<number, RlwCampaignInfo>();
+                for (const info of data.getInfoArray()) {
+                    const rlwCampaignId = info.getRlwCampaignId();
+                    if (rlwCampaignId != null) {
+                        map.set(rlwCampaignId, info);
+                    }
+                }
+                return map;
+            },
+        ),
     }),
 });
 const _enabledCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => RogueLike_Mains_Gateway.reqRlwGetEnabledCampaignIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await RogueLike_Mains_Gateway.reqRlwGetEnabledCampaignIdArray(),
+            data => data.getRlwCampaignIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data].sort((v1, v2) => v1 - v2)),
 });
 const _leaderboardController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, LbRlwCampaign>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, LbRlwCampaign>({
-        reqData : (rlwCampaignId: number) => RogueLike_Mains_Gateway.reqRlwGetLeaderboard(rlwCampaignId),
+        fetchData : async (rlwCampaignId: number) => Networks_Manager.mapRpcResult(
+            await RogueLike_Mains_Gateway.reqRlwGetLeaderboard(rlwCampaignId),
+            data => data.getLeaderboard() ?? null,
+        ),
     }),
 });
 const _levelMapTimestampDictController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>({
-        reqData : (rlwCampaignId: number) => RogueLike_Mains_Gateway.reqRlwGetAllMapTimestampArray(rlwCampaignId),
+        fetchData : async (rlwCampaignId: number) => Networks_Manager.mapRpcResult(
+            await RogueLike_Mains_Gateway.reqRlwGetAllMapTimestampArray(rlwCampaignId),
+            data => {
+                const dict = new Map<number, number>();
+                for (const info of data.getInfoArray()) {
+                    dict.set(info.getLevelId() ?? 0, info.getTimestamp() ?? 0);
+                }
+                return dict;
+            },
+        ),
     }),
     normalizeData : data => data == null ? null : new Map(data),
 });
-const _levelMapRawDataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, boolean>({
-    reqData : () => { /** barrier only */ },
-});
 const _levelMapRawDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<RogueLikeLevelMapKey, MapRawData, number, string>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, MapRawData>({
-        reqData : (cacheKey: string) => {
+        maxBatchSize  : MAP_SYNC_BATCH_SIZE,
+        batchWindowMs : 12,
+        fetchBatch    : async (cacheKeys: readonly string[]) => {
+            const idsByCampaign = new Map<number, number[]>();
+            for (const cacheKey of cacheKeys) {
+                const { rlwCampaignId, levelId } = _parseLevelMapKey(cacheKey);
+                let list = idsByCampaign.get(rlwCampaignId);
+                if (list == null) {
+                    list = [];
+                    idsByCampaign.set(rlwCampaignId, list);
+                }
+                list.push(levelId);
+            }
+
+            const result = new Map<string, MapRawData>();
+            for (const [rlwCampaignId, levelIds] of idsByCampaign) {
+                const res = await RogueLike_Mains_Gateway.reqRlwGetMapRawDataArray(rlwCampaignId, levelIds);
+                if (!res.ok) {
+                    return Networks_Manager.mapRpcResult(res, () => new Map<string, MapRawData>());
+                }
+                for (const rawData of res.data.getMapRawDataArray()) {
+                    const levelId = rawData.getRogueLikeMapData()?.getLevelId();
+                    if (levelId != null) {
+                        result.set(_normalizeLevelMapKey({ rlwCampaignId : rlwCampaignId, levelId : levelId }), rawData);
+                    }
+                }
+            }
+            return { ok : true, data : result };
+        },
+        onDataFetched : (cacheKey, data) => {
+            if (data == null) {
+                return undefined;
+            }
             const { rlwCampaignId, levelId } = _parseLevelMapKey(cacheKey);
-            RogueLike_Mains_Gateway.reqRlwGetMapRawData(rlwCampaignId, levelId);
+            return LocalData_Storage.StoreRlwMapRawData.setData(rlwCampaignId, levelId, data);
         },
     }),
     normalizeKey      : _normalizeLevelMapKey,
@@ -115,7 +183,18 @@ const _levelMapRawDataController = AuxiliaryTypes_ReadResource.createLayeredRead
 });
 const _userSaveController = AuxiliaryTypes_ReadResource.createLayeredReadResource<null, AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave>({
-        reqData : () => RogueLike_Mains_Gateway.reqRlwGetUserSaveTimestamps(),
+        fetchData : async () => {
+            const userId = Users_Model.getSelfUserId() ?? null;
+            if (userId == null) {
+                return { ok : false, reason : "disconnected" };
+            }
+            const resetEpoch = _userSaveResetEpoch;
+            const res = await RogueLike_Mains_Gateway.reqRlwGetUserSaveTimestamps();
+            if (((Users_Model.getSelfUserId() ?? null) !== userId) || (_userSaveResetEpoch !== resetEpoch)) {
+                return { ok : false, reason : "disconnected" };
+            }
+            return Networks_Manager.mapRpcResult(res, () => _cachedUserSave ?? { worldSave : null, warSave : null });
+        },
     }),
     getVersion   : async () => Users_Model.getSelfUserId() ?? null,
     isLocalFresh : (localData, userId) => (_cachedUserSaveOwnerUserId === userId) && (_cachedUserSave === localData),
@@ -132,9 +211,6 @@ const _userSaveController = AuxiliaryTypes_ReadResource.createLayeredReadResourc
         }
     },
     hydrateStaleLocal : false,
-});
-const _userSaveFullDataBarrierAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
-    reqData : () => { /** barrier only */ },
 });
 
 export const CampaignInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, RlwCampaignInfo> = _campaignInfoController.resource;
@@ -162,12 +238,17 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "RogueLike_Mains_Provider.LevelMapTimestampDictResource",
     "public",
-    _levelMapTimestampDictController,
-);
-AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
-    "RogueLike_Mains_Provider._levelMapRawDataArrayAccessor",
-    "public",
-    _levelMapRawDataArrayAccessor,
+    {
+        resource     : _levelMapTimestampDictController.resource,
+        abortPending : () => {
+            _mapSyncRunner.abort();
+            _levelMapTimestampDictController.abortPending();
+        },
+        clearMemory : () => {
+            _mapSyncRunner.reset();
+            _levelMapTimestampDictController.clearMemory();
+        },
+    },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "RogueLike_Mains_Provider.LevelMapRawDataResource",
@@ -181,11 +262,6 @@ AppSessions_DomainReadModelRegistry.register({
     onUserLogout          : () => resetUserSaveCache(),
     onResetForTest        : () => resetUserSaveCache(),
 });
-AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
-    "RogueLike_Mains_Provider._userSaveFullDataBarrierAccessor",
-    "user",
-    _userSaveFullDataBarrierAccessor,
-);
 
 let _cachedUserSave             : AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave | null = null;
 let _cachedUserSaveOwnerUserId  : number | null = null;
@@ -220,6 +296,20 @@ export function getIsAwaitingValidation(): boolean {
     return _isAwaitingValidation;
 }
 
+const _RLW_VALIDATION_BLOCK_KEY = "rlw-validation";
+
+export function acquireValidationBlock(): void {
+    UiBridges_AppUiBridge.acquireBlock({
+        key     : _RLW_VALIDATION_BLOCK_KEY,
+        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
+        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
+    });
+}
+
+export function releaseValidationBlock(): void {
+    UiBridges_AppUiBridge.releaseBlockByKey(_RLW_VALIDATION_BLOCK_KEY);
+}
+
 export async function recoverOnReconnect(): Promise<void> {
     if (!_isAwaitingValidation) {
         return;
@@ -227,7 +317,7 @@ export async function recoverOnReconnect(): Promise<void> {
     _isAwaitingValidation = false;
 
     const worldSave = await getWorldSave(true);
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     if (worldSave?.getPendingLevelClear() != null) {
         openRlwFlowForWorldSave(worldSave);
     } else if ((worldSave == null) || (worldSave.getPhase() !== RogueLike_Constants.RunPhase.InWar)) {
@@ -239,14 +329,11 @@ export async function recoverOnReconnect(): Promise<void> {
 
 function _onNotifyMsgRlwSubmitLevelClear(): void {
     _isAwaitingValidation = true;
-    UiBridges_AppUiBridge.openBlock({
-        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
-        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
-    });
+    acquireValidationBlock();
 }
 function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]): void {
     _isAwaitingValidation = false;
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024;
     UiBridges_AppUiBridge.showAlert({
@@ -259,13 +346,13 @@ function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mappi
 }
 function _onNotifyMsgRlwLevelClearValidated(): void {
     _isAwaitingValidation = false;
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     Helpers_GameFlow.gotoRlwCampPanel();
     UiBridges_AppUiBridge.openRlwPostBattleConfirm();
 }
 function _onNotifyMsgRlwLevelClearValidatedFailed(data: Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]): void {
     _isAwaitingValidation = false;
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = (errorCode === Utils_ServerErrorCode.ServerErrorCode.RlwValidator_0022)
         || (errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024);
@@ -383,8 +470,6 @@ export function resetUserSaveCache(): void {
     _isAwaitingValidation      = false;
     _userSaveController.abortPending();
     _userSaveController.clearMemory();
-    _userSaveFullDataBarrierAccessor.abortPending();
-    _userSaveFullDataBarrierAccessor.invalidateAll({ clearData : true });
 }
 export function setPendingSaveWarPayload(compressedWarData: Uint8Array): void {
     _pendingSaveWarPayload = compressedWarData;
@@ -430,12 +515,18 @@ export async function checkIsSelfDesigner(rlwCampaignId: number): Promise<boolea
     return !!((await getCampaignInfo(rlwCampaignId))?.getDesignerUserIdArray().includes(userId));
 }
 
-export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTimestampArrayResponse): Promise<void> {
-    const rlwCampaignId    = data.getRlwCampaignId() ?? 0;
+export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTimestampArrayResponse): Promise<Networks_Manager.RpcResult<ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
+    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
+    const token         = _mapSyncRunner.beginGeneration(rlwCampaignId);
+
     const existingDataDict = await LocalData_Storage.StoreRlwMapRawData.getAllDataDictForKey1(rlwCampaignId);
-    const infoArray        = data.getInfoArray();
-    const resultDict       = new Map<number, number>();
-    const parsedInfos      : { levelId: number; timestamp: number }[] = [];
+    if (!token.isCurrent()) {
+        return { ok : false, reason : "disconnected" };
+    }
+
+    const infoArray   = data.getInfoArray();
+    const resultDict  = new Map<number, number>();
+    const parsedInfos : { levelId: number; timestamp: number }[] = [];
     for (const info of infoArray) {
         const levelId   = info.getLevelId() ?? 0;
         const timestamp = info.getTimestamp() ?? 0;
@@ -444,13 +535,19 @@ export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTi
     }
 
     const existingModifiedMap = new Map<number, number>();
+    const orphanBatchEntries  : Array<readonly [number, number, null]> = [];
     if (existingDataDict != null) {
         for (const [levelId, cachedMap] of existingDataDict.entries()) {
+            const expectedTimestamp = resultDict.get(levelId);
+            if (expectedTimestamp == null) {
+                _levelMapRawDataController.setData({ rlwCampaignId : rlwCampaignId, levelId : levelId }, null, { persist : false });
+                orphanBatchEntries.push([rlwCampaignId, levelId, null]);
+                continue;
+            }
             const modifiedTime = cachedMap.getModifiedTime() ?? 0;
             existingModifiedMap.set(levelId, modifiedTime);
-            const expectedTimestamp = resultDict.get(levelId);
-            if ((expectedTimestamp != null) && (modifiedTime === expectedTimestamp)) {
-                const key = { rlwCampaignId : rlwCampaignId, levelId : levelId };
+            if (modifiedTime === expectedTimestamp) {
+                const key  = { rlwCampaignId : rlwCampaignId, levelId : levelId };
                 const snap = LevelMapRawDataResource.getSnapshot(key);
                 if ((!_levelMapRawDataController.hasKey(key)) || snap.isStale || snap.isFetching || ((snap.data?.getModifiedTime() ?? 0) !== expectedTimestamp)) {
                     _levelMapRawDataController.setData(key, cachedMap, { persist : false });
@@ -458,34 +555,65 @@ export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTi
             }
         }
     }
-
-    const neededLevelIds = RogueLike_Utils.getNeededLevelIdsForTimestampSync(parsedInfos, existingModifiedMap);
-    if (neededLevelIds.length > 0) {
-        _levelMapRawDataArrayAccessor.invalidate(rlwCampaignId, { clearData : true });
-        RogueLike_Mains_Gateway.reqRlwGetMapRawDataArray(rlwCampaignId, neededLevelIds);
-        if (!(await _levelMapRawDataArrayAccessor.getData(rlwCampaignId))) {
-            return;
+    if (orphanBatchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreRlwMapRawData.setDataBatch(orphanBatchEntries);
+        } catch (error) {
+            Logger.warn("RogueLike_Mains_Provider.updateOnMsgRlwGetAllMapTimestampArray() failed to delete orphan maps.", error);
+        }
+        if (!token.isCurrent()) {
+            return { ok : false, reason : "disconnected" };
         }
     }
 
-    setAllMapTimestampDict(rlwCampaignId, resultDict);
+    const neededLevelIds = RogueLike_Utils.getNeededLevelIdsForTimestampSync(parsedInfos, existingModifiedMap);
+    const syncRes        = await _mapSyncRunner.run(
+        rlwCampaignId,
+        {
+            ids        : neededLevelIds,
+            fetchChunk : chunk => RogueLike_Mains_Gateway.reqRlwGetMapRawDataArray(rlwCampaignId, chunk),
+            applyChunk : (resData, isCurrent) => _applyRlwMapRawDataArrayBatch(resData, isCurrent),
+            onComplete : () => {
+                setAllMapTimestampDict(rlwCampaignId, resultDict);
+            },
+        },
+        token,
+    );
+    if (!syncRes.ok) {
+        return AuxiliaryTypes_ChunkSync.toFailureRpcResult(syncRes);
+    }
+
+    return { ok : true, data : resultDict };
 }
-export function updateOnFailedMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTimestampArrayResponse): void {
-    const rlwCampaignId = data.getRlwCampaignId();
-    if (rlwCampaignId != null) {
-        _levelMapTimestampDictController.updateOnRequestFailed(rlwCampaignId, data.getErrorCode() ?? undefined);
+
+async function _applyRlwMapRawDataArrayBatch(
+    data      : RlwGetMapRawDataArrayResponse,
+    isCurrent : () => boolean,
+): Promise<void> {
+    if (!isCurrent()) {
+        return;
+    }
+
+    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
+    const batchEntries  : Array<readonly [number, number, MapRawData]> = [];
+    for (const d of data.getMapRawDataArray()) {
+        const levelId = d.getRogueLikeMapData()?.getLevelId();
+        if (levelId != null) {
+            _levelMapRawDataController.setData({ rlwCampaignId : rlwCampaignId, levelId : levelId }, d, { persist : false });
+            batchEntries.push([rlwCampaignId, levelId, d]);
+        }
+    }
+    if (batchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreRlwMapRawData.setDataBatch(batchEntries);
+        } catch (error) {
+            Logger.warn("RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawDataArray() failed to persist batch.", error);
+        }
     }
 }
 
 export async function updateOnMsgRlwGetMapRawDataArray(data: RlwGetMapRawDataArrayResponse): Promise<void> {
-    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
-    const promiseArray  : Promise<void>[] = [];
-    for (const d of data.getMapRawDataArray()) {
-        promiseArray.push(setLevelMapRawData(rlwCampaignId, d.getRogueLikeMapData()?.getLevelId() ?? 0, d));
-    }
-    await Promise.all(promiseArray);
-
-    _levelMapRawDataArrayAccessor.setData(rlwCampaignId, true);
+    await _applyRlwMapRawDataArrayBatch(data, () => true);
 }
 
 export async function updateOnMsgRlwGetMapTimestamp(data: RlwGetMapTimestampResponse): Promise<void> {
@@ -555,28 +683,13 @@ function upsertLevelStageEntry(campaignInfo: RlwCampaignInfo, levelId: number, s
 export function updateOnMsgRlwGetCampaignInfo(data: RlwGetCampaignInfoResponse): void {
     setCampaignInfo(data.getRlwCampaignId() ?? 0, data.getCampaignInfo() ?? null);
 }
-export function updateOnFailedMsgRlwGetCampaignInfo(data: RlwGetCampaignInfoResponse): void {
-    _campaignInfoController.updateOnRequestFailed(data.getRlwCampaignId() ?? 0, data.getErrorCode() ?? undefined);
-}
 
 export function updateOnMsgRlwGetMapRawData(data: RlwGetMapRawDataResponse): Promise<void> {
     return setLevelMapRawData(data.getRlwCampaignId() ?? 0, data.getLevelId() ?? 0, data.getMapRawData() ?? new MapRawData());
 }
-export function updateOnFailedMsgRlwGetMapRawData(data: RlwGetMapRawDataResponse): void {
-    _levelMapRawDataController.updateOnRequestFailed(
-        {
-            rlwCampaignId : data.getRlwCampaignId() ?? 0,
-            levelId       : data.getLevelId() ?? 0,
-        },
-        data.getErrorCode() ?? undefined,
-    );
-}
 
 export function updateOnMsgRlwGetEnabledCampaignIdArray(data: RlwGetEnabledCampaignIdArrayResponse): void {
     setEnabledCampaignIdArray(data.getRlwCampaignIdArray());
-}
-export function updateOnFailedMsgRlwGetEnabledCampaignIdArray(data: RlwGetEnabledCampaignIdArrayResponse): void {
-    _enabledCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }
 
 export async function updateOnMsgRmSetCampaignDesc(data: RmSetCampaignDescResponse): Promise<void> {
@@ -745,14 +858,11 @@ export async function updateOnMsgRmSetCampaignCfg(data: RmSetCampaignCfgResponse
 export function updateOnMsgRlwGetLeaderboard(data: RlwGetLeaderboardResponse): void {
     _leaderboardController.setData(data.getRlwCampaignId() ?? 0, data.getLeaderboard() ?? null);
 }
-export function updateOnFailedMsgRlwGetLeaderboard(data: RlwGetLeaderboardResponse): void {
-    _leaderboardController.updateOnRequestFailed(data.getRlwCampaignId() ?? 0, data.getErrorCode() ?? undefined);
-}
 
-export async function updateOnMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTimestampsResponse): Promise<void> {
+export async function updateOnMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTimestampsResponse): Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave>> {
     const userId = Users_Model.getSelfUserId() ?? null;
     if (userId == null) {
-        return;
+        return { ok : false, reason : "disconnected" };
     }
     const resetEpoch     = _userSaveResetEpoch;
     const serverWorldTs  = data.getWorldSaveTimestamp() ?? 0;
@@ -760,7 +870,7 @@ export async function updateOnMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTi
     const fallbackCached = _cachedUserSaveOwnerUserId === userId ? _cachedUserSave : null;
     const localCached    = (await LocalData_Storage.StoreRlwUserSave.getData(userId)) ?? fallbackCached;
     if (((Users_Model.getSelfUserId() ?? null) !== userId) || (_userSaveResetEpoch !== resetEpoch)) {
-        return;
+        return { ok : false, reason : "disconnected" };
     }
 
     const localWorldTs  = localCached?.worldSave?.getTimestamp() ?? 0;
@@ -769,6 +879,7 @@ export async function updateOnMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTi
     const needWorldSave = (serverWorldTs > 0) && (localWorldTs !== serverWorldTs);
     const needWarSave   = (serverWarTs > 0) && (localWarTs !== serverWarTs);
 
+    const prevCachedUserSave = _cachedUserSave;
     const merged: AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave = {
         worldSave : serverWorldTs > 0 ? (localCached?.worldSave ?? null) : null,
         warSave   : serverWarTs > 0 ? (localCached?.warSave ?? null) : null,
@@ -778,20 +889,38 @@ export async function updateOnMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTi
     _pendingWarSaveTimestamp   = serverWarTs;
 
     if (needWorldSave || needWarSave) {
-        _userSaveFullDataBarrierAccessor.invalidate(null, { clearData : true });
-        RogueLike_Mains_Gateway.reqRlwGetUserSaveFullData(needWorldSave, needWarSave);
-        if (!(await _userSaveFullDataBarrierAccessor.getData(null, true))) {
-            return;
+        const fullRes = await RogueLike_Mains_Gateway.reqRlwGetUserSaveFullData(needWorldSave, needWarSave);
+        if (!fullRes.ok) {
+            if (((Users_Model.getSelfUserId() ?? null) === userId) && (_userSaveResetEpoch === resetEpoch)) {
+                _cachedUserSave = prevCachedUserSave;
+            }
+            return Networks_Manager.mapRpcResult(fullRes, () => ({ worldSave : null, warSave : null }));
         }
         if (((Users_Model.getSelfUserId() ?? null) !== userId) || (_userSaveResetEpoch !== resetEpoch)) {
-            return;
+            return { ok : false, reason : "disconnected" };
         }
+        const finalSave = Object.freeze({
+            worldSave : _cachedUserSave?.worldSave ?? null,
+            warSave   : _cachedUserSave?.warSave ?? null,
+        });
+        await persistUserSave(finalSave);
+        return { ok : true, data : finalSave };
     }
 
-    await persistUserSave(_cachedUserSave ?? { worldSave : null, warSave : null });
-}
-export function updateOnFailedMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTimestampsResponse): void {
-    _userSaveController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
+    const normalizedSave = Object.freeze({
+        worldSave : merged.worldSave,
+        warSave   : merged.warSave,
+    });
+    const didClearLocal = ((serverWorldTs === 0) && (localCached?.worldSave != null))
+        || ((serverWarTs === 0) && (localCached?.warSave != null));
+    if (didClearLocal) {
+        await persistUserSave(normalizedSave);
+    } else {
+        _cachedUserSave            = normalizedSave;
+        _cachedUserSaveOwnerUserId = userId;
+        _userSaveController.setData(null, normalizedSave, { persist : false });
+    }
+    return { ok : true, data : normalizedSave };
 }
 
 export async function updateOnMsgRlwGetUserSaveFullData(data: RlwGetUserSaveFullDataResponse): Promise<void> {
@@ -807,10 +936,6 @@ export async function updateOnMsgRlwGetUserSaveFullData(data: RlwGetUserSaveFull
         worldSave : nextWorld,
         warSave   : nextWar,
     };
-    _userSaveFullDataBarrierAccessor.setData(null, true);
-}
-export function updateOnFailedMsgRlwGetUserSaveFullData(data: RlwGetUserSaveFullDataResponse): void {
-    _userSaveFullDataBarrierAccessor.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }
 
 export async function updateOnMsgRlwStartRun(data: RlwStartRunResponse): Promise<void> {

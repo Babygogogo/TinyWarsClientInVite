@@ -12,6 +12,8 @@ import {
     GameModes_Constants,
     AutoTourneys_Rooms_Gateway,
     MultiPlayerRooms_SelfSettings,
+    Lobby_BadgeController,
+    Networks_Manager,
     BootTimers_Constants,
     Logger,
     type WarSettings_PageDataTypes,
@@ -28,12 +30,35 @@ import { DataForPlayerInRoom } from "../../proto/schema/CommonProto/Structure/Da
 const _selfSettingsDict            = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController          = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AtrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AtrRoomInfo>({
-        reqData : (roomId: number) => AutoTourneys_Rooms_Gateway.reqAtrGetRoomPublicInfo(roomId),
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Rooms_Gateway.reqAtrGetRoomPublicInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, AtrRoomInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
+        ),
+        onDataFetched : (roomId, info) => {
+            if (info == null) {
+                _selfSettingsDict.delete(roomId);
+            } else {
+                _selfSettingsDict.get(roomId)?.resetData(info);
+            }
+        },
     }),
 });
 const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => AutoTourneys_Rooms_Gateway.reqAtrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Rooms_Gateway.reqAtrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -49,11 +74,17 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Rooms_Provider.RoomInfoResource",
     "public",
     _roomInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.register({
     id                    : "AutoTourneys_Rooms_Provider.JoinedRoomIdArrayResource",
     scope                 : "user",
+    reconnectPolicy       : "invalidate",
     onNetworkDisconnected : () => _joinedRoomIdArrayController.abortPending(),
+    onReconnected         : () => _joinedRoomIdArrayController.resource.invalidateAll({
+        clearData : false,
+        refetch   : false,
+    }),
     onUserLogout          : () => {
         _joinedRoomIdArrayController.abortPending();
         _joinedRoomIdArrayController.clearMemory();
@@ -107,12 +138,6 @@ export async function updateOnMsgAtrGetRoomPublicInfo(data: AtrGetRoomPublicInfo
 
     if (roomInfo != null) {
         (await getSelfSettings(roomId))?.resetData(roomInfo);
-    }
-}
-export function updateOnFailedMsgAtrGetRoomPublicInfo(data: AtrGetRoomPublicInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -175,11 +200,7 @@ export function updateOnMsgAtrDeleteRoomByServer(data: AtrDeleteRoomByServerResp
 }
 
 export async function checkIsRed(): Promise<boolean> {
-    const promiseArray: Promise<boolean>[] = [];
-    for (const roomId of await getJoinedRoomIdArray() ?? []) {
-        promiseArray.push(checkIsRedForRoom(roomId));
-    }
-    return Helpers_Misc.checkIsAnyPromiseTrue(promiseArray);
+    return (await Lobby_BadgeController.ensureHydrated()).hasAtrActionableRoom;
 }
 export async function checkIsRedForRoom(roomId: number): Promise<boolean> {
     const roomInfo = await getRoomInfo(roomId);

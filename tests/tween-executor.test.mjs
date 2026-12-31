@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -47,7 +47,7 @@ function createManualClock(initialNow = 1000) {
 }
 
 async function loadM2Modules(globals = {}) {
-  const load = await loadInternalModules(globals)
+  const load = await loadBoardInternalModules(globals)
   const [
     frameScheduler,
     timerModel,
@@ -385,7 +385,7 @@ test('Real end-to-end phase order: CommonModel(update) -> Tween_Executor(preRend
 
   const order = []
   let renderHandle = null
-  const onUnitFlashTick = () => {
+  const onUnitAnimationTick = () => {
     order.push('commonModel:update')
   }
   const fakeSizerInfo = {
@@ -418,7 +418,7 @@ test('Real end-to-end phase order: CommonModel(update) -> Tween_Executor(preRend
     })
     Executor.get(target).to({ x: 100 }, 200)
 
-    dispatcher.addEventListener('UnitFlashTick', onUnitFlashTick)
+    dispatcher.addEventListener('UnitAnimationTick', onUnitAnimationTick)
     commonModel.startUnitAnimationTick()
 
     clock.stepFrame(16)
@@ -431,7 +431,7 @@ test('Real end-to-end phase order: CommonModel(update) -> Tween_Executor(preRend
   } finally {
     renderHandle?.cancel()
     commonModel.stopUnitAnimationTick()
-    dispatcher.removeEventListener('UnitFlashTick', onUnitFlashTick)
+    dispatcher.removeEventListener('UnitAnimationTick', onUnitAnimationTick)
     Executor.removeAllTweens()
     sizerHelpers.deleteAutoSizerInfo(fakeSizerInfo)
     frameScheduler.resetForTest()

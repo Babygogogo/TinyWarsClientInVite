@@ -11,8 +11,6 @@ import {
     RogueLike_Mains_Gateway,
     RogueLike_Mains_Provider,
     RogueLike_Utils,
-    Sounds_Constants,
-    Sounds_SoundPlayer,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
@@ -78,10 +76,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwDiscardPendingLevelClear", callback : this._onNotifySaveChanged },
             { type : "MsgRlwLevelClearValidated",      callback : this._onNotifySaveChanged },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._listCampaign.setItemRendererClass(CampaignRenderer);
     }
@@ -102,10 +96,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnAllTalents(): Promise<void> {
@@ -201,7 +192,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onTouchedBtnContinueRun(): void {
         const worldSave = this._worldSave;
         if (worldSave != null) {
-            this.closePanel();
             RogueLike_Mains_Provider.openRlwFlowForWorldSave(worldSave);
         }
     }
@@ -237,8 +227,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onNotifyMsgRlwStartRun(): void {
-        this.closePanel();
-        Helpers_GameFlow.gotoRlwCampPanel();
+        Helpers_GameFlow.openRlwCamp();
     }
 
     private _checkIsGuestUser(): boolean {

@@ -5,7 +5,7 @@ import {
     Notifications_Mapping,
     Notifications_Types,
     Units_UnitView,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export class UnitViewPool {
     private static _instance : UnitViewPool | undefined;

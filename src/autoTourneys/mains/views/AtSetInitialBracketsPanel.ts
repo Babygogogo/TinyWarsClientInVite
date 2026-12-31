@@ -8,13 +8,11 @@ import {
     GamePanels_Manager,
     Sounds_SoundPlayer,
     AutoTourneys_Mains_Gateway,
-    Users_Proxy,
     Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    Timer_TimerModel,
     WarTypes_Constants,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -262,9 +260,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (userIdSet.size) {
-            Users_Proxy.reqUserGetPublicInfoArray([...userIdSet]);
             FloatText.showLang(Lang_TextType.TextType.A0040);
-            await Timer_TimerModel.wait(2000);
+            await Promise.all([...userIdSet].map(userId => Users_Model.getUserPublicInfo(userId)));
         }
 
         return dataArray;

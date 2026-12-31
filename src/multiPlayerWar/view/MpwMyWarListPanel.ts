@@ -12,9 +12,7 @@ import {
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
     MultiPlayerWar_Model_MpwModel,
-    GamePanels_Manager,
     Tween_Executor,
-    GamePanels_Dict,
     Helpers_Misc,
     GameConfigs_Provider,
     NormalMap_Model_NormalMapModel,
@@ -23,16 +21,15 @@ import {
     Timer_TimerModel,
     Lang_Utils,
     Helpers_GameFlow,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
+    UiBridges_AppUiBridge,
 } from "../../internalLegacy.ts";
 
-const MAX_COUNTDOWN_FOR_AUTO_UPDATE = 30;
+const WAR_LIST_REFRESH_DEBOUNCE_MS = 150;
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -53,21 +50,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelLoading!     : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private _isTabInitialized           = false;
-    private _countdownForAutoUpdate     = MAX_COUNTDOWN_FOR_AUTO_UPDATE;
+    private _warListRefreshTimerId      : ReturnType<typeof setTimeout> | null = null;
+    private _isUpdatingWarList          = false;
+    private _hasPendingWarListSync      = false;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",     callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",            callback : this._onNotifyTimeTick },
+            { type : "LanguageChanged",                callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated",              callback : this._onNotifyWarListRefreshTrigger },
+            { type : "MsgMpwCommonBroadcastGameStart", callback : this._onNotifyWarListRefreshTrigger },
         ]);
         this._setUiListenerArray([
             { ui : this._btnBack,                    callback : this._onTouchedBtnBack },
             { ui : this._btnNextStep,                callback : this._onTouchedBtnNextStep },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listWar.setItemRendererClass(WarRenderer);
@@ -81,12 +77,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        this._countdownForAutoUpdate = MAX_COUNTDOWN_FOR_AUTO_UPDATE;
-
-        this._updateGroupWarList();
+        void this._refreshGroupWarListCoalesced(true);
     }
     protected override async _onClosed(): Promise<void> {
-        this._isTabInitialized = false;
+        this._clearWarListRefreshTimer();
+        this._hasPendingWarListSync = false;
+        this._isTabInitialized      = false;
         await Promise.all([
             this._tabSettings.clear(),
             this._listWar.removeAllItems(),
@@ -118,39 +114,64 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private async _onNotifyTimeTick(): Promise<void> {
-        if ((--this._countdownForAutoUpdate) <= 0) {
-            this._countdownForAutoUpdate = MAX_COUNTDOWN_FOR_AUTO_UPDATE;
+    private _onNotifyWarListRefreshTrigger(): void {
+        this._scheduleWarListRefresh();
+    }
 
-            const warId = this._getSelectedWarId();
-            await this._updateGroupWarList();
-            this.setAndReviseSelectedWarId(warId, false);
+    private _clearWarListRefreshTimer(): void {
+        if (this._warListRefreshTimerId != null) {
+            globalThis.clearTimeout(this._warListRefreshTimerId);
+            this._warListRefreshTimerId = null;
+        }
+    }
+    private _scheduleWarListRefresh(): void {
+        if (this._warListRefreshTimerId != null) {
+            return;
+        }
+        this._warListRefreshTimerId = globalThis.setTimeout(() => {
+            this._warListRefreshTimerId = null;
+            if (this._getIsOpened()) {
+                void this._refreshGroupWarListCoalesced(false);
+            }
+        }, WAR_LIST_REFRESH_DEBOUNCE_MS);
+    }
+    private async _refreshGroupWarListCoalesced(needScroll: boolean): Promise<void> {
+        if (this._isUpdatingWarList) {
+            this._hasPendingWarListSync = true;
+            return;
+        }
+
+        this._isUpdatingWarList = true;
+        try {
+            let scroll = needScroll;
+            do {
+                this._hasPendingWarListSync = false;
+                await this._updateGroupWarList(scroll);
+                scroll = false;
+            } while (this._hasPendingWarListSync && this._getIsOpened());
+        } finally {
+            this._isUpdatingWarList = false;
         }
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {
         const warId = this._listWar.getFirstSelectedData()?.warId;
         if (warId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const warData = await MultiPlayerWar_Model_MpwModel.getOngoingWarData(warId);
+                if (warData) {
+                    await Helpers_GameFlow.gotoMultiPlayerWar(warData);
+                } else {
+                    FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                }
             });
-
-            const warData = await MultiPlayerWar_Model_MpwModel.getOngoingWarData(warId);
-            if (warData) {
-                Helpers_GameFlow.gotoMultiPlayerWar(warData);
-            } else {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            }
-
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
         }
     }
 
@@ -196,7 +217,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._groupNavigator.arrangeItems();
     }
 
-    private async _updateGroupWarList(): Promise<void> {
+    private async _updateGroupWarList(needScroll = true): Promise<void> {
         const labelLoading  = this._labelLoading;
         const labelNoWar    = this._labelNoWar;
         const listWar       = this._listWar;
@@ -205,12 +226,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             labelNoWar.setIsVisible(false);
         }
 
-        const dataArray     = await this._createDataForListWar();
+        const dataArray = await this._createDataForListWar();
+        if (!this._getIsOpened()) {
+            return;
+        }
         const selectedWarId = this._getSelectedWarId();
         labelLoading.setIsVisible(false);
         labelNoWar.setIsVisible(!dataArray.length);
         await listWar.bindData(dataArray);
-        await this.setAndReviseSelectedWarId(selectedWarId ?? dataArray[0]?.warId ?? -1, true);
+        if (!this._getIsOpened()) {
+            return;
+        }
+        await this.setAndReviseSelectedWarId(selectedWarId ?? dataArray[0]?.warId ?? -1, needScroll);
     }
 
     private async _updateGroupTab(): Promise<void> {

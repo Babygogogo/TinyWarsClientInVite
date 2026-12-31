@@ -73,7 +73,7 @@ export class RequestingPlayerProduceUnit implements ActionPlanners_States_IState
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingPlayerProduceUnit);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqPlayerProduceUnit({
+            void SinglePlayerWars_LocalGateway.reqPlayerProduceUnit({
                 war       : war,
                 gridIndex : gridIndex,
                 unitType  : unitType,

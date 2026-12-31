@@ -1,7 +1,7 @@
 import {
     type Egret_Egret,
     type Ui_Interfaces_IUiComponent,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiImage extends Ui_Interfaces_IUiComponent.IUiComponent {
     getSource(): string | undefined;

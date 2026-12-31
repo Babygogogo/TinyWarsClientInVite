@@ -2,7 +2,7 @@ import {
     Egret_Egret,
     Egret_Res,
     Egret_Web,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type ResourceSpriteSheet = Egret_Egret.SpriteSheet & { $resourceInfo: Egret_Res.ResourceInfo };
 export type ResourceBitmapFont = Egret_Egret.BitmapFont & { $resourceInfo: Egret_Res.ResourceInfo };

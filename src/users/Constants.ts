@@ -13,7 +13,11 @@ export const enum Common {
 
  
 export const enum LogoutTypeId {
-    SelfRequest,
-    LoginCollision,
-    NetworkFailure,
+    SelfRequest      = 0,
+    LoginCollision   = 1,
+    NetworkFailure   = 2,
+    AccountBanned    = 3,
+    PasswordChanged  = 4,
+    AccountCompleted = 5,
+    SessionRevoked   = 6,
 }

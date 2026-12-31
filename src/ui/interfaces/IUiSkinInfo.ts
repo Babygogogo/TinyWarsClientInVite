@@ -3,7 +3,7 @@ import {
     type AuxiliaryTypes_TreeNode,
     type Ui_Types_UiSkin,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiSkinInfo {
     getIsLoaded(): boolean;

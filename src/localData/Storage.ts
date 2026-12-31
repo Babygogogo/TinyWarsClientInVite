@@ -28,8 +28,11 @@ import { SpmWarSaveSlotFullData } from "../proto/schema/CommonProto/SinglePlayer
 import { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 const KEY_ACCOUNT                               = "Account";
-const KEY_PASSWORD                              = "Password";
-const KEY_REMEMBER_PASSWORD                     = "RememberPassword";
+const LEGACY_KEY_PASSWORD                       = "Password";
+const LEGACY_KEY_REMEMBER_PASSWORD              = "RememberPassword";
+const KEY_SAVED_SESSION_TOKEN                   = "SavedSessionToken";
+const KEY_SAVED_SESSION_ACCOUNT                 = "SavedSessionAccount";
+const KEY_REMEMBER_SESSION                      = "RememberSession";
 const KEY_SILENT_LOGIN_TOKEN                    = "SilentLoginToken";
 const KEY_LANGUAGE                              = "Language";
 const KEY_SCREEN_ORIENTATION                    = "ScreenOrientation";
@@ -60,29 +63,94 @@ const VALUE_TRUE                    = "1";
 const VALUE_FALSE                   = "0";
 const DEFAULT_STAGE_SCALE           = 100;
 
-export function init(): Promise<void> {
-    return LocalData_IndexedDbAccessor.initDatabase(database => {
-        Logger.warn(`IndexedDB onUpgradeNeeded triggered.`);
+export const LANGUAGE_SYNC_KEY = KEY_LANGUAGE;
+export const AUTO_TOURNEY_NOTIFICATION_SYNC_KEY_PREFIX = KEY_AUTO_TOURNEY_NOTIFICATION;
+export const SESSION_SYNC_KEYS = Object.freeze([
+    KEY_SAVED_SESSION_TOKEN,
+    KEY_SAVED_SESSION_ACCOUNT,
+    KEY_REMEMBER_SESSION,
+    KEY_SILENT_LOGIN_TOKEN,
+] as const);
+export const LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE = Object.freeze({
+    audio : Object.freeze([
+        KEY_SOUND_MAIN_MUTE,
+        KEY_SOUND_MAIN_VOLUME,
+        KEY_SOUND_BGM_MUTE,
+        KEY_SOUND_BGM_VOLUME,
+        KEY_SOUND_EFFECT_MUTE,
+        KEY_SOUND_EFFECT_VOLUME,
+    ] as const),
+    graphics : Object.freeze([
+        KEY_SHOW_TILE_ANIMATION,
+        KEY_SHOW_UNIT_ANIMATION,
+        KEY_SHOW_WEATHER_ANIMATION,
+    ] as const),
+    replay : Object.freeze([
+        KEY_REPLAY_PAUSE_TIME,
+        KEY_SHOW_REPLAY_TURN_START_POPUP,
+    ] as const),
+    mapEditor : Object.freeze([
+        KEY_SHOW_MAP_EDITOR_AUTO_ADJUST_TOGGLE,
+        KEY_SHOW_EXPORT_MAP_CACHE_POPUP,
+    ] as const),
+    display : Object.freeze([
+        KEY_SCREEN_ORIENTATION,
+        KEY_STAGE_SCALE,
+    ] as const),
+});
+export type LocalSettingsSyncSlice = keyof typeof LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE;
+export const LOCAL_SETTINGS_SYNC_KEYS = Object.freeze([
+    ...LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE.audio,
+    ...LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE.graphics,
+    ...LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE.replay,
+    ...LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE.mapEditor,
+    ...LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE.display,
+] as const);
 
-        StoreNormalMapBriefData.initStore(database);
-        StoreNormalMapRawData.initStore(database);
-        StoreMpmFullReplayInfo.initStore(database);
-        StoreMpmFullReplayData.initStore(database);
-        StoreSpmReplayData.initStore(database);
-        StoreSpmWarSaveSlotFullData.initStore(database);
-        StoreMeFullData.initStore(database);
-        StoreCampaignMapRawData.initStore(database);
-        StoreRlwMapRawData.initStore(database);
-        StoreRlwUserSave.initStore(database);
-        StoreMcrRoomStaticInfo.initStore(database);
-        StoreCcrRoomStaticInfo.initStore(database);
-        StoreMfrRoomStaticInfo.initStore(database);
-        StoreMpwWarSettings.initStore(database);
-        StoreMpwWarProgressInfo.initStore(database);
-        StoreMpwHalfwayReplayData.initStore(database);
-        StoreMpwWatchWarData.initStore(database);
-        StoreMpwOngoingWarData.initStore(database);
-        StoreMpwUnitStatistics.initStore(database);
+export interface LocalKeyWriteEvent {
+    readonly key   : string;
+    readonly value : string | null;
+}
+
+export type LocalKeyWriteListener = (event: LocalKeyWriteEvent) => void;
+
+const _localKeyWriteListeners = new Set<LocalKeyWriteListener>();
+
+export function subscribeLocalKeyWrite(listener: LocalKeyWriteListener): () => void {
+    _localKeyWriteListeners.add(listener);
+    let isUnsubscribed = false;
+    return () => {
+        if (isUnsubscribed) {
+            return;
+        }
+        isUnsubscribed = true;
+        _localKeyWriteListeners.delete(listener);
+    };
+}
+
+export function resetLocalKeyWriteListenersForTest(): void {
+    _localKeyWriteListeners.clear();
+}
+
+function _emitLocalKeyWrite(event: LocalKeyWriteEvent): void {
+    const frozenEvent = Object.freeze(event);
+    for (const listener of Array.from(_localKeyWriteListeners)) {
+        if (!_localKeyWriteListeners.has(listener)) {
+            continue;
+        }
+        try {
+            listener(frozenEvent);
+        } catch (err) {
+            Logger.warn(`LocalData_Storage [${frozenEvent.key}] write listener threw.`, err);
+        }
+    }
+}
+
+export function init(): Promise<void> {
+    purgeLegacyPassword();
+    return LocalData_IndexedDbAccessor.initDatabase((database, context) => {
+        Logger.warn(`IndexedDB onUpgradeNeeded triggered (v${context.oldVersion} -> v${context.newVersion ?? database.version}).`);
+        LocalData_IndexedDbAccessor.applySchemaUpgrade(database, context, STORAGE_SCHEMA);
     });
 }
 
@@ -93,18 +161,45 @@ export function getAccount(): string {
     return getString(KEY_ACCOUNT) ?? ``;
 }
 
-export function setPassword(password: string): void {
-    setValue(KEY_PASSWORD, password);
-}
-export function getPassword(): string {
-    return getString(KEY_PASSWORD) ?? ``;
+export function purgeLegacyPassword(): void {
+    deleteValue(LEGACY_KEY_PASSWORD);
+    deleteValue(LEGACY_KEY_REMEMBER_PASSWORD);
 }
 
-export function setIsRememberPassword(remember: boolean): void {
-    setValue(KEY_REMEMBER_PASSWORD, remember ? VALUE_TRUE : VALUE_FALSE);
+export function setSavedSessionToken(token: string): void {
+    setValue(KEY_SAVED_SESSION_TOKEN, token);
 }
-export function getIsRememberPassword(): boolean {
-    const value = getString(KEY_REMEMBER_PASSWORD);
+export function getSavedSessionToken(): string | null {
+    const value = getString(KEY_SAVED_SESSION_TOKEN);
+    return (value == null) || (value.length === 0) ? null : value;
+}
+export function clearSavedSessionToken(): void {
+    deleteValue(KEY_SAVED_SESSION_TOKEN);
+}
+
+export function setSavedSessionAccount(account: string): void {
+    setValue(KEY_SAVED_SESSION_ACCOUNT, account);
+}
+export function getSavedSessionAccount(): string | null {
+    const value = getString(KEY_SAVED_SESSION_ACCOUNT);
+    return (value == null) || (value.length === 0) ? null : value;
+}
+export function clearSavedSessionAccount(): void {
+    deleteValue(KEY_SAVED_SESSION_ACCOUNT);
+}
+
+export function getSavedSessionTokenStorageKey(): string {
+    return LocalData_Utils.getKeyPrefix() + KEY_SAVED_SESSION_TOKEN;
+}
+export function getSavedSessionAccountStorageKey(): string {
+    return LocalData_Utils.getKeyPrefix() + KEY_SAVED_SESSION_ACCOUNT;
+}
+
+export function setIsRememberSession(remember: boolean): void {
+    setValue(KEY_REMEMBER_SESSION, remember ? VALUE_TRUE : VALUE_FALSE);
+}
+export function getIsRememberSession(): boolean {
+    const value = getString(KEY_REMEMBER_SESSION);
     return (value == null) || (value === VALUE_TRUE);
 }
 
@@ -495,6 +590,175 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
     decode    : encodedData   => MpwCommonGetUnitStatisticsResponse.decode(Helpers_Gzip.decompress(encodedData)),
 });
 
+export interface CachedGameConfigData {
+    readonly sha256   : string;
+    readonly rawBytes : Uint8Array;
+}
+
+export interface EncodedCachedGameConfigData {
+    readonly sha256          : string;
+    readonly compressedBytes : Uint8Array;
+}
+
+function isUint8Array(value: unknown): value is Uint8Array {
+    return (value instanceof Uint8Array)
+        || (Object.prototype.toString.call(value) === "[object Uint8Array]");
+}
+
+export const StoreGameConfig = new LocalData_IndexedDbAccessor.Store1<string, CachedGameConfigData, EncodedCachedGameConfigData>({
+    storeName : "GameConfig",
+    encode    : data => ({
+        sha256          : data.sha256,
+        compressedBytes : Helpers_Gzip.compress(data.rawBytes),
+    }),
+    decode : encoded => {
+        if (
+            (encoded == null)
+            || (typeof encoded !== "object")
+            || (typeof encoded.sha256 !== "string")
+            || (!isUint8Array(encoded.compressedBytes))
+        ) {
+            throw new Error("Invalid cached GameConfig record.");
+        }
+        const rawBytes = Helpers_Gzip.decompress(encoded.compressedBytes);
+        if (!isUint8Array(rawBytes)) {
+            throw new Error("Invalid decompressed GameConfig bytes.");
+        }
+        return {
+            sha256   : encoded.sha256,
+            rawBytes : rawBytes,
+        };
+    },
+});
+
+type IdbStoreRegistryStore1 = Pick<
+    LocalData_IndexedDbAccessor.IndexedDbStore1<string | number, unknown, unknown>,
+    "clearMemoryCache" | "invalidateMemoryCacheKeys"
+>;
+
+type IdbStoreRegistryStore2 = Pick<
+    LocalData_IndexedDbAccessor.IndexedDbStore2<unknown, unknown>,
+    "clearMemoryCache" | "invalidateMemoryCacheKeys" | "invalidateMemoryCacheForKey1"
+>;
+
+export type IdbStoreRegistryEntry =
+    | {
+        readonly kind  : "store1";
+        readonly store : IdbStoreRegistryStore1;
+    }
+    | {
+        readonly kind  : "store2";
+        readonly store : IdbStoreRegistryStore2;
+    };
+
+function _asStore1Entry<KeyType extends string | number, ValueType, EncodedValueType>(
+    store: LocalData_IndexedDbAccessor.IndexedDbStore1<KeyType, ValueType, EncodedValueType>,
+): IdbStoreRegistryEntry {
+    return {
+        kind  : "store1",
+        store : {
+            clearMemoryCache : () => {
+                store.clearMemoryCache();
+            },
+            invalidateMemoryCacheKeys : (keys) => {
+                store.invalidateMemoryCacheKeys(keys as ReadonlyArray<KeyType>);
+            },
+        },
+    };
+}
+
+function _asStore2Entry<ValueType, EncodedValueType>(
+    store: LocalData_IndexedDbAccessor.IndexedDbStore2<ValueType, EncodedValueType>,
+): IdbStoreRegistryEntry {
+    return {
+        kind  : "store2",
+        store : {
+            clearMemoryCache : () => {
+                store.clearMemoryCache();
+            },
+            invalidateMemoryCacheKeys : (pairs) => {
+                store.invalidateMemoryCacheKeys(pairs);
+            },
+            invalidateMemoryCacheForKey1 : (key1) => {
+                store.invalidateMemoryCacheForKey1(key1);
+            },
+        },
+    };
+}
+
+export const IDB_STORE_REGISTRY: ReadonlyMap<string, IdbStoreRegistryEntry> = new Map<string, IdbStoreRegistryEntry>([
+    ["NormalMapBriefData",     _asStore1Entry(StoreNormalMapBriefData)],
+    ["NormalMapRawData",       _asStore1Entry(StoreNormalMapRawData)],
+    ["MpmFullReplayData",      _asStore1Entry(StoreMpmFullReplayData)],
+    ["MpmFullReplayInfo",      _asStore1Entry(StoreMpmFullReplayInfo)],
+    ["SpmReplayData",          _asStore1Entry(StoreSpmReplayData)],
+    ["McrRoomStaticInfo",      _asStore1Entry(StoreMcrRoomStaticInfo)],
+    ["CcrRoomStaticInfo",      _asStore1Entry(StoreCcrRoomStaticInfo)],
+    ["MfrRoomStaticInfo",      _asStore1Entry(StoreMfrRoomStaticInfo)],
+    ["MpwWarSettings",         _asStore1Entry(StoreMpwWarSettings)],
+    ["MpwWarProgressInfo",     _asStore1Entry(StoreMpwWarProgressInfo)],
+    ["RlwUserSave",            _asStore1Entry(StoreRlwUserSave)],
+    ["GameConfig",             _asStore1Entry(StoreGameConfig)],
+    ["SpmWarSaveSlotFullData", _asStore2Entry(StoreSpmWarSaveSlotFullData)],
+    ["MeFullData",             _asStore2Entry(StoreMeFullData)],
+    ["CampaignMapRawData",     _asStore2Entry(StoreCampaignMapRawData)],
+    ["RlwMapRawData",          _asStore2Entry(StoreRlwMapRawData)],
+    ["MpwHalfwayReplayData",   _asStore2Entry(StoreMpwHalfwayReplayData)],
+    ["MpwWatchWarData",        _asStore2Entry(StoreMpwWatchWarData)],
+    ["MpwOngoingWarData",      _asStore2Entry(StoreMpwOngoingWarData)],
+    ["MpwUnitStatistics",      _asStore2Entry(StoreMpwUnitStatistics)],
+]);
+
+export function invalidateIdbStoreCache(event: LocalData_IndexedDbAccessor.IndexedDbMutationEvent): boolean {
+    const entry = IDB_STORE_REGISTRY.get(event.storeName);
+    if ((entry == null) || (entry.kind !== event.storeKind)) {
+        return false;
+    }
+    if (event.op === "all") {
+        entry.store.clearMemoryCache();
+        return true;
+    }
+    if ((entry.kind === "store1") && (event.op === "keys")) {
+        entry.store.invalidateMemoryCacheKeys(event.keys);
+        return true;
+    }
+    if ((entry.kind === "store2") && (event.op === "keyPairs")) {
+        entry.store.invalidateMemoryCacheKeys(event.keyPairs);
+        return true;
+    }
+    if ((entry.kind === "store2") && (event.op === "key1")) {
+        entry.store.invalidateMemoryCacheForKey1(event.key1);
+        return true;
+    }
+    return false;
+}
+
+const STORAGE_SCHEMA: LocalData_IndexedDbAccessor.IndexedDbSchemaDefinition = {
+    stores : [
+        StoreNormalMapBriefData,
+        StoreNormalMapRawData,
+        StoreMpmFullReplayInfo,
+        StoreMpmFullReplayData,
+        StoreSpmReplayData,
+        StoreSpmWarSaveSlotFullData,
+        StoreMeFullData,
+        StoreCampaignMapRawData,
+        StoreRlwMapRawData,
+        StoreRlwUserSave,
+        StoreMcrRoomStaticInfo,
+        StoreCcrRoomStaticInfo,
+        StoreMfrRoomStaticInfo,
+        StoreMpwWarSettings,
+        StoreMpwWarProgressInfo,
+        StoreMpwHalfwayReplayData,
+        StoreMpwWatchWarData,
+        StoreMpwOngoingWarData,
+        StoreMpwUnitStatistics,
+        StoreGameConfig,
+    ],
+    migrations : [],
+};
+
 function getNativeLocalStorage(): Storage | null {
     if ((typeof window !== "undefined") && (window.localStorage != null)) {
         return window.localStorage;
@@ -505,31 +769,39 @@ function getNativeLocalStorage(): Storage | null {
     return null;
 }
 
-function setValue(key: string, value: string): void {
-    key = LocalData_Utils.getKeyPrefix() + key;
+function setValue(logicalKey: string, value: string): void {
+    const storageKey = LocalData_Utils.getKeyPrefix() + logicalKey;
     try {
         const storage = getNativeLocalStorage();
         if (storage == null) {
-            Helpers_Cookies.setValue(key, value);
+            Helpers_Cookies.setValue(storageKey, value);
         } else {
-            storage.setItem(key, value);
+            storage.setItem(storageKey, value);
         }
     } catch {
-        Helpers_Cookies.setValue(key, value);
+        Helpers_Cookies.setValue(storageKey, value);
     }
+    _emitLocalKeyWrite({
+        key   : logicalKey,
+        value : value,
+    });
 }
-function deleteValue(key: string): void {
-    key = LocalData_Utils.getKeyPrefix() + key;
+function deleteValue(logicalKey: string): void {
+    const storageKey = LocalData_Utils.getKeyPrefix() + logicalKey;
     try {
         const storage = getNativeLocalStorage();
         if (storage == null) {
-            Helpers_Cookies.removeValue(key);
+            Helpers_Cookies.removeValue(storageKey);
         } else {
-            storage.removeItem(key);
+            storage.removeItem(storageKey);
         }
     } catch {
-        Helpers_Cookies.removeValue(key);
+        Helpers_Cookies.removeValue(storageKey);
     }
+    _emitLocalKeyWrite({
+        key   : logicalKey,
+        value : null,
+    });
 }
 function getInt(key: string): number | null {
     key = LocalData_Utils.getKeyPrefix() + key;

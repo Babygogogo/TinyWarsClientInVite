@@ -2,24 +2,20 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type MapEditor_Models_MeTypes,
     type MapEditor_Models_MeWar,
-    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
+    AppSessions_MeEditorStore,
     AuxiliaryTypes_ChatToTarget,
-    AuxiliaryTypes_GridIndex,
     FloatText,
     ForceSkins_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Collection,
     Helpers_Compatibility,
-    Helpers_GameFlow,
     Helpers_Misc,
-    Helpers_PointerInput,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -36,14 +32,11 @@ import {
     Tiles_TileViewBoxPool,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_BoardCameraBridge,
     Units_UnitView,
     Units_UnitViewPool,
     Users_Model,
-    Utils_ClientErrorCode,
-    WarTypes_Constants,
 } from "../../internalLegacy.ts";
-
-const MaxLengthForListRecent = 30;
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -122,6 +115,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _unitView                               : Units_UnitView.UnitView | undefined;
     private _tileView                               : Tiles_TileViewBox.TileViewBox | undefined;
+    private _unsubscribeHover                       : (() => void) | null = null;
+    private _unsubscribeRecentBrushes               : (() => void) | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -131,11 +126,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MeRealTimeAdjustChanged",             callback : this._onNotifyMeRealTimeAdjustChanged },
             { type : "BwCursorGridIndexChanged",            callback : this._onNotifyBwCursorGridIndexChanged },
             { type : "BwTileHasLocationIdSet",              callback : this._onNotifyBwTileLocationFlatSet },
-            { type : "MsgMeSubmitNormalMap",                callback : this._onNotifyMsgMeSubmitNormalMap },
-            { type : "MsgMmReviewMap",                      callback : this._onNotifyMsgMmReviewMap },
-            { type : "MsgMeDeleteSlot",                     callback : this._onNotifyMsgMeDeleteSlot },
-            { type : "MsgCmSetCampaignMapRawData",          callback : this._onNotifyMsgCmSetCampaignMapRawData },
-            { type : "MsgRmSetLevelMapRawData",             callback : this._onNotifyMsgRmSetLevelMapRawData },
         ]);
         this._setUiListenerArray([
             { ui : this._groupModePreview,               callback : this._onTouchedGroupModePreview },
@@ -170,7 +160,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnAutoAdjustToggleOn,          callback : this._onTouchedBtnAutoAdjustToggleOn },
             { ui : this._btnAutoAdjustToggleOff,         callback : this._onTouchedBtnAutoAdjustToggleOff },
         ]);
-        this.getEventAgent().addAutoEnterFrameListener(this._onEnterFrame, this);
 
         this._listRecent.setItemRendererClass(RecentRenderer);
         this._labelLocation.setAutoShrinkHeight(12);
@@ -198,9 +187,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        this._subscribeHover();
+        this._subscribeRecentBrushes();
         this._updateView();
+        await this._syncListRecent(AppSessions_MeEditorStore.getSnapshot().recentBrushes);
     }
     protected override async _onClosed(): Promise<void> {
+        this._clearHoverSubscription();
+        this._clearRecentBrushesSubscription();
+
         if (this._unitView) {
             const view = this._unitView;
             this._conUnitView.removeUiChild(view);
@@ -234,6 +229,31 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _getDrawer(): MapEditor_Models_MeDrawer.MeDrawer {
         return this._getWar().getDrawer();
     }
+    private _subscribeHover(): void {
+        this._clearHoverSubscription();
+        this._unsubscribeHover = UiBridges_BoardCameraBridge.subscribeHoverChanged(() => {
+            this._updateLabelMouseHover();
+        });
+    }
+    private _clearHoverSubscription(): void {
+        const unsubscribe = this._unsubscribeHover;
+        this._unsubscribeHover = null;
+        unsubscribe?.();
+    }
+    private _subscribeRecentBrushes(): void {
+        this._clearRecentBrushesSubscription();
+        this._unsubscribeRecentBrushes = AppSessions_MeEditorStore.subscribeSelector(
+            snapshot => snapshot.recentBrushes,
+            recentBrushes => {
+                void this._syncListRecent(recentBrushes);
+            },
+        );
+    }
+    private _clearRecentBrushesSubscription(): void {
+        const unsubscribe = this._unsubscribeRecentBrushes;
+        this._unsubscribeRecentBrushes = null;
+        unsubscribe?.();
+    }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Callbacks.
@@ -241,87 +261,57 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void  {
         this._updateComponentsForLanguage();
     }
-    private async _onNotifyMeDrawerModeChanged(): Promise<void> {
+    private _onNotifyMeDrawerModeChanged(): void {
         this._updateGroupRight();
-
-        const war       = this._getWar();
-        const drawer    = war.getDrawer();
-        const mode      = drawer.getMode();
-        const list      = this._listRecent;
-        const dataArray = Helpers_Collection.getNonNullElements(list.getBoundDataArray() ?? []);
-        if (mode === MapEditors_Constants.DrawerMode.DrawTileBase) {
-            const dataForDrawTileBase   = Helpers_Misc.getExisted(drawer.getDrawTargetTileBaseData());
-            const newDataArray          = dataArray?.filter(v => {
-                const existingData = v?.dataForDrawTileBase;
-                return (existingData == null) || (existingData.baseType !== dataForDrawTileBase.baseType) || (existingData.shapeId !== dataForDrawTileBase.shapeId);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : dataForDrawTileBase,
-                dataForDrawTileDecoration : null,
-                dataForDrawTileObject     : null,
-                dataForDrawUnit           : null,
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
-
-        } else if (mode === MapEditors_Constants.DrawerMode.DrawTileDecoration) {
-            const dataForDrawTileDecoration = Helpers_Misc.getExisted(drawer.getDrawTargetTileDecorationData());
-            const newDataArray              = dataArray?.filter(v => {
-                const existingData  = v.dataForDrawTileDecoration;
-                return (existingData == null) || (existingData.decorationType !== dataForDrawTileDecoration.decorationType) || (existingData.shapeId !== dataForDrawTileDecoration.shapeId);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : null,
-                dataForDrawTileDecoration : dataForDrawTileDecoration,
-                dataForDrawTileObject     : null,
-                dataForDrawUnit           : null,
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
-
-        } else if (mode === MapEditors_Constants.DrawerMode.DrawTileObject) {
-            const dataForDrawTileObject = Helpers_Misc.getExisted(drawer.getDrawTargetTileObjectData());
-            const newDataArray          = dataArray?.filter(v => {
-                const existingData = v.dataForDrawTileObject;
-                return (existingData == null)
-                    || (existingData.objectType !== dataForDrawTileObject.objectType)
-                    || (existingData.shapeId !== dataForDrawTileObject.shapeId)
-                    || (existingData.playerIndex !== dataForDrawTileObject.playerIndex);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : null,
-                dataForDrawTileDecoration : null,
-                dataForDrawTileObject     : dataForDrawTileObject,
-                dataForDrawUnit           : null,
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
-
-        } else if (mode === MapEditors_Constants.DrawerMode.DrawUnit) {
-            const targetUnit    = Helpers_Misc.getExisted(drawer.getDrawTargetUnit());
-            const unitType      = targetUnit.getUnitTypeId();
-            const playerIndex   = targetUnit.getPlayerIndex();
-            const newDataArray  = dataArray?.filter(v => {
-                const existingData = v.dataForDrawUnit;
-                return (existingData == null) || (existingData.playerIndex !== playerIndex) || (existingData.unitType !== unitType);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : null,
-                dataForDrawTileDecoration : null,
-                dataForDrawTileObject     : null,
-                dataForDrawUnit           : { playerIndex : playerIndex, unitType : unitType },
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
+    }
+    private async _syncListRecent(recentBrushes: readonly AppSessions_MeEditorStore.MeRecentBrushEntry[]): Promise<void> {
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            await this._listRecent.removeAllItems();
+            return;
         }
+
+        const dataArray: DataForRecentRenderer[] = recentBrushes.map(brush => {
+            if (brush.kind === "tileBase") {
+                return {
+                    war                       : war,
+                    dataForDrawTileBase       : { baseType : brush.baseType, shapeId : brush.shapeId },
+                    dataForDrawTileDecoration : null,
+                    dataForDrawTileObject     : null,
+                    dataForDrawUnit           : null,
+                    panel                     : this,
+                };
+            }
+            if (brush.kind === "tileDecoration") {
+                return {
+                    war                       : war,
+                    dataForDrawTileBase       : null,
+                    dataForDrawTileDecoration : { decorationType : brush.decorationType, shapeId : brush.shapeId },
+                    dataForDrawTileObject     : null,
+                    dataForDrawUnit           : null,
+                    panel                     : this,
+                };
+            }
+            if (brush.kind === "tileObject") {
+                return {
+                    war                       : war,
+                    dataForDrawTileBase       : null,
+                    dataForDrawTileDecoration : null,
+                    dataForDrawTileObject     : { objectType : brush.objectType, shapeId : brush.shapeId, playerIndex : brush.playerIndex },
+                    dataForDrawUnit           : null,
+                    panel                     : this,
+                };
+            }
+            return {
+                war                       : war,
+                dataForDrawTileBase       : null,
+                dataForDrawTileDecoration : null,
+                dataForDrawTileObject     : null,
+                dataForDrawUnit           : { playerIndex : brush.playerIndex, unitType : brush.unitType },
+                panel                     : this,
+            };
+        });
+        await this._listRecent.bindData(dataArray);
     }
     private _onNotifyMeAutoAdjustToggleVisibilityChanged(): void {
         this._updateGroupAutoAdjust();
@@ -334,75 +324,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwTileLocationFlatSet(): void {
         this._updateLabelLocation();
-    }
-    private _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
-        const data = payload.msg;
-        if (!data.getNeedReview()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0085));
-        } else {
-            const errorCode = data.getMapRawDataErrorCode();
-            if (errorCode) {
-                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0197));
-                FloatText.show(Lang_Utils.getErrorText(errorCode as Utils_ClientErrorCode.ClientErrorCode));
-            } else {
-                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0244));
-            }
-        }
-
-        this._getWar().setIsMapModified(false);
-    }
-    private _onNotifyMsgMmReviewMap(payload: Notifications_Mapping.Mapping["MsgMmReviewMap"]): void {
-        const data = payload.msg;
-        if (data.getIsAccept()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0092));
-        } else {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0093));
-        }
-        Helpers_GameFlow.gotoLobby();
-    }
-    private _onNotifyMsgMeDeleteSlot(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0081));
-        Helpers_GameFlow.gotoMyWarListPanel(WarTypes_Constants.WarTypeId.Me);
-    }
-    private _onNotifyMsgCmSetCampaignMapRawData(): void {
-        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
-    }
-    private _onNotifyMsgRmSetLevelMapRawData(): void {
-        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
-    }
-
-    private _onEnterFrame(): void {
-        const war       = this._getWar();
-        const warView   = war.getView();
-        if (warView == null) {
-            return;
-        }
-
-        const label = this._labelMouseHover;
-        if (!Helpers_Compatibility.isPc) {
-            label.setIsVisible(false);
-            return;
-        }
-
-        const x = Helpers_PointerInput.getMouseX();
-        const y = Helpers_PointerInput.getMouseY();
-        if ((x == null) || (y == null)) {
-            label.setIsVisible(false);
-            return;
-        }
-
-        const mapSize           = war.getTileMap().getMapSize();
-        const visualGridIndex   = AuxiliaryTypes_GridIndex.GridIndex.createGridIndexByPoint(warView.getFieldContainer().getContentsContainerGlobalToLocal({ x : x, y : y }));
-        label.setIsVisible(true);
-        if (!visualGridIndex.checkIsInsideMap(warView.getVisualMapSize(mapSize))) {
-            label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: --`);
-        } else {
-            const gridIndex         = warView.getLogicalGridIndex(visualGridIndex, mapSize);
-            const locationIdArray   = war.getTileMap().getTile(gridIndex).getLocationIdList(true);
-            const textForGridIndex  = `x${gridIndex.getX()} y${gridIndex.getY()}`;
-            const textForLocation   = locationIdArray.length ? locationIdArray.join(` `) : `--`;
-            label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: ${textForGridIndex}, ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
-        }
+        this._updateLabelMouseHover();
     }
 
     private _onTouchedGroupModePreview(): void {
@@ -701,6 +623,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateGroupModeDrawLocation();
         this._updateGroupModeDeleteLocation();
         this._updateLabelLocation();
+        this._updateLabelMouseHover();
         this._updateGroupCopyTile();
         this._updateGroupModePasteTile();
         this._updateGroupCopyUnit();
@@ -737,6 +660,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnAutoAdjust.setLangText(Lang_TextType.TextType.B1451);
         this._btnAutoAdjustToggleOn.setLangText(Lang_TextType.TextType.B0890);
         this._btnAutoAdjustToggleOff.setLangText(Lang_TextType.TextType.B0890);
+        this._updateLabelMouseHover();
     }
 
     private _resetGroupLeftButtons(): void {
@@ -955,6 +879,38 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const textForGridIndex  = `x${gridIndex.getX()} y${gridIndex.getY()}`;
         const textForLocation   = locationIdArray.length ? locationIdArray.join(` `) : `--`;
         this._labelLocation.setText(`${textForGridIndex} ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
+    }
+
+    private _updateLabelMouseHover(): void {
+        const label = this._labelMouseHover;
+        if (!Helpers_Compatibility.isPc) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const gridIndex = UiBridges_BoardCameraBridge.getHoverSnapshot().gridIndex;
+        if (gridIndex == null) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const tileMap = war.getTileMap();
+        if (!gridIndex.checkIsInsideMap(tileMap.getMapSize())) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const locationIdArray  = tileMap.getTile(gridIndex).getLocationIdList(true);
+        const textForGridIndex = `x${gridIndex.getX()} y${gridIndex.getY()}`;
+        const textForLocation  = locationIdArray.length ? locationIdArray.join(` `) : `--`;
+        label.setIsVisible(true);
+        label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: ${textForGridIndex}, ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
     }
 
     private _updateGroupAutoAdjust(): void {

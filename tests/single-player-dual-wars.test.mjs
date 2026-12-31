@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadInternalModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const compiled = new Map()
 let realRuntime
@@ -412,26 +413,46 @@ test('automatic operations, bot planning and revision use the inner war, while p
   assert.deepEqual(events, ['revise', 'begin', 'bot', 'revise', 'bot-result'])
 })
 
-test('campaign and ranked save requests persist full inner data and current outer save metadata', () => {
+test('campaign and ranked save requests persist full inner data and current outer save metadata', async () => {
   const sent = []
   const bytes = new Uint8Array([5, 6, 7])
+  const extraData = { skin: 2 }
   const inner = { serialize: () => ({ encode: () => bytes }) }
   const outer = {
     serialize() { throw new Error('A masked war cannot be saved') },
     getSaveSlotIndex: () => 9,
-    getSaveSlotExtraData: () => ({ toJson: () => ({ skin: 2 }) }),
+    getSaveSlotExtraData: () => extraData,
   }
   const dependencies = {
     SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: war => { assert.equal(war, outer); return inner } },
-    Networks_Manager: { send: value => sent.push(value) },
+    Networks_Manager: {
+      mergeRpcRequestOptions: (defaults, overrides) => overrides == null
+        ? defaults
+        : {
+          timeoutMs: overrides.timeoutMs !== undefined ? overrides.timeoutMs : defaults.timeoutMs,
+          silentErrorToast: overrides.silentErrorToast !== undefined ? overrides.silentErrorToast : defaults.silentErrorToast,
+          signal: overrides.signal !== undefined ? overrides.signal : defaults.signal,
+        },
+      request: async (msgName, buildC) => {
+        const c = {}
+        buildC({
+          setSlotIndex: v => { c.slotIndex = v },
+          setSlotExtraData: v => { c.slotExtraData = v },
+          setCompressedWarData: v => { c.compressedWarData = v },
+        })
+        sent.push({ msgName, c })
+        return { ok: false, reason: 'disconnected' }
+      },
+    },
     Helpers_Gzip: { compress: value => value },
   }
-  loadSource('singlePlayerMode/model/SpmProxy.ts', dependencies).reqSpmSaveSrw(outer)
-  loadSource('campaigns/mains/Gateway.ts', dependencies).reqCampaignSaveWar(outer)
+  await loadSource('singlePlayerMode/model/SpmProxy.ts', dependencies).reqSpmSaveSrw(outer)
+  await loadSource('campaigns/mains/Gateway.ts', dependencies).reqCampaignSaveWar(outer)
+  assert.equal(sent.length, 2)
   for (const request of sent) {
-    const data = Object.values(request)[0].c
+    const data = request.c
     assert.equal(data.slotIndex, 9)
-    assert.equal(data.slotExtraData.skin, 2)
+    assert.equal(data.slotExtraData, extraData)
     assert.equal(data.compressedWarData, bytes)
   }
 })
@@ -530,6 +551,12 @@ test('roguelike victory waits for alert confirmation before submitting validatio
         events.push('reqRlwSubmitLevelClear')
       },
     },
+    RogueLike_Mains_Provider: {
+      acquireValidationBlock: () => {
+        panels.push({ name: 'block', key: 'rlw-validation' })
+        events.push('acquireValidationBlock')
+      },
+    },
     Lang_TextType: { TextType: new Proxy({}, { get: (_t, key) => String(key) }) },
     Lang_Utils: { getText: key => String(key) },
   })
@@ -548,9 +575,8 @@ test('roguelike victory waits for alert confirmation before submitting validatio
   assert.equal(activeInner, undefined)
   assert.equal(panels.length, 2)
   assert.equal(panels[1].name, 'block')
-  assert.equal(panels[1].data.title, 'RlwValidating')
-  assert.equal(panels[1].data.content, 'A1032')
-  assert.deepEqual(events, ['open:alert', 'reqRlwSubmitLevelClear', 'gotoRlwCampPanel', 'open:block'])
+  assert.equal(panels[1].key, 'rlw-validation')
+  assert.deepEqual(events, ['open:alert', 'reqRlwSubmitLevelClear', 'gotoRlwCampPanel', 'acquireValidationBlock'])
 })
 
 test('multiplayer, replay and editor initial tile views match the initialized fog state', () => {
@@ -666,7 +692,7 @@ test('real inner/outer executors synchronize movement, fog discovery, AI turns a
   const { WoContainer } = await schema('WarOperation/WoContainer')
   const version = 'D0000000'
   const config = new internal.GameConfigs_GameConfig.GameConfig(version, FullConfig.decode(
-    readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)),
+    readGameConfigBytes(version),
   ))
   const emptyCo = internal.Cos_Constants.CoId.Empty
   const baseType = internal.TileBases_Utils.getDefaultTileBaseType()

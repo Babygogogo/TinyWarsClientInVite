@@ -3,12 +3,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const vendorDirectory = fileURLToPath(new URL('../src/egret/', import.meta.url))
 async function loadModules() {
-  const module = await loadInternalModules()
-  const internal = await module(path.join(vendorDirectory, '..', 'internal.ts'))
+  const module = await loadBoardInternalModules()
+  const internal = await module(path.join(vendorDirectory, '..', 'internalBoard.ts'))
   return name => internal[`Egret_${name}`]
 }
 

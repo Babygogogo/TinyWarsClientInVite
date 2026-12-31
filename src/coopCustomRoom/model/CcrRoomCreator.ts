@@ -67,42 +67,45 @@ export class CcrRoomCreator extends MultiPlayerRooms_RoomCreatorBase.RoomCreator
     }
 
     public resetDataByTemplateWarRuleId(templateWarRuleId: number): void {
-        const mapRawData            = this.getMapRawData();
-        const templateWarRule       = Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(r => r.getRuleId() === templateWarRuleId));
-        const warRuleCommonData     = Helpers_Misc.getExisted(templateWarRule.getWarRuleCommonData());
-        const humanPlayerIndexArray : number[] = [];
-        const aiPlayerIndexArray    : number[] = [];
-        for (const playerRule of warRuleCommonData.getPlayerRuleList()) {
-            const playerIndex = playerRule.getPlayerIndex();
-            if (playerRule.getCcwAiCoId() == null) {
-                humanPlayerIndexArray.push(playerIndex);
-            } else {
-                aiPlayerIndexArray.push(playerIndex);
+        this._batchNotify(() => {
+            const mapRawData            = this.getMapRawData();
+            const templateWarRule       = Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(r => r.getRuleId() === templateWarRuleId));
+            const warRuleCommonData     = Helpers_Misc.getExisted(templateWarRule.getWarRuleCommonData());
+            const humanPlayerIndexArray : number[] = [];
+            const aiPlayerIndexArray    : number[] = [];
+            for (const playerRule of warRuleCommonData.getPlayerRuleList()) {
+                const playerIndex = playerRule.getPlayerIndex();
+                if (playerRule.getCcwAiCoId() == null) {
+                    humanPlayerIndexArray.push(playerIndex);
+                } else {
+                    aiPlayerIndexArray.push(playerIndex);
+                }
             }
-        }
 
-        const selfPlayerIndex   = Math.min(...humanPlayerIndexArray);
-        const availableCoIdSet  = PlayerRules_Utils.getFinalCcwHumanCoIdSet({
-            playerRule      : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, selfPlayerIndex),
-            gameConfig      : this.getGcData(),
-            hasFogByDefault : warRuleCommonData.getHasFogByDefault(),
-            includeRandom   : true,
+            const selfPlayerIndex   = Math.min(...humanPlayerIndexArray);
+            const availableCoIdSet  = PlayerRules_Utils.getFinalCcwHumanCoIdSet({
+                playerRule      : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, selfPlayerIndex),
+                gameConfig      : this.getGcData(),
+                hasFogByDefault : warRuleCommonData.getHasFogByDefault(),
+                includeRandom   : true,
+            });
+
+            this.getSettingsForCommon().setInstanceWarRule(WarRules_Utils_Instance.create({
+                templateWarRule           : templateWarRule,
+                warEventFullData          : mapRawData.getWarEventFullData(),
+                allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
+                taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
+            }));
+            this.setSelfPlayerIndex(selfPlayerIndex);
+            this.setSelfUnitAndTileSkinId(selfPlayerIndex);
+            this.resetAiSkinInfoArray(aiPlayerIndexArray);
+
+            const selfCoId = this.getSelfCoId();
+            if ((selfCoId == null) || (!availableCoIdSet.has(selfCoId))) {
+                this.setSelfCoId(Cos_Utils.pickRandomCo([...availableCoIdSet]));
+            }
+            this.notifyChanged();
         });
-
-        this.getSettingsForCommon().setInstanceWarRule(WarRules_Utils_Instance.create({
-            templateWarRule           : templateWarRule,
-            warEventFullData          : mapRawData.getWarEventFullData(),
-            allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
-            taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
-        }));
-        this.setSelfPlayerIndex(selfPlayerIndex);
-        this.setSelfUnitAndTileSkinId(selfPlayerIndex);
-        this.resetAiSkinInfoArray(aiPlayerIndexArray);
-
-        const selfCoId = this.getSelfCoId();
-        if ((selfCoId == null) || (!availableCoIdSet.has(selfCoId))) {
-            this.setSelfCoId(Cos_Utils.pickRandomCo([...availableCoIdSet]));
-        }
     }
     public tickTemplateWarRuleId(): void {
         const currTemplateWarRuleId = this.getInstanceWarRule().getTemplateWarRuleId();
@@ -149,17 +152,26 @@ export class CcrRoomCreator extends MultiPlayerRooms_RoomCreatorBase.RoomCreator
         const infoArray = this.getAiSkinInfoArray();
         const info      = infoArray.find(v => v.getPlayerIndex() === playerIndex);
         if (info) {
+            if (info.getUnitAndTileSkinId() === skinId) {
+                return;
+            }
             info.setUnitAndTileSkinId(skinId);
         } else {
             infoArray.push(AiSkinInfo.fromJson({
-                playerIndex,
+                playerIndex       : playerIndex,
                 unitAndTileSkinId : skinId,
             }));
         }
+        this.notifyChanged();
     }
     public deleteAiSkinId(playerIndex: number): void {
         const infoArray = this.getAiSkinInfoArray();
-        infoArray.splice(infoArray.findIndex(v => v.getPlayerIndex() === playerIndex), 1);
+        const index     = infoArray.findIndex(v => v.getPlayerIndex() === playerIndex);
+        if (index < 0) {
+            return;
+        }
+        infoArray.splice(index, 1);
         Notifications_Dispatcher.dispatch("CcrCreateAiCoIdChanged");
+        this.notifyChanged();
     }
 }

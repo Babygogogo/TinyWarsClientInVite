@@ -18,8 +18,10 @@ function createMockWebSocketClass() {
     static CLOSING = 2
     static CLOSED = 3
 
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
       this.binaryType = ''
       this.readyState = MockWebSocket.CONNECTING
       this.sent = []
@@ -50,7 +52,18 @@ function createMockWebSocketClass() {
   return { MockWebSocket, instances }
 }
 
-test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplicates error+close, and cleans up on destroy', async () => {
+function frameBytes(requestId, payload) {
+  const frame = new Uint8Array(4 + payload.byteLength)
+  new DataView(frame.buffer, frame.byteOffset, 4).setUint32(0, requestId, true)
+  frame.set(payload, 4)
+  return frame.buffer
+}
+
+function readFrameRequestId(frame) {
+  return new DataView(frame.buffer, frame.byteOffset, 4).getUint32(0, true)
+}
+
+test('WebsocketConnection wraps native WebSocket with tw-rpc-v1 framing, deduplicates error+close, and cleans up on destroy', async () => {
   const { MockWebSocket, instances } = createMockWebSocketClass()
   const load = await loadInternalModules({
     WebSocket: MockWebSocket,
@@ -65,7 +78,7 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
     callbackOnConnectionOpened: () => events.push('open'),
     callbackOnConnectionClosed: () => events.push('close'),
     callbackOnConnectionErrored: () => events.push('error'),
-    callbackOnConnectionData: (_c, container) => events.push(['data', container.getMessageData()?.getSchemaName()]),
+    callbackOnConnectionData: (_c, requestId, container) => events.push(['data', requestId, container.getMessageData()?.getSchemaName()]),
   })
 
   assert.equal(conn.isConnected, false)
@@ -73,6 +86,7 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
   assert.equal(instances.length, 1)
   const ws = instances[0]
   assert.equal(ws.binaryType, 'arraybuffer')
+  assert.deepEqual(Array.from(ws.protocols), ['tw-rpc-v1'])
 
   ws.readyState = MockWebSocket.OPEN
   ws.emit('open')
@@ -80,20 +94,19 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
   assert.equal(conn.hasOpened, true)
 
   const outBytes = new Uint8Array([1, 2, 3])
-  conn.sendBytes(outBytes)
+  conn.sendFrame(42, outBytes)
   assert.equal(ws.sent.length, 1)
-  assert.deepEqual(Array.from(ws.sent[0]), [1, 2, 3])
+  assert.deepEqual(Array.from(ws.sent[0]), [42, 0, 0, 0, 1, 2, 3])
 
   const payload = MessageContainer.fromJson({ MsgCommonHeartbeat: { s: { counter: 1, timestamp: 123 } } }).encode()
-  const arrayBuffer = payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength)
-  ws.emit('message', { data: arrayBuffer })
+  ws.emit('message', { data: frameBytes(42, payload) })
 
   // Native WebSocket often fires error followed by close; only the first termination event fires upstream.
   ws.emit('error')
   ws.emit('close')
   assert.equal(conn.isConnected, false)
   assert.equal(ws.closeCalls, 1)
-  assert.deepEqual(events, ['open', ['data', 'MsgCommonHeartbeat'], 'error'])
+  assert.deepEqual(events, ['open', ['data', 42, 'MsgCommonHeartbeat'], 'error'])
 
   // Destroyed connection ignores any further events or sends.
   const conn2 = new WebsocketConnection({
@@ -107,11 +120,11 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
   ws2.readyState = MockWebSocket.OPEN
   conn2.destroy()
   assert.equal(ws2.closeCalls, 1)
-  conn2.sendBytes(new Uint8Array([9]))
+  conn2.sendFrame(1, new Uint8Array([9]))
   assert.equal(ws2.sent.length, 0)
   ws2.emit('open')
   ws2.emit('close')
-  assert.deepEqual(events, ['open', ['data', 'MsgCommonHeartbeat'], 'error'])
+  assert.deepEqual(events, ['open', ['data', 42, 'MsgCommonHeartbeat'], 'error'])
 })
 
 test('Networks_Manager dispatches feedback callbacks, backs off reconnects, resets on open, and cancels timer on disconnect message', async () => {
@@ -141,85 +154,101 @@ test('Networks_Manager dispatches feedback callbacks, backs off reconnects, rese
   const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
   const { ServerErrorCode } = await load(path.join(srcDir, 'utils', 'ServerErrorCode.ts'))
 
-  const feedbackCalls = []
-  manager.setFeedbackHandler({
-    onSendWhileDisconnected: () => feedbackCalls.push(['disconnectedSend']),
-    onConnected: () => feedbackCalls.push(['connected']),
-    onReconnecting: () => feedbackCalls.push(['reconnecting']),
-    onServerError: code => feedbackCalls.push(['serverError', code]),
-  })
+  try {
+    manager.setReconnectRandomForTest(() => 0.5)
+    const feedbackCalls = []
+    manager.setFeedbackHandler({
+      onSendWhileDisconnected: () => feedbackCalls.push(['disconnectedSend']),
+      onConnected: () => feedbackCalls.push(['connected']),
+      onReconnecting: () => feedbackCalls.push(['reconnecting']),
+      onServerError: code => feedbackCalls.push(['serverError', code]),
+    })
 
-  // 1. Send while disconnected triggers onSendWhileDisconnected.
-  manager.send({ MsgCommonHeartbeat: { c: { counter: 0 } } })
-  assert.deepEqual(feedbackCalls, [['disconnectedSend']])
+    // 1. Request while disconnected triggers onSendWhileDisconnected and resolves notConnected.
+    const offlineRes = await manager.request('MsgCommonHeartbeat', c => c.setCounter(0))
+    assert.deepEqual({ ...offlineRes }, { ok: false, reason: 'notConnected' })
+    assert.deepEqual(feedbackCalls, [['disconnectedSend']])
 
-  // 2. Init connects, then simulate error -> backoff 1000ms -> 2000ms -> 4000ms -> 8000ms -> 8000ms.
-  manager.init()
-  assert.equal(instances.length, 1)
+    // 2. Init connects, then simulate error -> backoff 1000ms -> 2000ms -> 4000ms -> 8000ms -> 8000ms.
+    manager.init()
+    assert.equal(instances.length, 1)
 
-  const expectedDelays = [1000, 2000, 4000, 8000, 8000]
-  for (const expectedDelay of expectedDelays) {
-    const currentWs = instances[instances.length - 1]
-    currentWs.emit('error')
+    const expectedDelays = [1000, 2000, 4000, 8000, 8000]
+    for (const expectedDelay of expectedDelays) {
+      const currentWs = instances[instances.length - 1]
+      currentWs.emit('error')
+      assert.equal(scheduled.size, 1)
+      const [timerId, entry] = [...scheduled.entries()][0]
+      assert.equal(entry.delay, expectedDelay)
+      scheduled.delete(timerId)
+      entry.fn()
+    }
+    assert.equal(instances.length, 6)
+
+    // 3. Opening connection resets backoff counter and triggers onConnected.
+    const openWs = instances[instances.length - 1]
+    openWs.readyState = MockWebSocket.OPEN
+    openWs.emit('open')
+    assert.ok(feedbackCalls.some(entry => entry[0] === 'connected'))
+
+    // 4. Server error callback filtering: normal error triggers onServerError, RequestTooFrequent & silentErrorToast do not.
+    const pNormal = manager.request('MsgUserLogin', () => {})
+    const normalReqId = readFrameRequestId(openWs.sent.at(-1))
+    openWs.emit('message', {
+      data: frameBytes(normalReqId, MessageContainer.fromJson({
+        MsgUserLogin: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
+      }).encode()),
+    })
+    const rNormal = await pNormal
+    assert.equal(rNormal.ok, false)
+    assert.equal(rNormal.reason, 'serverError')
+    assert.equal(rNormal.errorCode, ServerErrorCode.ExeUserLogin_DoExecute_0001)
+
+    const pFreq = manager.request('MsgUserLogin', () => {})
+    const freqReqId = readFrameRequestId(openWs.sent.at(-1))
+    openWs.emit('message', {
+      data: frameBytes(freqReqId, MessageContainer.fromJson({
+        MsgUserLogin: { s: { errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 } },
+      }).encode()),
+    })
+    await pFreq
+
+    const pSilent = manager.request('MsgMpwCommonHandleBoot', () => {}, { silentErrorToast: true })
+    const silentReqId = readFrameRequestId(openWs.sent.at(-1))
+    openWs.emit('message', {
+      data: frameBytes(silentReqId, MessageContainer.fromJson({
+        MsgMpwCommonHandleBoot: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
+      }).encode()),
+    })
+    await pSilent
+
+    assert.deepEqual(
+      feedbackCalls.filter(entry => entry[0] === 'serverError'),
+      [['serverError', ServerErrorCode.ExeUserLogin_DoExecute_0001]],
+    )
+
+    // 5. Closing an opened connection triggers onReconnecting and schedules at 1000ms (reset!).
+    openWs.emit('close')
+    assert.ok(feedbackCalls.some(entry => entry[0] === 'reconnecting'))
     assert.equal(scheduled.size, 1)
-    const [timerId, entry] = [...scheduled.entries()][0]
-    assert.equal(entry.delay, expectedDelay)
-    scheduled.delete(timerId)
-    entry.fn()
+    const [resetId, resetEntry] = [...scheduled.entries()][0]
+    assert.equal(resetEntry.delay, 1000)
+    scheduled.delete(resetId)
+    resetEntry.fn()
+
+    // 6. Receiving MsgCommonServerDisconnect (requestId=0) disables auto-reconnect and cancels any pending timer on close.
+    const kickedWs = instances[instances.length - 1]
+    kickedWs.readyState = MockWebSocket.OPEN
+    kickedWs.emit('open')
+    const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
+    kickedWs.emit('message', { data: frameBytes(0, disconnectBytes) })
+    assert.equal(manager.checkCanAutoReconnect(), false)
+    kickedWs.emit('close')
+    assert.equal(scheduled.size, 0)
+  } finally {
+    manager.setReconnectRandomForTest(null)
+    manager.setFeedbackHandler(null)
   }
-  assert.equal(instances.length, 6)
-
-  // 3. Opening connection resets backoff counter and triggers onConnected.
-  const openWs = instances[instances.length - 1]
-  openWs.readyState = MockWebSocket.OPEN
-  openWs.emit('open')
-  assert.ok(feedbackCalls.some(entry => entry[0] === 'connected'))
-
-  // Sending while connected sends raw Uint8Array bytes.
-  manager.send({ MsgCommonHeartbeat: { c: { counter: 1 } } })
-  assert.equal(openWs.sent.length, 1)
-  assert.ok(openWs.sent[0] instanceof Uint8Array || typeof openWs.sent[0].byteLength === 'number')
-
-  // 4. Server error callback filtering: normal error triggers onServerError, RequestTooFrequent & HandleBoot do not.
-  const errBytes = MessageContainer.fromJson({
-    MsgUserLogin: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
-  }).encode()
-  openWs.emit('message', { data: errBytes.buffer.slice(errBytes.byteOffset, errBytes.byteOffset + errBytes.byteLength) })
-
-  const freqBytes = MessageContainer.fromJson({
-    MsgUserLogin: { s: { errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 } },
-  }).encode()
-  openWs.emit('message', { data: freqBytes.buffer.slice(freqBytes.byteOffset, freqBytes.byteOffset + freqBytes.byteLength) })
-
-  const bootBytes = MessageContainer.fromJson({
-    MsgMpwCommonHandleBoot: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
-  }).encode()
-  openWs.emit('message', { data: bootBytes.buffer.slice(bootBytes.byteOffset, bootBytes.byteOffset + bootBytes.byteLength) })
-
-  assert.deepEqual(
-    feedbackCalls.filter(entry => entry[0] === 'serverError'),
-    [['serverError', ServerErrorCode.ExeUserLogin_DoExecute_0001]],
-  )
-
-  // 5. Closing an opened connection triggers onReconnecting and schedules at 1000ms (reset!).
-  openWs.emit('close')
-  assert.ok(feedbackCalls.some(entry => entry[0] === 'reconnecting'))
-  assert.equal(scheduled.size, 1)
-  const [resetId, resetEntry] = [...scheduled.entries()][0]
-  assert.equal(resetEntry.delay, 1000)
-  scheduled.delete(resetId)
-  resetEntry.fn()
-
-  // 6. Receiving MsgCommonServerDisconnect disables auto-reconnect and cancels any pending timer on close.
-  const kickedWs = instances[instances.length - 1]
-  kickedWs.readyState = MockWebSocket.OPEN
-  kickedWs.emit('open')
-  const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
-  kickedWs.emit('message', { data: disconnectBytes.buffer.slice(disconnectBytes.byteOffset, disconnectBytes.byteOffset + disconnectBytes.byteLength) })
-  assert.equal(manager.checkCanAutoReconnect(), false)
-  kickedWs.emit('close')
-  assert.equal(scheduled.size, 0)
-  manager.setFeedbackHandler(null)
 })
 
 test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, and cancels idempotently', async () => {
@@ -297,10 +326,11 @@ test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, 
 })
 
 test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempotent and dispatch ticks cleanly', async () => {
+  let now = 1440
   let nextId = 0
   const rafQueue = new Map()
   const load = await loadInternalModules({
-    performance: { now: () => 120 },
+    performance: { now: () => now },
     requestAnimationFrame: cb => {
       const id = ++nextId
       rafQueue.set(id, cb)
@@ -328,13 +358,25 @@ test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempoten
 
     const [id1, cb1] = [...rafQueue.entries()][0]
     rafQueue.delete(id1)
-    cb1(120)
+    cb1(1440)
     assert.equal(unitTicks, 1)
     assert.equal(flashTicks, 1)
+    assert.equal(commonModel.getIsUnitFlashVisible(), true)
     assert.equal(rafQueue.size, 1)
 
+    // Second frame with unchanged visibility does not re-fire UnitFlashTick
+    const [id2, cb2] = [...rafQueue.entries()][0]
+    rafQueue.delete(id2)
+    cb2(1440)
+    assert.equal(unitTicks, 1)
+    assert.equal(flashTicks, 1)
+
+    // stopUnitAnimationTick resets flash visibility and emits UnitFlashTick
     commonModel.stopUnitAnimationTick()
+    assert.equal(commonModel.getIsUnitFlashVisible(), false)
+    assert.equal(flashTicks, 2)
     commonModel.stopUnitAnimationTick()
+    assert.equal(flashTicks, 2)
     assert.equal(commonModel.getIsUnitAnimationTicking(), false)
     assert.equal(rafQueue.size, 0)
   } finally {
@@ -344,7 +386,7 @@ test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempoten
   }
 })
 
-test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTTP failures, and ArrayBuffer responses', async () => {
+test('Helpers_AssetLoader excludes bundled config bins via negative glob, resolves virtual paths, safely handles empty glob, HTTP failures, and ArrayBuffer responses', async () => {
   const fetchCalls = []
   let mockResponse = { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([7, 8]).buffer }
   const load = await loadInternalModules({
@@ -357,10 +399,11 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
 
   // In Node VM, meta.glob returns {} -> getAssetUrl safely returns '' and fetchBinary returns null without calling fetch.
   assert.equal(assetLoader.getAssetUrl('resource/config/FullConfigB0000000.bin'), '')
-  assert.equal(await assetLoader.fetchBinary('resource/config/FullConfigB0000000.bin'), null)
+  assert.equal(assetLoader.getAssetUrl('resource/assets/sound/effect/attack.m4a'), '')
+  assert.equal(await assetLoader.fetchBinary('resource/assets/sound/effect/attack.m4a'), null)
   assert.equal(fetchCalls.length, 0)
 
-  // Verify exact Vite glob key resolution ('../assets/' + normalized virtualPath) and fetch handling.
+  // Verify exact Vite glob patterns (including negative config/*.bin exclusion) and fetch handling.
   const compiled = ts.transpileModule(readFileSync(path.join(srcDir, 'helpers', 'AssetLoader.ts'), 'utf8'), {
     compilerOptions: {
       target: ts.ScriptTarget.ES2023,
@@ -370,6 +413,7 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
   }).outputText
   const warnings = []
   const errors = []
+  const globCalls = []
   const context = vm.createContext({
     fetch: async url => {
       fetchCalls.push(url)
@@ -380,10 +424,13 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
     context,
     identifier: path.join(srcDir, 'helpers', 'AssetLoader.ts'),
     initializeImportMeta(meta) {
-      meta.glob = () => ({
-        '../assets/resource/config/FullConfigB0000000.bin': { default: '/assets/FullConfigB0000000-hash.bin' },
-        '../assets/resource/assets/sound/effect/attack.m4a': { default: '/assets/attack-hash.m4a' },
-      })
+      meta.glob = (patterns, opts) => {
+        globCalls.push({ patterns, opts })
+        return {
+          '../assets/resource/assets/sound/effect/attack.m4a': { default: '/assets/attack-hash.m4a' },
+          '../assets/resource/assets/ui/sample.png': { default: '/assets/sample-hash.png' },
+        }
+      }
     },
   })
   const internalStub = new vm.SyntheticModule(['Logger'], function () {
@@ -395,14 +442,26 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
   await mod.link(() => internalStub)
   await mod.evaluate()
 
-  assert.equal(mod.namespace.getAssetUrl('resource/config/FullConfigB0000000.bin'), '/assets/FullConfigB0000000-hash.bin')
+  assert.equal(globCalls.length, 1)
+  assert.deepEqual(Array.from(globCalls[0].patterns), [
+    '../assets/**/*.*',
+    '!../assets/resource/config/*.bin',
+    '!../assets/resource/AllSkins.json',
+  ])
+  assert.deepEqual({ ...globCalls[0].opts }, {
+    query: '?url',
+    eager: true,
+  })
+  assert.equal(mod.namespace.getAssetUrl('resource/config/FullConfigB0000000.bin'), '')
+  assert.equal(mod.namespace.getAssetUrl('resource/AllSkins.json'), '')
+  assert.equal(mod.namespace.getAssetUrl('resource/assets/ui/sample.png'), '/assets/sample-hash.png')
   assert.equal(mod.namespace.getAssetUrl('/resource/assets/sound/effect/attack.m4a'), '/assets/attack-hash.m4a')
 
-  const okBuf = await mod.namespace.fetchBinary('resource/config/FullConfigB0000000.bin')
+  const okBuf = await mod.namespace.fetchBinary('resource/assets/ui/sample.png')
   assert.deepEqual(Array.from(new Uint8Array(okBuf)), [7, 8])
 
   mockResponse = { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }
-  assert.equal(await mod.namespace.fetchBinary('resource/config/FullConfigB0000000.bin'), null)
+  assert.equal(await mod.namespace.fetchBinary('resource/assets/ui/sample.png'), null)
   assert.equal(errors.length, 1)
 
   mockResponse = Promise.reject(new Error('network down'))
@@ -410,8 +469,8 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
   assert.equal(loadErr, null)
   assert.equal(errors.length, 2)
   assert.deepEqual(fetchCalls, [
-    '/assets/FullConfigB0000000-hash.bin',
-    '/assets/FullConfigB0000000-hash.bin',
+    '/assets/sample-hash.png',
+    '/assets/sample-hash.png',
     '/assets/attack-hash.m4a',
   ])
 })
@@ -525,6 +584,28 @@ test('LocalData_Storage uses native localStorage and falls back to Helpers_Cooki
       assert.equal(localStorageModule.getSilentLoginToken(), 'tok-1')
       localStorageModule.clearSilentLoginToken()
       assert.equal(localStorageModule.getSilentLoginToken(), null)
+
+      // Session token storage & legacy password purge
+      assert.equal('setPassword' in localStorageModule, false)
+      assert.equal('getPassword' in localStorageModule, false)
+      assert.equal('setIsRememberPassword' in localStorageModule, false)
+      assert.equal('getIsRememberPassword' in localStorageModule, false)
+      assert.equal(localStorageModule.getIsRememberSession(), true)
+      localStorageModule.setIsRememberSession(false)
+      assert.equal(localStorageModule.getIsRememberSession(), false)
+      localStorageModule.setSavedSessionToken('sess-abc')
+      localStorageModule.setSavedSessionAccount('alice1')
+      assert.equal(localStorageModule.getSavedSessionToken(), 'sess-abc')
+      assert.equal(localStorageModule.getSavedSessionAccount(), 'alice1')
+      localStorageModule.clearSavedSessionToken()
+      localStorageModule.clearSavedSessionAccount()
+      assert.equal(localStorageModule.getSavedSessionToken(), null)
+      assert.equal(localStorageModule.getSavedSessionAccount(), null)
+      map.set('TinyWarsStorage_Test_Password', 'legacy-plain')
+      map.set('TinyWarsStorage_Test_RememberPassword', '1')
+      localStorageModule.purgeLegacyPassword()
+      assert.equal(map.has('TinyWarsStorage_Test_Password'), false)
+      assert.equal(map.has('TinyWarsStorage_Test_RememberPassword'), false)
 
       localStorageModule.setScreenRotation(2)
       assert.equal(localStorageModule.getScreenOrientation(), 2)

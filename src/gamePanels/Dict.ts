@@ -35,7 +35,6 @@ import {
     BaseWar_View_BwUnitStatisticsPanel,
     BaseWar_View_BwWarExtraInfoPanel,
     BaseWar_View_BwWarInfoPanel,
-    BaseWar_View_BwWarPanel,
     Broadcasts_Views_BroadcastAddMessagePanel,
     Broadcasts_Views_BroadcastMessageListPanel,
     Broadcasts_Views_BroadcastPanel,
@@ -366,6 +365,7 @@ import {
     WatchWar_View_WwOngoingWarsPanel,
     WatchWar_View_WwSearchWarPanel,
     UiBridges_PanelOverrideRegistry,
+    type UiBridges_PanelOpenDataMap,
     type GamePanels_Types,
 } from "../internalLegacy.ts";
 
@@ -408,7 +408,6 @@ type DictType = {
     BwUnitStatisticsPanel                                   : GamePanels_Types.PanelConfig<BaseWar_View_BwUnitStatisticsPanel.OpenData>;
     BwWarExtraInfoPanel                                     : GamePanels_Types.PanelConfig<BaseWar_View_BwWarExtraInfoPanel.OpenData>;
     BwWarInfoPanel                                          : GamePanels_Types.PanelConfig<BaseWar_View_BwWarInfoPanel.OpenData>;
-    BwWarPanel                                              : GamePanels_Types.PanelConfig<BaseWar_View_BwWarPanel.OpenData>;
     BwSmallDialoguePanel                                    : GamePanels_Types.PanelConfig<BaseWar_View_BwSmallDialoguePanel.OpenData>;
 
     BroadcastAddMessagePanel                                : GamePanels_Types.PanelConfig<Broadcasts_Views_BroadcastAddMessagePanel.OpenData>;
@@ -772,11 +771,37 @@ export type PanelOpenDataMap = {
     [K in PanelId]: DictType[K] extends GamePanels_Types.PanelConfig<infer T> ? T : never;
 };
 
+type _PanelConfigData<C> = C extends GamePanels_Types.PanelConfig<infer T> ? T : never;
+type _NonVoidKeys<T> = keyof Exclude<T, void>;
+type _AreMutuallyAssignable<A, B> =
+    [A] extends [B]
+        ? ([B] extends [A]
+            ? ([_NonVoidKeys<A>] extends [_NonVoidKeys<B>]
+                ? ([_NonVoidKeys<B>] extends [_NonVoidKeys<A>] ? true : false)
+                : false)
+            : false)
+        : false;
+type _CheckKnownPanelIdsInDict<T extends PanelId> = T;
+type _MismatchedKnownPanels = {
+    [K in UiBridges_PanelOpenDataMap.KnownPanelId]:
+        _AreMutuallyAssignable<_PanelConfigData<DictType[K]>, UiBridges_PanelOpenDataMap.KnownPanelOpenDataMap[K]> extends true
+            ? never
+            : K;
+}[UiBridges_PanelOpenDataMap.KnownPanelId];
+type _AssertNoKnownPanelMismatch<T extends never> = T;
+export type KnownPanelOpenDataDriftGuard = [
+    _CheckKnownPanelIdsInDict<UiBridges_PanelOpenDataMap.KnownPanelId>,
+    _AssertNoKnownPanelMismatch<_MismatchedKnownPanels>,
+];
+
 export function registerPanelOverride<K extends PanelId>(
     panelId : K,
     handler : UiBridges_PanelOverrideRegistry.PanelOverrideHandler<PanelOpenDataMap[K]>,
 ): () => void {
-    return UiBridges_PanelOverrideRegistry.registerOverride(panelId, handler);
+    return UiBridges_PanelOverrideRegistry.registerOverride(
+        panelId as string,
+        handler as UiBridges_PanelOverrideRegistry.PanelOverrideHandler<unknown>,
+    );
 }
 
 let _dict: DictType;
@@ -1013,14 +1038,6 @@ export function getDict(): DictType {
                 skinName  : `baseWar/BwWarInfoPanel.exml`,
                 layer     : Graphics_Constants.DisplayLayerId.Hud0,
                 needCache : true,
-            },
-
-            BwWarPanel : {
-                cls         : BaseWar_View_BwWarPanel.Panel,
-                skinName    : `baseWar/BwWarPanel.exml`,
-                layer       : Graphics_Constants.DisplayLayerId.Scene,
-                isExclusive : true,
-                needCache   : true,
             },
 
             BwSmallDialoguePanel : {

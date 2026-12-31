@@ -2,15 +2,20 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
 
 function createEventTarget() {
   const listeners = new Map()
+  const addRecords = []
+  const removeRecords = []
   return {
-    addEventListener(type, fn) {
+    addRecords,
+    removeRecords,
+    addEventListener(type, fn, options) {
+      addRecords.push({ type, fn, options })
       let list = listeners.get(type)
       if (!list) {
         list = []
@@ -18,7 +23,8 @@ function createEventTarget() {
       }
       list.push(fn)
     },
-    removeEventListener(type, fn) {
+    removeEventListener(type, fn, options) {
+      removeRecords.push({ type, fn, options })
       const list = listeners.get(type)
       if (!list) return
       const idx = list.indexOf(fn)
@@ -45,7 +51,7 @@ function createEventTarget() {
 }
 
 async function createPointerHarness({ isPc = true, capture = null } = {}) {
-  const load = await loadInternalModules()
+  const load = await loadBoardInternalModules()
   const [egret, pointerInput, inputGate, dispatcher, kbManager] = await Promise.all([
     load(path.join(srcDir, 'egret', 'Egret.ts')),
     load(path.join(srcDir, 'helpers', 'PointerInput.ts')),
@@ -907,5 +913,267 @@ test('PointerInput handles missing pointer-capture APIs and thrown capture error
         h.cleanup()
       }
     }
+  }
+})
+
+test('PointerInput addMousePositionClearedListener fires once when tracked mouse position clears across all exit paths', async () => {
+  // 1. pointerleave fires when PC mouse was tracked (and state is already cleared inside callback)
+  {
+    const h = await createPointerHarness({ isPc: true })
+    const snapshots = []
+    const unsub = h.pointerInput.addMousePositionClearedListener(() => {
+      snapshots.push({
+        mouseX: h.pointerInput.getMouseX(),
+        mouseY: h.pointerInput.getMouseY(),
+        cursor: h.canvas.style.cursor,
+      })
+    })
+
+    try {
+      h.pointerInput.enable()
+
+      // Initial pointerleave without tracked mouse position does not fire
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+      assert.equal(snapshots.length, 0)
+
+      // Move -> leave fires once with cleared state
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      assert.deepEqual(snapshots, [{ mouseX: undefined, mouseY: undefined, cursor: 'auto' }])
+
+      // Repeated pointerleave does not re-fire
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      assert.equal(snapshots.length, 1)
+    } finally {
+      unsub()
+      h.cleanup()
+    }
+  }
+
+  // 2. Non-PC never records mouse position so pointerleave / cancel do not fire cleared listener
+  {
+    const h = await createPointerHarness({ isPc: false })
+    let calls = 0
+    const unsub = h.pointerInput.addMousePositionClearedListener(() => { ++calls })
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      h.winTarget.emit('blur', {})
+      assert.equal(calls, 0)
+    } finally {
+      unsub()
+      h.cleanup()
+    }
+  }
+
+  // 3. window.blur, GameHidden, InputGate blockers, and disable fire once when tracked and not again when already cleared
+  const triggers = [
+    { name: 'window.blur', trigger: h => { h.winTarget.emit('blur', {}); return () => {} } },
+    { name: 'GameHidden', trigger: h => { h.dispatcher.dispatch('GameHidden'); return () => {} } },
+    { name: 'pushPointerBlocker', trigger: h => h.inputGate.pushPointerBlocker() },
+    { name: 'pushModalBlocker', trigger: h => h.inputGate.pushModalBlocker() },
+    { name: 'disable', trigger: h => { h.pointerInput.disable(); return () => {} } },
+  ]
+  for (const { name, trigger } of triggers) {
+    const h = await createPointerHarness({ isPc: true })
+    let calls = 0
+    const unsub = h.pointerInput.addMousePositionClearedListener(() => { ++calls })
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 25, clientY: 35 })
+      const release = trigger(h)
+      assert.equal(calls, 1, name)
+      h.pointerInput.cancelAllActivePointers()
+      assert.equal(calls, 1, `${name}: duplicate clear must not re-fire`)
+      release()
+    } finally {
+      unsub()
+      h.cleanup()
+    }
+  }
+
+  // 4. Re-entrant and idempotent unsubscribe; resetForTest clears listeners without firing stale callbacks
+  {
+    const h = await createPointerHarness({ isPc: true })
+    let aCalls = 0
+    let bCalls = 0
+    let unsubB = () => {}
+    const unsubA = h.pointerInput.addMousePositionClearedListener(() => {
+      ++aCalls
+      unsubB()
+    })
+    unsubB = h.pointerInput.addMousePositionClearedListener(() => {
+      ++bCalls
+    })
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      assert.equal(aCalls, 1)
+      assert.equal(bCalls, 0)
+
+      unsubA()
+      unsubA()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      assert.equal(aCalls, 1)
+
+      let staleCalls = 0
+      h.pointerInput.addMousePositionClearedListener(() => { ++staleCalls })
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.pointerInput.resetForTest()
+      assert.equal(staleCalls, 0)
+      h.pointerInput.setRuntimeAdapterForTest({
+        getStage: () => h.stage,
+        getWebPlayer: () => ({
+          canvas: h.canvas,
+          webTouchHandler: { getLocation: e => ({ x: e.clientX ?? 10, y: e.clientY ?? 20 }) },
+        }),
+        getWindow: () => h.win,
+        isPc: () => true,
+        hitTestTarget: () => h.targetA,
+        startTick: () => {},
+        stopTick: () => {},
+      })
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      assert.equal(staleCalls, 0)
+    } finally {
+      h.cleanup()
+    }
+  }
+})
+
+test('PointerInput registers non-passive wheel listener and prevents default only for unblocked cancelable ctrl+wheel pinch gestures', async () => {
+  const h = await createPointerHarness()
+  const wheels = []
+  const pointerWheels = []
+  const unsubWheel = h.dispatcher.addEventListener('MouseWheel', e => wheels.push(e))
+  h.targetA.addEventListener('PointerWheel', e => pointerWheels.push(e.data), null)
+
+  try {
+    h.pointerInput.enable()
+
+    // Wheel listener must be registered with { passive: false }
+    const wheelAdd = h.canvasTarget.addRecords.find(r => r.type === 'wheel')
+    assert.ok(wheelAdd, 'Expected wheel listener to be registered')
+    assert.deepEqual({ ...wheelAdd.options }, { passive: false })
+
+    // 1. Unblocked + ctrlKey + cancelable + deltaY != 0 -> prevents default AND dispatches wheel events
+    let prevented = 0
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: 50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 1)
+    assert.equal(wheels.length, 1)
+    assert.equal(pointerWheels.length, 1)
+
+    // 2. Unblocked + ctrlKey + cancelable + deltaX + deltaY === 0 -> still prevents default without dispatching wheel
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: 0,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 1)
+    assert.equal(pointerWheels.length, 1)
+
+    // 3. Unblocked + ctrlKey + cancelable: false -> does NOT call preventDefault
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: false,
+      deltaX: 0,
+      deltaY: 50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 2)
+    assert.equal(pointerWheels.length, 2)
+
+    // 4. Unblocked + ctrlKey: false + cancelable: true -> does NOT call preventDefault, dispatches wheel events
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: false,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: -50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 3)
+    assert.equal(pointerWheels.length, 3)
+
+    // 4b. Unblocked + metaKey: true + ctrlKey: false + cancelable: true -> does NOT call preventDefault, dispatches wheel events
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: false,
+      metaKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: -50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 4)
+    assert.equal(pointerWheels.length, 4)
+
+    // 4c. Unblocked + ctrlKey: true + cancelable: true + horizontal deltaX != 0, deltaY === 0 -> prevents default AND dispatches wheel events
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 30,
+      deltaY: 0,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 3)
+    assert.equal(wheels.length, 5)
+    assert.equal(pointerWheels.length, 5)
+
+    // 5. InputGate blocked + ctrlKey: true + cancelable: true -> returns early without preventDefault or wheel events
+    const release = h.inputGate.pushPointerBlocker()
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: 50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    release()
+    assert.equal(prevented, 3)
+    assert.equal(wheels.length, 5)
+    assert.equal(pointerWheels.length, 5)
+
+    // 6. disable() removes exact wheel listener with capture flag false
+    h.pointerInput.disable()
+    const wheelRemove = h.canvasTarget.removeRecords.find(r => r.type === 'wheel')
+    assert.ok(wheelRemove, 'Expected wheel listener to be removed on disable')
+    assert.equal(wheelRemove.fn, wheelAdd.fn)
+    assert.equal(wheelRemove.options, false)
+  } finally {
+    unsubWheel()
+    h.cleanup()
   }
 })

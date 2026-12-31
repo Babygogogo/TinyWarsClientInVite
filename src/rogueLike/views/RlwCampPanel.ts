@@ -144,15 +144,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwShopReroll",            callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwAbandonRun",            callback : this._onNotifyMsgRlwAbandonRun },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            if ((GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwTalentRewardPanel))
-                || (this._worldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward)
-            ) {
-                return;
-            }
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._listOwnedTalent.setItemRendererClass(OwnedTalentRenderer);
         this._listOwnedTalentBrief.setItemRendererClass(OwnedTalentBriefRenderer);
@@ -282,7 +273,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        Helpers_GameFlow.gotoRlwCampaignListPanel();
+        Helpers_GameFlow.goBack();
     }
 
     private _onTouchedBtnAllTalents(): void {

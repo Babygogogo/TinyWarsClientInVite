@@ -2,7 +2,7 @@ import {
     Egret_Egret,
     Egret_Web,
     Egret_Lifecycle,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type RenderContext = CanvasRenderingContext2D | WebGLRenderingContext;
 export type PathCommand = 1 | 2 | 3 | 4;
@@ -134,6 +134,9 @@ export function getContext2d(surface: HTMLCanvasElement | null): CanvasContext |
     return surface ? surface.getContext("2d") as CanvasContext | null : null;
 }
 export function createTexture(renderContext: Egret_Web.WebGLRenderContext, bitmapData: TexImageSource): Egret_Egret.EngineWebGLTexture | undefined {
+    if (renderContext.contextLost) {
+        return;
+    }
     const gl: WebGLRenderingContext = renderContext.context;
     const texture: Egret_Web.PremultipliedTexture | null = gl.createTexture() as Egret_Web.PremultipliedTexture | null;
     if (!texture) {
@@ -141,6 +144,9 @@ export function createTexture(renderContext: Egret_Web.WebGLRenderContext, bitma
         return;
     }
     texture[Egret_Egret.DefinitionHelper.glContext] = gl;
+    if (renderContext.glID != null) {
+        texture[Egret_Egret.DefinitionHelper.glID] = renderContext.glID;
+    }
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
     texture[Egret_Egret.DefinitionHelper.UNPACK_PREMULTIPLY_ALPHA_WEBGL] = true;
@@ -152,6 +158,9 @@ export function createTexture(renderContext: Egret_Web.WebGLRenderContext, bitma
     return texture;
 }
 export function _createTexture(renderContext: Egret_Web.WebGLRenderContext, width: number, height: number, data: ArrayBufferView | null): Egret_Egret.EngineWebGLTexture | null {
+    if (renderContext.contextLost) {
+        return null;
+    }
     const gl: WebGLRenderingContext = renderContext.context;
     const texture: Egret_Web.PremultipliedTexture | null = gl.createTexture() as Egret_Web.PremultipliedTexture | null;
     if (!texture) {
@@ -159,6 +168,9 @@ export function _createTexture(renderContext: Egret_Web.WebGLRenderContext, widt
         return null;
     }
     texture[Egret_Egret.DefinitionHelper.glContext] = gl;
+    if (renderContext.glID != null) {
+        texture[Egret_Egret.DefinitionHelper.glID] = renderContext.glID;
+    }
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
     texture[Egret_Egret.DefinitionHelper.UNPACK_PREMULTIPLY_ALPHA_WEBGL] = true;
@@ -540,7 +552,11 @@ export class DisplayList extends Egret_Egret.HashObject {
         return this.$renderNode;
     }
     public setClipRect(width: number, height: number): void {
-        this.renderBuffer.resize(width * DisplayList.$canvasScaleX, height * DisplayList.$canvasScaleY);
+        const scaledWidth: number = Math.round(width * DisplayList.$canvasScaleX);
+        const scaledHeight: number = Math.round(height * DisplayList.$canvasScaleY);
+        const pixelWidth: number = Number.isFinite(scaledWidth) ? Math.max(1, scaledWidth) : 1;
+        const pixelHeight: number = Number.isFinite(scaledHeight) ? Math.max(1, scaledHeight) : 1;
+        this.renderBuffer.resize(pixelWidth, pixelHeight);
     }
     public drawToSurface(): number {
         this.$canvasScaleX = this.offsetMatrix.a = DisplayList.$canvasScaleX;
@@ -854,7 +870,10 @@ export class DefaultScreenAdapter extends Egret_Egret.HashObject implements IScr
             }
         }
         return {
-            stageWidth, stageHeight, displayWidth, displayHeight,
+            stageWidth    : stageWidth,
+            stageHeight   : stageHeight,
+            displayWidth  : displayWidth,
+            displayHeight : displayHeight,
         };
     }
 }

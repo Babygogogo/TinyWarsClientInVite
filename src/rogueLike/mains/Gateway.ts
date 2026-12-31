@@ -8,408 +8,303 @@ import {
     type RogueLike_War,
     type SinglePlayerWars_War,
 } from "../../internal.ts";
+import { S as RlwSubmitLevelClearResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwSubmitLevelClear/S.ts";
 import type { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetEnabledCampaignIdArray, callback : _onMsgRlwGetEnabledCampaignIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetCampaignInfo,           callback : _onMsgRlwGetCampaignInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetAllMapTimestampArray,   callback : _onMsgRlwGetAllMapTimestampArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetMapTimestamp,           callback : _onMsgRlwGetMapTimestamp },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetMapRawDataArray,        callback : _onMsgRlwGetMapRawDataArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetMapRawData,             callback : _onMsgRlwGetMapRawData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetLeaderboard,            callback : _onMsgRlwGetLeaderboard },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveTimestamps,     callback : _onMsgRlwGetUserSaveTimestamps },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveFullData,       callback : _onMsgRlwGetUserSaveFullData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwStartRun,                  callback : _onMsgRlwStartRun },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwAbandonRun,                callback : _onMsgRlwAbandonRun },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwStartLevel,                callback : _onMsgRlwStartLevel },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwSaveWar,                   callback : _onMsgRlwSaveWar },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwSubmitLevelClear,          callback : _onMsgRlwSubmitLevelClear },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear,         callback : _onMsgRlwConfirmLevelClear },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwDiscardPendingLevelClear,  callback : _onMsgRlwDiscardPendingLevelClear },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwClaimTalentReward,         callback : _onMsgRlwClaimTalentReward },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopBuyTalent,             callback : _onMsgRlwShopBuyTalent },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopBuyOwnedTalent,        callback : _onMsgRlwShopBuyOwnedTalent },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopBuyUnitAltTalent,      callback : _onMsgRlwShopBuyUnitAltTalent },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopSellTalent,            callback : _onMsgRlwShopSellTalent },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopReroll,                callback : _onMsgRlwShopReroll },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwLevelClearValidated,       callback : _onMsgRlwLevelClearValidated },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwGetMapTimestamp,     callback : _onPushMsgRlwGetMapTimestamp },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwLevelClearValidated, callback : _onPushMsgRlwLevelClearValidated },
     ]);
 }
 
-export function reqRlwGetCampaignInfo(rlwCampaignId: number): void {
-    Networks_Manager.send({
-        MsgRlwGetCampaignInfo : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-            },
-        },
-    });
-}
-function _onMsgRlwGetCampaignInfo(data: Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfo"]): void {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetCampaignInfo(data);
-    } else {
-        RogueLike_Mains_Provider.updateOnMsgRlwGetCampaignInfo(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetCampaignInfo", { msg : data });
-    }
+export async function reqRlwGetCampaignInfoArray(rlwCampaignIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfoArray"]>> {
+    return Networks_Manager.request("MsgRlwGetCampaignInfoArray", c => {
+        c.setRlwCampaignIdArray([...rlwCampaignIdArray]);
+    }, options);
 }
 
-export function reqRlwGetEnabledCampaignIdArray(): void {
-    Networks_Manager.send({
-        MsgRlwGetEnabledCampaignIdArray : { c : {} },
-    });
-}
-function _onMsgRlwGetEnabledCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRlwGetEnabledCampaignIdArray"]): void {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetEnabledCampaignIdArray(data);
-    } else {
-        RogueLike_Mains_Provider.updateOnMsgRlwGetEnabledCampaignIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetEnabledCampaignIdArray", { msg : data });
+export async function reqRlwGetCampaignInfo(rlwCampaignId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfo"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetCampaignInfo", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+    }, options);
+    if (res.ok) {
+        RogueLike_Mains_Provider.updateOnMsgRlwGetCampaignInfo(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwGetCampaignInfo", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwGetMapRawData(rlwCampaignId: number, levelId: number): void {
-    Networks_Manager.send({
-        MsgRlwGetMapRawData : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-            },
-        },
-    });
-}
-async function _onMsgRlwGetMapRawData(data: Networks_Manager.ResponseMapping["MsgRlwGetMapRawData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetMapRawData(data);
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawData(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetMapRawData", { msg : data });
+export async function reqRlwGetEnabledCampaignIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetEnabledCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetEnabledCampaignIdArray", () => {}, options);
+    if (res.ok) {
+        RogueLike_Mains_Provider.updateOnMsgRlwGetEnabledCampaignIdArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwGetEnabledCampaignIdArray", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwGetMapRawDataArray(rlwCampaignId: number, levelIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgRlwGetMapRawDataArray : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelIdArray  : levelIdArray,
-            },
-        },
-    });
+export async function reqRlwGetMapRawData(rlwCampaignId: number, levelId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetMapRawData"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetMapRawData", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawData(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwGetMapRawData", { msg : res.data });
+    }
+    return res;
 }
-async function _onMsgRlwGetMapRawDataArray(data: Networks_Manager.ResponseMapping["MsgRlwGetMapRawDataArray"]): Promise<void> {
+
+export async function reqRlwGetMapRawDataArray(rlwCampaignId: number, levelIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetMapRawDataArray"]>> {
+    return Networks_Manager.request("MsgRlwGetMapRawDataArray", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelIdArray([...levelIdArray]);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+}
+
+export async function reqRlwGetMapTimestamp(rlwCampaignId: number, levelId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetMapTimestamp", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+    }, options);
+    if (res.ok) {
+        await _applyMsgRlwGetMapTimestamp(res.data);
+    }
+    return res;
+}
+async function _applyMsgRlwGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]): Promise<void> {
+    await RogueLike_Mains_Provider.updateOnMsgRlwGetMapTimestamp(data);
+    Notifications_Dispatcher.dispatch("MsgRlwGetMapTimestamp", { msg : data });
+}
+async function _onPushMsgRlwGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]): Promise<void> {
     if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawDataArray(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetMapRawDataArray", { msg : data });
+        await _applyMsgRlwGetMapTimestamp(data);
     }
 }
 
-export function reqRlwGetMapTimestamp(rlwCampaignId: number, levelId: number): void {
-    Networks_Manager.send({
-        MsgRlwGetMapTimestamp : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-            },
-        },
-    });
-}
-async function _onMsgRlwGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetMapTimestamp(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetMapTimestamp", { msg : data });
+export async function reqRlwGetAllMapTimestampArray(rlwCampaignId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetAllMapTimestampArray"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetAllMapTimestampArray", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+    }, options);
+    if (res.ok) {
+        const syncRes = await RogueLike_Mains_Provider.updateOnMsgRlwGetAllMapTimestampArray(res.data);
+        if (!syncRes.ok) {
+            return Networks_Manager.mapRpcResult(syncRes, () => res.data);
+        }
+        Notifications_Dispatcher.dispatch("MsgRlwGetAllMapTimestampArray", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwGetAllMapTimestampArray(rlwCampaignId: number): void {
-    Networks_Manager.send({
-        MsgRlwGetAllMapTimestampArray : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-            },
-        },
-    });
-}
-async function _onMsgRlwGetAllMapTimestampArray(data: Networks_Manager.ResponseMapping["MsgRlwGetAllMapTimestampArray"]): Promise<void> {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetAllMapTimestampArray(data);
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetAllMapTimestampArray(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetAllMapTimestampArray", { msg : data });
+export async function reqRlwGetLeaderboard(rlwCampaignId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetLeaderboard"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetLeaderboard", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+    }, options);
+    if (res.ok) {
+        RogueLike_Mains_Provider.updateOnMsgRlwGetLeaderboard(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwGetLeaderboard", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwGetLeaderboard(rlwCampaignId: number): void {
-    Networks_Manager.send({
-        MsgRlwGetLeaderboard : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-            },
-        },
-    });
-}
-function _onMsgRlwGetLeaderboard(data: Networks_Manager.ResponseMapping["MsgRlwGetLeaderboard"]): void {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetLeaderboard(data);
-    } else {
-        RogueLike_Mains_Provider.updateOnMsgRlwGetLeaderboard(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetLeaderboard", { msg : data });
+export async function reqRlwGetUserSaveTimestamps(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetUserSaveTimestamps"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetUserSaveTimestamps", () => {}, options);
+    if (res.ok) {
+        const syncRes = await RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveTimestamps(res.data);
+        if (!syncRes.ok) {
+            return Networks_Manager.mapRpcResult(syncRes, () => res.data);
+        }
+        Notifications_Dispatcher.dispatch("MsgRlwGetUserSaveTimestamps", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwGetUserSaveTimestamps(): void {
-    Networks_Manager.send({
-        MsgRlwGetUserSaveTimestamps : { c : {} },
-    });
-}
-async function _onMsgRlwGetUserSaveTimestamps(data: Networks_Manager.ResponseMapping["MsgRlwGetUserSaveTimestamps"]): Promise<void> {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetUserSaveTimestamps(data);
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveTimestamps(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetUserSaveTimestamps", { msg : data });
+export async function reqRlwGetUserSaveFullData(needWorldSave: boolean, needWarSave: boolean, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetUserSaveFullData"]>> {
+    const res = await Networks_Manager.request("MsgRlwGetUserSaveFullData", c => {
+        c.setNeedWorldSave(needWorldSave);
+        c.setNeedWarSave(needWarSave);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveFullData(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwGetUserSaveFullData", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwGetUserSaveFullData(needWorldSave: boolean, needWarSave: boolean): void {
-    Networks_Manager.send({
-        MsgRlwGetUserSaveFullData : {
-            c : {
-                needWorldSave : needWorldSave,
-                needWarSave   : needWarSave,
-            },
-        },
-    });
-}
-async function _onMsgRlwGetUserSaveFullData(data: Networks_Manager.ResponseMapping["MsgRlwGetUserSaveFullData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnFailedMsgRlwGetUserSaveFullData(data);
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveFullData(data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetUserSaveFullData", { msg : data });
+export async function reqRlwStartRun(rlwCampaignId: number, coId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwStartRun"]>> {
+    const res = await Networks_Manager.request("MsgRlwStartRun", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setCoId(coId);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwStartRun(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwStartRun", { msg : res.data });
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgRlwStartRunFailed", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwStartRun(rlwCampaignId: number, coId: number): void {
-    Networks_Manager.send({
-        MsgRlwStartRun : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                coId          : coId,
-            },
-        },
-    });
-}
-async function _onMsgRlwStartRun(data: Networks_Manager.ResponseMapping["MsgRlwStartRun"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgRlwStartRunFailed", { msg : data });
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwStartRun(data);
-        Notifications_Dispatcher.dispatch("MsgRlwStartRun", { msg : data });
+export async function reqRlwAbandonRun(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwAbandonRun"]>> {
+    const res = await Networks_Manager.request("MsgRlwAbandonRun", () => {}, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwAbandonRun(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwAbandonRun", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwAbandonRun(): void {
-    Networks_Manager.send({
-        MsgRlwAbandonRun : { c : {} },
-    });
-}
-async function _onMsgRlwAbandonRun(data: Networks_Manager.ResponseMapping["MsgRlwAbandonRun"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwAbandonRun(data);
-        Notifications_Dispatcher.dispatch("MsgRlwAbandonRun", { msg : data });
-    }
-}
-
-export function reqRlwStartLevel({ levelId, difficultyId, unitAndTileSkinIdArray, slotExtraData }: {
+export async function reqRlwStartLevel({ levelId, difficultyId, unitAndTileSkinIdArray, slotExtraData }: {
     levelId?               : number;
     difficultyId           : number;
     unitAndTileSkinIdArray : number[];
     slotExtraData?         : SpmWarSaveSlotExtraData;
-}): void {
-    Networks_Manager.send({
-        MsgRlwStartLevel : {
-            c : {
-                levelId                : levelId,
-                difficultyId           : difficultyId,
-                unitAndTileSkinIdArray : unitAndTileSkinIdArray,
-                slotExtraData          : slotExtraData?.toJson(),
-            },
-        },
-    });
-}
-async function _onMsgRlwStartLevel(data: Networks_Manager.ResponseMapping["MsgRlwStartLevel"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgRlwStartLevelFailed", { msg : data });
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwStartLevel(data);
-        Notifications_Dispatcher.dispatch("MsgRlwStartLevel", { msg : data });
+}, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwStartLevel"]>> {
+    const res = await Networks_Manager.request("MsgRlwStartLevel", c => {
+        c.setLevelId(levelId);
+        c.setDifficultyId(difficultyId);
+        c.setUnitAndTileSkinIdArray(unitAndTileSkinIdArray);
+        c.setSlotExtraData(slotExtraData);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwStartLevel(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwStartLevel", { msg : res.data });
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgRlwStartLevelFailed", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwSaveWar(war: SinglePlayerWars_War.War, extraData: SpmWarSaveSlotExtraData): void {
+export async function reqRlwSaveWar(war: SinglePlayerWars_War.War, extraData: SpmWarSaveSlotExtraData, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwSaveWar"]>> {
     const innerWar          = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war);
     const compressedWarData = Helpers_Gzip.compress((innerWar ?? war).serialize().encode());
     RogueLike_Mains_Provider.setPendingSaveWarPayload(compressedWarData);
-    Networks_Manager.send({
-        MsgRlwSaveWar : {
-            c : {
-                compressedWarData : compressedWarData,
-                extraData         : extraData.toJson(),
-            },
-        },
-    });
-}
-async function _onMsgRlwSaveWar(data: Networks_Manager.ResponseMapping["MsgRlwSaveWar"]): Promise<void> {
-    if (data.getErrorCode()) {
-        RogueLike_Mains_Provider.clearPendingSaveWarPayload();
-        Notifications_Dispatcher.dispatch("MsgRlwSaveWarFailed", { msg : data });
+    const res = await Networks_Manager.request("MsgRlwSaveWar", c => {
+        c.setCompressedWarData(compressedWarData);
+        c.setExtraData(extraData);
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwSaveWar(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwSaveWar", { msg : res.data });
     } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwSaveWar(data);
-        Notifications_Dispatcher.dispatch("MsgRlwSaveWar", { msg : data });
+        RogueLike_Mains_Provider.clearPendingSaveWarPayload();
+        if (res.data != null) {
+            Notifications_Dispatcher.dispatch("MsgRlwSaveWarFailed", { msg : res.data });
+        }
     }
+    return res;
 }
 
-export function reqRlwSubmitLevelClear(war: RogueLike_War.War): void {
+export async function reqRlwSubmitLevelClear(war: RogueLike_War.War, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwSubmitLevelClear"]>> {
     const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war) as RogueLike_War.War | null;
     RogueLike_Mains_Provider.setIsAwaitingValidation(true);
-    Networks_Manager.send({
-        MsgRlwSubmitLevelClear : {
-            c : {
-                warData : (innerWar ?? war).serializeForValidation().toJson(),
-            },
-        },
-    });
-}
-function _onMsgRlwSubmitLevelClear(data: Networks_Manager.ResponseMapping["MsgRlwSubmitLevelClear"]): void {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgRlwSubmitLevelClearFailed", { msg : data });
+    const res = await Networks_Manager.request("MsgRlwSubmitLevelClear", c => {
+        c.setWarData((innerWar ?? war).serializeForValidation());
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgRlwSubmitLevelClear", { msg : res.data });
+    } else if (res.reason === "disconnected") {
+        // Leave _isAwaitingValidation = true so recoverOnReconnect() handles recovery.
+    } else if (res.reason === "serverError") {
+        const msg = res.data ?? (() => {
+            const fallback = new RlwSubmitLevelClearResponse();
+            fallback.setErrorCode(res.errorCode);
+            return fallback;
+        })();
+        Notifications_Dispatcher.dispatch("MsgRlwSubmitLevelClearFailed", { msg : msg });
     } else {
-        Notifications_Dispatcher.dispatch("MsgRlwSubmitLevelClear", { msg : data });
+        RogueLike_Mains_Provider.setIsAwaitingValidation(false);
+        RogueLike_Mains_Provider.releaseValidationBlock();
     }
+    return res;
 }
 
-export function reqRlwConfirmLevelClear(): void {
-    Networks_Manager.send({
-        MsgRlwConfirmLevelClear : { c : {} },
-    });
-}
-async function _onMsgRlwConfirmLevelClear(data: Networks_Manager.ResponseMapping["MsgRlwConfirmLevelClear"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgRlwConfirmLevelClearFailed", { msg : data });
-    } else {
-        await RogueLike_Mains_Provider.updateOnMsgRlwConfirmLevelClear(data);
-        Notifications_Dispatcher.dispatch("MsgRlwConfirmLevelClear", { msg : data });
+export async function reqRlwConfirmLevelClear(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwConfirmLevelClear"]>> {
+    const res = await Networks_Manager.request("MsgRlwConfirmLevelClear", () => {}, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwConfirmLevelClear(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwConfirmLevelClear", { msg : res.data });
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgRlwConfirmLevelClearFailed", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwDiscardPendingLevelClear(): void {
-    Networks_Manager.send({
-        MsgRlwDiscardPendingLevelClear : { c : {} },
-    });
-}
-async function _onMsgRlwDiscardPendingLevelClear(data: Networks_Manager.ResponseMapping["MsgRlwDiscardPendingLevelClear"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwDiscardPendingLevelClear(data);
-        Notifications_Dispatcher.dispatch("MsgRlwDiscardPendingLevelClear", { msg : data });
+export async function reqRlwDiscardPendingLevelClear(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwDiscardPendingLevelClear"]>> {
+    const res = await Networks_Manager.request("MsgRlwDiscardPendingLevelClear", () => {}, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwDiscardPendingLevelClear(res.data);
+        Notifications_Dispatcher.dispatch("MsgRlwDiscardPendingLevelClear", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwClaimTalentReward(talentId: number): void {
-    Networks_Manager.send({
-        MsgRlwClaimTalentReward : {
-            c : {
-                talentId : talentId,
-            },
-        },
-    });
-}
-async function _onMsgRlwClaimTalentReward(data: Networks_Manager.ResponseMapping["MsgRlwClaimTalentReward"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwClaimTalentReward", { msg : data });
+export async function reqRlwClaimTalentReward(talentId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwClaimTalentReward"]>> {
+    const res = await Networks_Manager.request("MsgRlwClaimTalentReward", c => {
+        c.setTalentId(talentId);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(res.data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwClaimTalentReward", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwShopBuyTalent(slotIndex: number): void {
-    Networks_Manager.send({
-        MsgRlwShopBuyTalent : {
-            c : {
-                slotIndex : slotIndex,
-            },
-        },
-    });
-}
-async function _onMsgRlwShopBuyTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopBuyTalent"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwShopBuyTalent", { msg : data });
+export async function reqRlwShopBuyTalent(slotIndex: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwShopBuyTalent"]>> {
+    const res = await Networks_Manager.request("MsgRlwShopBuyTalent", c => {
+        c.setSlotIndex(slotIndex);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(res.data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwShopBuyTalent", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwShopBuyOwnedTalent(talentId: number): void {
-    Networks_Manager.send({
-        MsgRlwShopBuyOwnedTalent : {
-            c : {
-                talentId : talentId,
-            },
-        },
-    });
-}
-async function _onMsgRlwShopBuyOwnedTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopBuyOwnedTalent"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwShopBuyOwnedTalent", { msg : data });
+export async function reqRlwShopBuyOwnedTalent(talentId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwShopBuyOwnedTalent"]>> {
+    const res = await Networks_Manager.request("MsgRlwShopBuyOwnedTalent", c => {
+        c.setTalentId(talentId);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(res.data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwShopBuyOwnedTalent", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwShopBuyUnitAltTalent(talentId: number): void {
-    Networks_Manager.send({
-        MsgRlwShopBuyUnitAltTalent : {
-            c : {
-                talentId : talentId,
-            },
-        },
-    });
-}
-async function _onMsgRlwShopBuyUnitAltTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopBuyUnitAltTalent"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwShopBuyUnitAltTalent", { msg : data });
+export async function reqRlwShopBuyUnitAltTalent(talentId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwShopBuyUnitAltTalent"]>> {
+    const res = await Networks_Manager.request("MsgRlwShopBuyUnitAltTalent", c => {
+        c.setTalentId(talentId);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(res.data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwShopBuyUnitAltTalent", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwShopSellTalent(talentId: number): void {
-    Networks_Manager.send({
-        MsgRlwShopSellTalent : {
-            c : {
-                talentId : talentId,
-            },
-        },
-    });
-}
-async function _onMsgRlwShopSellTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopSellTalent"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwShopSellTalent", { msg : data });
+export async function reqRlwShopSellTalent(talentId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwShopSellTalent"]>> {
+    const res = await Networks_Manager.request("MsgRlwShopSellTalent", c => {
+        c.setTalentId(talentId);
+    }, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(res.data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwShopSellTalent", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRlwShopReroll(): void {
-    Networks_Manager.send({
-        MsgRlwShopReroll : { c : {} },
-    });
-}
-async function _onMsgRlwShopReroll(data: Networks_Manager.ResponseMapping["MsgRlwShopReroll"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwShopReroll", { msg : data });
+export async function reqRlwShopReroll(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwShopReroll"]>> {
+    const res = await Networks_Manager.request("MsgRlwShopReroll", () => {}, options);
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(res.data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwShopReroll", { msg : res.data });
     }
+    return res;
 }
 
-async function _onMsgRlwLevelClearValidated(data: Networks_Manager.ResponseMapping["MsgRlwLevelClearValidated"]): Promise<void> {
+async function _onPushMsgRlwLevelClearValidated(data: Networks_Manager.ResponseMapping["MsgRlwLevelClearValidated"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgRlwLevelClearValidatedFailed", { msg : data });
     } else {

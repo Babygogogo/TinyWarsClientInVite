@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -20,7 +21,7 @@ function loadTsModule(relPath, internal) {
       if (specifier.includes('/proto/schema/CommonProto/Structure/GridIndex')) {
         return { GridIndex: { fromJson: raw => raw } }
       }
-      assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
+      assert.match(specifier, /\/internal(?:Board|Legacy)?(?:\.ts)?$/)
       return internal
     },
   }
@@ -190,7 +191,12 @@ test('BoardCameraBridge returns frozen empty defaults and safe no-ops when unbou
   assert.equal(bridge.viewportPointToStage(10, 20), null)
   assert.equal(bridge.gridToStageRect(grid), null)
   assert.equal(bridge.gridToViewportRect(grid), null)
+  assert.equal(bridge.stagePointToGrid(10, 20), null)
   assert.equal(bridge.viewportToGrid(10, 20), null)
+  const hoverSnap = bridge.getHoverSnapshot()
+  assert.equal(Object.isFrozen(hoverSnap), true)
+  assert.equal(hoverSnap.gridIndex, null)
+  assert.equal(hoverSnap.revision, 0)
   assert.equal(bridge.setBoardViewTransform(1), false)
   assert.equal(bridge.rotateClockwise90(), false)
   assert.equal(bridge.rotateCounterClockwise90(), false)
@@ -313,13 +319,145 @@ test('BoardCameraBridge round-trips gridToStageRect, gridToViewportRect, and vie
   const origin = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0)
   assert.equal(bridge.gridToStageRect(origin), null)
   assert.equal(bridge.gridToViewportRect(origin), null)
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
   assert.equal(bridge.viewportToGrid(100, 100), null)
 
   adapter.state.mapSize = new internal.AuxiliaryTypes_MapSize.MapSize(4, 0)
   assert.equal(bridge.gridToStageRect(origin), null)
   assert.equal(bridge.gridToViewportRect(origin), null)
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
   assert.equal(bridge.viewportToGrid(100, 100), null)
 
+  bridge.resetForTest()
+})
+
+test('BoardCameraBridge stagePointToGrid round-trips all 8 transforms and rejects invalid inputs', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  const adapter = createFakeAdapter(internal, {
+    gridSize: { width: 24, height: 24 },
+    mapSize: new internal.AuxiliaryTypes_MapSize.MapSize(7, 4),
+    contentX: 84,
+    contentY: -12,
+    contentScale: 1.75,
+  })
+  bridge.bindAdapter(adapter)
+
+  for (let transformId = 0; transformId <= 7; ++transformId) {
+    adapter.state.transformId = transformId
+    for (let y = 0; y < 4; ++y) {
+      for (let x = 0; x < 7; ++x) {
+        const logical = new internal.AuxiliaryTypes_GridIndex.GridIndex(x, y)
+        const stageRect = bridge.gridToStageRect(logical)
+        assert.ok(stageRect != null)
+        const hit = bridge.stagePointToGrid(stageRect.x + stageRect.width / 2, stageRect.y + stageRect.height / 2)
+        assert.ok(hit != null, `transformId=${transformId} (${x},${y}) returned null`)
+        assert.equal(hit.getX(), x, `transformId=${transformId} x mismatch`)
+        assert.equal(hit.getY(), y, `transformId=${transformId} y mismatch`)
+      }
+    }
+    assert.equal(bridge.stagePointToGrid(-1000, -1000), null)
+    assert.equal(bridge.stagePointToGrid(10000, 10000), null)
+  }
+
+  assert.equal(bridge.stagePointToGrid(Number.NaN, 100), null)
+  assert.equal(bridge.stagePointToGrid(100, Number.POSITIVE_INFINITY), null)
+
+  adapter.state.gridSize = { width: 0, height: 24 }
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
+  adapter.state.gridSize = { width: 24, height: -1 }
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
+
+  bridge.resetForTest()
+})
+
+test('BoardCameraBridge hover channel is isolated from camera, clones/freezes GridIndex, deduplicates, and cleans up', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  const adapter = createFakeAdapter(internal)
+  const mapSize = adapter.state.mapSize
+
+  // Initial frozen snapshot
+  const initial = bridge.getHoverSnapshot()
+  assert.equal(Object.isFrozen(initial), true)
+  assert.equal(initial.gridIndex, null)
+  assert.equal(initial.revision, 0)
+
+  let cameraCalls = 0
+  const hoverEvents = []
+  let bCalls = 0
+  let unsubB = () => {}
+
+  bridge.bindAdapter(adapter)
+  bridge.subscribeCameraChanged(() => { ++cameraCalls })
+  const unsubA = bridge.subscribeHoverChanged(snap => {
+    hoverEvents.push(snap)
+    unsubB()
+  })
+  unsubB = bridge.subscribeHoverChanged(() => { ++bCalls })
+
+  // null -> null is a complete no-op
+  assert.equal(bridge.setHoveredGridIndex(null), initial)
+  assert.equal(hoverEvents.length, 0)
+  assert.equal(cameraCalls, 0)
+
+  // Setting a grid clones and freezes GridIndex; source mutation cannot corrupt snapshot
+  const source = new internal.AuxiliaryTypes_GridIndex.GridIndex(3, 2)
+  const snap1 = bridge.setHoveredGridIndex(source)
+  source.setX(99)
+  assert.equal(Object.isFrozen(snap1), true)
+  assert.equal(Object.isFrozen(snap1.gridIndex), true)
+  assert.equal(snap1.revision, 1)
+  assert.equal(snap1.gridIndex.getX(), 3)
+  assert.equal(snap1.gridIndex.getY(), 2)
+  assert.equal(snap1.gridIndex.checkIsEqual(new internal.AuxiliaryTypes_GridIndex.GridIndex(3, 2)), true)
+  assert.equal(snap1.gridIndex.checkIsInsideMap(mapSize), true)
+  assert.throws(() => { snap1.gridIndex.setX(5) }, { name: 'TypeError' })
+  assert.equal(hoverEvents.length, 1)
+  assert.equal(bCalls, 0) // removed by A before B ran
+  assert.equal(cameraCalls, 0)
+
+  // Same-grid dedup returns original snapshot reference with zero notifications
+  const same = new internal.AuxiliaryTypes_GridIndex.GridIndex(3, 2)
+  assert.equal(bridge.setHoveredGridIndex(same), snap1)
+  assert.equal(hoverEvents.length, 1)
+  assert.equal(cameraCalls, 0)
+
+  // Non-finite coordinates normalize to null without NaN churn
+  const nanGrid = new internal.AuxiliaryTypes_GridIndex.GridIndex(Number.NaN, 1)
+  const snap2 = bridge.setHoveredGridIndex(nanGrid)
+  assert.equal(snap2.gridIndex, null)
+  assert.equal(snap2.revision, 2)
+  assert.equal(bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, Number.POSITIVE_INFINITY)), snap2)
+  assert.equal(hoverEvents.length, 2)
+  assert.equal(cameraCalls, 0)
+
+  // Different grid notifies hover only
+  const snap3 = bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 0))
+  assert.equal(snap3.revision, 3)
+  assert.equal(hoverEvents.length, 3)
+  assert.equal(cameraCalls, 0)
+
+  // bindAdapter(null) clears hovered grid and notifies hover listeners
+  bridge.bindAdapter(null)
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+  assert.equal(bridge.getHoverSnapshot().revision, 4)
+  assert.equal(hoverEvents.length, 4)
+
+  // Idempotent unsubscribe
+  unsubA()
+  unsubA()
+  bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 2))
+  assert.equal(hoverEvents.length, 4)
+
+  // resetForTest restores initial snapshot and clears listeners
+  let postResetCalls = 0
+  bridge.subscribeHoverChanged(() => { ++postResetCalls })
+  bridge.resetForTest()
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+  assert.equal(bridge.getHoverSnapshot().revision, 0)
+  bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
+  assert.equal(postResetCalls, 0)
   bridge.resetForTest()
 })
 
@@ -483,11 +621,20 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   Object.assign(internal, {
     Egret_Egret: { Event: { RESIZE: 'resize' } },
     Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
+    Helpers_Compatibility: { isPc: true },
+    Helpers_PointerInput: {
+      getMouseX: () => undefined,
+      getMouseY: () => undefined,
+      addMousePositionClearedListener: () => () => {},
+    },
     Logger: { warn: () => {} },
     Notifications_Dispatcher: { addEventListener: () => () => {} },
     Stages_EgretHost: {
       ensureBoardReady: async () => undefined,
       acquireRenderLease: () => () => {},
+    },
+    Stages_BoardRuntime: {
+      asConcreteWarView: v => v,
     },
     Stages_StageManager: {
       getLayer: () => layer,
@@ -588,6 +735,177 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   assert.equal(bridge.getCameraSnapshot().isReady, false)
 
   // Uninstall unbinds adapter
+  uninstall()
+  boardHost.resetForTest()
+  activeWarStore.reset()
+  bridge.resetForTest()
+})
+
+test('BoardHost <-> BoardCameraBridge hover integration covers mount, move, cleared, camera/resize recompute, non-PC, and unmount', async () => {
+  const internal = createRealMathInternal()
+  const resizeListeners = new Set()
+  const movedListeners = new Set()
+  const transformListeners = new Set()
+  const pointerMoveListeners = new Set()
+  const mouseClearedListeners = new Set()
+  let stageSize = { width: 960, height: 640 }
+  let canvasRect = { left: 0, top: 0, width: 960, height: 640 }
+  let isPc = true
+  let mousePoint = { x: 36, y: 12 } // (1, 0) at scale=1, contentX=0, gridSize=24
+  const layerChildren = []
+  const layer = {
+    getUiChildren: () => layerChildren.slice(),
+    addUiChild: child => { layerChildren.push(child); return child },
+    removeUiChild: child => {
+      const idx = layerChildren.indexOf(child)
+      if (idx >= 0) layerChildren.splice(idx, 1)
+      return child
+    },
+  }
+
+  Object.assign(internal, {
+    Egret_Egret: { Event: { RESIZE: 'resize' } },
+    Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
+    Helpers_Compatibility: { isPc: true },
+    Helpers_PointerInput: {
+      getMouseX: () => mousePoint?.x,
+      getMouseY: () => mousePoint?.y,
+      addMousePositionClearedListener: cb => { mouseClearedListeners.add(cb); return () => mouseClearedListeners.delete(cb) },
+    },
+    Logger: { warn: () => {} },
+    Notifications_Dispatcher: { addEventListener: () => () => {} },
+    Stages_EgretHost: {
+      ensureBoardReady: async () => undefined,
+      acquireRenderLease: () => () => {},
+    },
+    Stages_BoardRuntime: { asConcreteWarView: v => v },
+    Stages_StageManager: {
+      getLayer: () => layer,
+      getStage: () => ({ stageWidth: stageSize.width, stageHeight: stageSize.height, addEventListener() {}, removeEventListener() {} }),
+      getCanvasBoundingClientRect: () => canvasRect,
+    },
+    Tween_Executor: { Executor: { reset: () => {}, removeTweens: () => {} } },
+  })
+
+  internal.AuxiliaryTypes_ExternalStore = loadTsModule('auxiliaryTypes/ExternalStore.ts', internal)
+  internal.UiBridges_CanvasSurfaceBridge = loadTsModule('uiBridges/CanvasSurfaceBridge.ts', internal)
+  const activeWarStore = loadTsModule('appSessions/ActiveWarStore.ts', internal)
+  internal.AppSessions_ActiveWarStore = activeWarStore
+  const boardHost = loadTsModule('stages/BoardHost.ts', internal)
+  const bridge = internal.UiBridges_BoardCameraBridge
+
+  boardHost.setRuntimeAdapterForTest({
+    getSceneLayer: () => layer,
+    getStageSize: () => stageSize,
+    getCanvasBoundingClientRect: () => canvasRect,
+    addStageResizeListener: cb => { resizeListeners.add(cb); return () => resizeListeners.delete(cb) },
+    addZoomableMovedListener: cb => { movedListeners.add(cb); return () => movedListeners.delete(cb) },
+    addTransformChangedListener: cb => { transformListeners.add(cb); return () => transformListeners.delete(cb) },
+    isPc: () => isPc,
+    getMouseStagePoint: () => mousePoint,
+    addPointerMoveListener: cb => { pointerMoveListeners.add(cb); return () => pointerMoveListeners.delete(cb) },
+    addMousePositionClearedListener: cb => { mouseClearedListeners.add(cb); return () => mouseClearedListeners.delete(cb) },
+    animateFadeIn: () => {},
+    cancelFadeIn: () => {},
+  })
+
+  let contentX = 0
+  let transformId = 0
+  const mapSize = new internal.AuxiliaryTypes_MapSize.MapSize(6, 4)
+  const fakeView = {
+    setLegacyPersistentTextVisible: () => {},
+    setSafeAreaPadding: () => {},
+    getEffectivePadding: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+    getBoardViewTransformId: () => transformId,
+    getCameraState: () => ({
+      contentX,
+      contentY: 0,
+      contentScale: 1,
+      transformId,
+      gridWidth: 24,
+      gridHeight: 24,
+      stageWidth: stageSize.width,
+      stageHeight: stageSize.height,
+    }),
+    getFieldContainer: () => ({
+      getContentX: () => contentX,
+      getContentY: () => 0,
+      getContentScale: () => 1,
+      getContentsContainerLocalToGlobal: pt => ({ x: pt.x + contentX, y: pt.y }),
+      getContentsContainerGlobalToLocal: pt => ({ x: pt.x - contentX, y: pt.y }),
+    }),
+  }
+  const fakeWar = {
+    getView: () => fakeView,
+    getTileMap: () => ({ getMapSize: () => mapSize }),
+  }
+
+  let cameraEvents = 0
+  const hoverHistory = []
+  bridge.subscribeCameraChanged(() => { ++cameraEvents })
+  bridge.subscribeHoverChanged(snap => hoverHistory.push(snap.gridIndex ? [snap.gridIndex.getX(), snap.gridIndex.getY()] : null))
+
+  const uninstall = boardHost.install()
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: fakeWar })
+  await flushAsync()
+
+  // 1. Pre-existing PC mouse synced on mount
+  assert.deepEqual(hoverHistory.at(-1), [1, 0])
+  assert.equal(pointerMoveListeners.size, 1)
+  assert.equal(mouseClearedListeners.size, 1)
+
+  // 2. PointerGlobalMove updates hovered grid, deduplicates same-grid, clears out-of-bounds, zero camera events
+  const camBeforeMove = cameraEvents
+  const countBeforeMove = hoverHistory.length
+  mousePoint = { x: 40, y: 15 } // still (1, 0)
+  for (const cb of pointerMoveListeners) cb(mousePoint.x, mousePoint.y)
+  assert.equal(hoverHistory.length, countBeforeMove)
+  mousePoint = { x: 60, y: 36 } // (2, 1)
+  for (const cb of pointerMoveListeners) cb(mousePoint.x, mousePoint.y)
+  assert.deepEqual(hoverHistory.at(-1), [2, 1])
+  assert.equal(cameraEvents, camBeforeMove)
+  // Out-of-bounds clears hover
+  for (const cb of pointerMoveListeners) cb(500, 500)
+  assert.equal(hoverHistory.at(-1), null)
+  assert.equal(cameraEvents, camBeforeMove)
+  // Move back to (2, 1)
+  for (const cb of pointerMoveListeners) cb(mousePoint.x, mousePoint.y)
+  assert.deepEqual(hoverHistory.at(-1), [2, 1])
+
+  // 3. Stationary mouse recomputes on ZoomableContentsMoved, BwBoardViewTransformChanged, and RESIZE
+  contentX = 24
+  for (const cb of movedListeners) cb()
+  assert.deepEqual(hoverHistory.at(-1), [1, 1])
+
+  transformId = 4 // FlipH on 6x4: visual (1, 1) -> logical (4, 1)
+  for (const cb of transformListeners) cb()
+  assert.deepEqual(hoverHistory.at(-1), [4, 1])
+
+  contentX = 0 // visual (2, 1) under FlipH -> logical (3, 1)
+  for (const cb of resizeListeners) cb()
+  assert.deepEqual(hoverHistory.at(-1), [3, 1])
+
+  // 4. MousePositionCleared clears hover
+  for (const cb of mouseClearedListeners) cb()
+  assert.equal(hoverHistory.at(-1), null)
+
+  // 5. Non-PC suppresses hover updates
+  isPc = false
+  for (const cb of pointerMoveListeners) cb(60, 36)
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+  for (const cb of movedListeners) cb()
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+
+  // Restore PC hover, then verify unmount detaches listeners and clears hover
+  isPc = true
+  for (const cb of pointerMoveListeners) cb(60, 36)
+  assert.deepEqual(hoverHistory.at(-1), [3, 1])
+
+  activeWarStore.clearActiveWar()
+  assert.equal(pointerMoveListeners.size, 0)
+  assert.equal(mouseClearedListeners.size, 0)
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+
   uninstall()
   boardHost.resetForTest()
   activeWarStore.reset()
@@ -733,4 +1051,439 @@ test('UiZoomableComponent dispatches ZoomableContentsMoved once on scale-only zo
   // Pure setContentScale(needRevise=false) dispatches once
   zoomable.setContentScale(2.5, false)
   assert.deepEqual(dispatched, ['ZoomableContentsMoved'])
+})
+
+test('BwDamagePreviewPanel._updatePosition projects through BoardCameraBridge with clamping, top-edge overflow, and transforms', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  // Intentionally omit Stages_StageManager, Stages_BoardRuntime, and Graphics_Utils
+  delete internal.Graphics_Utils
+
+  class FakeUiPanel {
+    constructor() { this._openData = null }
+    getOpenData() { return this._openData }
+  }
+
+  Object.assign(internal, {
+    ActionPlanners_Constants: { StateId: {} },
+    AuxiliaryTypes_DamageCalculatorPlayerData: { DamageCalculatorPlayerData: class {} },
+    Common_Model_CommonModel: {},
+    CoSkills_Constants: { SkillTypeId: {} },
+    DamageCalculators_Utils: {},
+    GamePanels_Dict: { getDict: () => ({}) },
+    GamePanels_Manager: {},
+    Lang_TextType: { TextType: {} },
+    Lang_Utils: { getText: () => '' },
+    ReplayWar_Model_RwWarBase: { RwWarBase: class {} },
+    SinglePlayerWars_War: { War: class {} },
+    Sounds_Constants: { ShortSfxCode: {} },
+    Sounds_SoundPlayer: {},
+    Tiles_Constants_Common: { TileTypeId: {}, ThemeTypeId: {}, ObjectTypeId: {} },
+    Ui_Components_UiPanel: { UiPanel: FakeUiPanel },
+    Units_Constants: { WeaponTypeId: {} },
+    Users_Model: {},
+  })
+
+  const { Panel } = loadTsModule('baseWar/view/BwDamagePreviewPanel.ts', internal)
+  const panel = new Panel()
+  const groupPos = { x: -999, y: -999 }
+  panel._group = {
+    getUnscaledWidth: () => 160,
+    getUnscaledHeight: () => 100,
+    setX: x => { groupPos.x = x },
+    setY: y => { groupPos.y = y },
+  }
+
+  // Safe no-ops: null openData, null cursor, unbound bridge
+  panel._openData = null
+  panel._updatePosition()
+  assert.deepEqual(groupPos, { x: -999, y: -999 })
+
+  panel._openData = { war: { getCursor: () => null } }
+  panel._updatePosition()
+  assert.deepEqual(groupPos, { x: -999, y: -999 })
+
+  let cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 1)
+  panel._openData = { war: { getCursor: () => ({ getGridIndex: () => cursor }) } }
+  panel._updatePosition()
+  assert.deepEqual(groupPos, { x: -999, y: -999 })
+
+  const adapter = createFakeAdapter(internal, {
+    stageSize: { width: 800, height: 600 },
+    gridSize: { width: 24, height: 24 },
+    mapSize: new internal.AuxiliaryTypes_MapSize.MapSize(7, 4),
+    contentX: 100,
+    contentY: 120,
+    contentScale: 2,
+    transformId: 0,
+  })
+  bridge.bindAdapter(adapter)
+
+  try {
+    // 1. Normal centered (Identity, cursor (2, 1))
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: 68 })
+
+    // 2. Top-edge overflow allowed — unclamped negative Y
+    adapter.state.contentY = 60
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 0)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: -40 })
+
+    // 3. Top-edge overflow allowed — clamped at -(groupHeight - 40) = -60
+    adapter.state.contentY = 10
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 0)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: -60 })
+
+    // 4. Left edge clamp
+    adapter.state.contentX = -10
+    adapter.state.contentY = 120
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 0, y: 68 })
+
+    // 5. Right & bottom edge clamp
+    adapter.state.contentX = 760
+    adapter.state.contentY = 620
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 640, y: 500 })
+
+    // 6. Transformed board (Rotate90 & FlipH)
+    adapter.state.contentX = 100
+    adapter.state.contentY = 120
+    adapter.state.transformId = 1 // Rotate90
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: 116 })
+
+    adapter.state.transformId = 4 // FlipH
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 332, y: 68 })
+
+    // 7. Dynamic stageWidth/stageHeight from BoardCameraBridge.getCameraSnapshot()
+    adapter.state.stageSize = { width: 390, height: 844 }
+    adapter.state.transformId = 0
+    adapter.state.contentX = 400
+    adapter.state.contentY = 900
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 230, y: 744 })
+  } finally {
+    bridge.resetForTest()
+  }
+})
+
+test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFrame polling and cleans up on close', async () => {
+  const meTopSource = readFileSync(path.join(srcDir, 'mapEditors', 'views', 'MeTopPanel.ts'), 'utf8')
+  assert.equal(meTopSource.includes('addAutoEnterFrameListener'), false)
+  assert.equal(meTopSource.includes('_onEnterFrame'), false)
+  assert.equal(meTopSource.includes('Helpers_PointerInput'), false)
+  assert.equal(meTopSource.includes('Stages_BoardRuntime'), false)
+
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+
+  let hoverLabel = 'Hover'
+  let locLabel = 'Loc'
+  const tileLocations = new Map([
+    ['1,2', [1, 3]],
+    ['0,0', []],
+  ])
+  const mapSize = new internal.AuxiliaryTypes_MapSize.MapSize(4, 3)
+  let currentWar = {
+    getCursor: () => null,
+    getTileMap: () => ({
+      getMapSize: () => mapSize,
+      getTile: g => ({
+        getLocationIdList: () => tileLocations.get(`${g.getX()},${g.getY()}`) ?? [],
+      }),
+    }),
+  }
+
+  const recentBrushes = []
+  let recentBrushListener = null
+  let recentBrushUnsubscribeCount = 0
+
+  Object.assign(internal, {
+    AppSessions_MeEditorStore: {
+      getSnapshot: () => ({ recentBrushes }),
+      subscribeSelector: (selector, cb) => {
+        assert.deepEqual(selector({ recentBrushes }), recentBrushes)
+        recentBrushListener = cb
+        return () => {
+          ++recentBrushUnsubscribeCount
+          if (recentBrushListener === cb) {
+            recentBrushListener = null
+          }
+        }
+      },
+    },
+    AuxiliaryTypes_ChatToTarget: {},
+    FloatText: {},
+    ForceSkins_Utils: {},
+    GamePanels_Dict: {},
+    GamePanels_Manager: {},
+    Helpers_Compatibility: { isPc: true },
+    Helpers_GameFlow: {},
+    Lang_TextType: { TextType: { B1112: 'B1112', Location: 'Location' } },
+    Lang_Utils: { getText: key => (key === 'B1112' ? hoverLabel : locLabel) },
+    MapEditor_Models_MeDrawer: {},
+    MapEditor_Models_MeHelpers: {},
+    MapEditor_Models_MeModel: { getWar: () => currentWar },
+    MapEditors_Constants: {},
+    NormalMap_Model_NormalMapProxy: {},
+    Players_Constants: {},
+    Sounds_Constants: {},
+    Sounds_SoundPlayer: {},
+    Tiles_TileViewBox: {},
+    Tiles_TileViewBoxPool: {},
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: class {} },
+    Ui_Components_UiPanel: { UiPanel: class { async _onClosed() {} } },
+    Units_UnitView: {},
+    Units_UnitViewPool: {},
+    Utils_ClientErrorCode: {},
+    WarTypes_Constants: {},
+  })
+
+  const { Panel } = loadTsModule('mapEditors/views/MeTopPanel.ts', internal)
+  const panel = new Panel()
+  const labelState = { visible: true, text: '' }
+  panel._labelMouseHover = {
+    setIsVisible: v => { labelState.visible = v },
+    setText: t => { labelState.text = t },
+  }
+  panel._labelLocation = { setText: () => {} }
+  let boundRecent = null
+  let removeAllItemsCount = 0
+  panel._listRecent = {
+    bindData: async data => { boundRecent = data },
+    removeAllItems: async () => { ++removeAllItemsCount; boundRecent = [] },
+  }
+  panel._updateView = () => { panel._updateLabelMouseHover() }
+
+  try {
+    await panel._doApplyOpenData()
+    assert.deepEqual(boundRecent, [])
+    assert.equal(typeof recentBrushListener, 'function')
+
+    recentBrushListener([
+      { kind: 'tileBase', baseType: 1, shapeId: 2 },
+      { kind: 'unit', unitType: 3, playerIndex: 1 },
+    ])
+    await Promise.resolve()
+    assert.equal(boundRecent.length, 2)
+    assert.equal(boundRecent[0].dataForDrawTileBase.baseType, 1)
+    assert.equal(boundRecent[0].dataForDrawTileBase.shapeId, 2)
+    assert.equal(boundRecent[0].dataForDrawUnit, null)
+    assert.equal(boundRecent[1].dataForDrawUnit.playerIndex, 1)
+    assert.equal(boundRecent[1].dataForDrawUnit.unitType, 3)
+    assert.equal(boundRecent[1].dataForDrawTileBase, null)
+
+    // 1. Initially null -> hidden
+    assert.equal(labelState.visible, false)
+
+    // 2. Grid with locations
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x1 y2, Loc: 1 3')
+
+    // 3. Grid without locations
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x0 y0, Loc: --')
+
+    // 4. Location mutation refreshes label
+    tileLocations.set('0,0', [5])
+    panel._onNotifyBwTileLocationFlatSet()
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x0 y0, Loc: 5')
+
+    // 5. Language change refreshes label
+    hoverLabel = '悬停'
+    locLabel = '区域'
+    panel._updateLabelMouseHover()
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, '悬停: x0 y0, 区域: 5')
+
+    // 6. Out-of-bounds grid hides label
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(9, 9))
+    assert.equal(labelState.visible, false)
+
+    // 7. Clearing hover hides label
+    bridge.setHoveredGridIndex(null)
+    assert.equal(labelState.visible, false)
+
+    // 8. Non-PC hides label
+    internal.Helpers_Compatibility.isPc = false
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))
+    assert.equal(labelState.visible, false)
+    internal.Helpers_Compatibility.isPc = true
+
+    // 9. Missing war hides label without throwing (and clears recent list safely)
+    const savedWar = currentWar
+    currentWar = null
+    const prevRemoveAllItemsCount = removeAllItemsCount
+    recentBrushListener([])
+    await Promise.resolve()
+    assert.equal(removeAllItemsCount, prevRemoveAllItemsCount + 1)
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
+    assert.equal(labelState.visible, false)
+    currentWar = savedWar
+
+    // 10. Closing panel unsubscribes hover and recent-brush listeners
+    await panel._onClosed()
+    assert.equal(recentBrushUnsubscribeCount, 1)
+    assert.equal(recentBrushListener, null)
+    labelState.visible = false
+    labelState.text = 'stale'
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))
+    assert.equal(labelState.visible, false)
+    assert.equal(labelState.text, 'stale')
+  } finally {
+    bridge.resetForTest()
+  }
+})
+
+test('BoardCameraBridge getCameraSnapshot preserves Object.is reference stability across unbound, reset, drift, and canvasRect updates', async () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+
+  // 1. Unbound before bindAdapter: consecutive reads return the exact same frozen singleton
+  const empty1 = bridge.getCameraSnapshot()
+  const empty2 = bridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(empty1), true)
+  assert.equal(Object.is(empty1, empty2), true)
+
+  // 2. Bound and ready: published snapshot stays stable across repeated reads
+  const adapter = createFakeAdapter(internal)
+  const published = []
+  bridge.subscribeCameraChanged(snap => published.push(snap))
+  bridge.bindAdapter(adapter)
+  assert.equal(published.length, 1)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[0]), true)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[0]), true)
+
+  // 3. Un-notified adapter state drift returns a new frozen object that is then Object.is-stable
+  adapter.state.contentX = 77
+  const drift1 = bridge.getCameraSnapshot()
+  const drift2 = bridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(drift1), true)
+  assert.notEqual(drift1, published[0])
+  assert.equal(drift1.contentX, 77)
+  assert.equal(Object.is(drift1, drift2), true)
+  assert.equal(published.length, 1)
+
+  // 4. Further drift updates cached snapshot cleanly
+  adapter.state.contentY = -99
+  const drift3 = bridge.getCameraSnapshot()
+  assert.notEqual(drift3, drift1)
+  assert.equal(drift3.contentY, -99)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), drift3), true)
+
+  // 5. Reverting back to published state reuses the published snapshot reference
+  adapter.state.contentX = 50
+  adapter.state.contentY = -30
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[0]), true)
+
+  // 6. canvasRect-only change via notifyCameraChanged() produces a fresh frozen snapshot that stays stable
+  adapter.state.canvasRect = { left: 100, top: 40, width: 1440, height: 960 }
+  bridge.notifyCameraChanged()
+  assert.equal(published.length, 2)
+  assert.notEqual(published[1], published[0])
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[1]), true)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[1]), true)
+
+  // 7. resetForTest clears cached snapshots and restores stable frozen empty reads
+  bridge.resetForTest()
+  const afterReset1 = bridge.getCameraSnapshot()
+  const afterReset2 = bridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(afterReset1), true)
+  assert.equal(afterReset1.isReady, false)
+  assert.equal(Object.is(afterReset1, afterReset2), true)
+
+  // 8. Real src/internal.ts graph loads without TDZ despite UiBridges_BoardCameraBridge preceding Geometries_Constants
+  const load = await loadInternalModules()
+  const coreInternal = await load(path.join(srcDir, 'internal.ts'))
+  const coreBridge = coreInternal.UiBridges_BoardCameraBridge
+  coreBridge.resetForTest()
+  const coreEmpty1 = coreBridge.getCameraSnapshot()
+  const coreEmpty2 = coreBridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(coreEmpty1), true)
+  assert.equal(coreEmpty1.transformId, 0)
+  assert.equal(Object.is(coreEmpty1, coreEmpty2), true)
+})
+
+test('BoardCameraBridge getCameraSnapshot stays Object.is-stable across bound-unready, isReady transitions, safeArea updates, and full useSyncExternalStore transition matrix', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  const assertStable = (label) => {
+    const first = bridge.getCameraSnapshot()
+    const second = bridge.getCameraSnapshot()
+    assert.equal(Object.isFrozen(first), true, `${label}: snapshot must be frozen`)
+    assert.equal(Object.is(first, second), true, `${label}: consecutive reads must be Object.is-equal`)
+    return first
+  }
+
+  try {
+    // 1. Unbound
+    const unbound = assertStable('unbound')
+    assert.equal(unbound.isReady, false)
+
+    // 2. Bound but adapter.isReady() === false (e.g. BoardHost installed before war mounts)
+    const adapter = createFakeAdapter(internal)
+    adapter.state.isReady = false
+    bridge.bindAdapter(adapter)
+    const boundUnready = assertStable('bound-unready')
+    assert.equal(boundUnready.isReady, false)
+    assert.equal(Object.is(boundUnready, unbound), true)
+
+    // 3. Flip isReady -> true without calling notifyCameraChanged()
+    adapter.state.isReady = true
+    const readyDrift = assertStable('ready-drift')
+    assert.equal(readyDrift.isReady, true)
+    assert.notEqual(readyDrift, boundUnready)
+
+    // 4. Flip isReady -> false without calling notifyCameraChanged()
+    adapter.state.isReady = false
+    const unreadyDrift = assertStable('unready-drift')
+    assert.equal(unreadyDrift.isReady, false)
+    assert.equal(Object.is(unreadyDrift, unbound), true)
+
+    // 5. Flip back to ready and notify
+    adapter.state.isReady = true
+    bridge.notifyCameraChanged()
+    const notified = assertStable('notify')
+    assert.equal(notified.isReady, true)
+
+    // 6. setSafeAreaInsets updates safeAreaStage and equal insets preserve exact snapshot reference
+    bridge.setSafeAreaInsets({ top: 12, right: 16, bottom: 20, left: 24 })
+    const withSafeArea = assertStable('safeArea')
+    assert.equal(Object.isFrozen(withSafeArea.safeAreaStage), true)
+    assert.notEqual(withSafeArea, notified)
+    assert.ok(
+      withSafeArea.safeAreaStage.top > 0
+      && withSafeArea.safeAreaStage.right > 0
+      && withSafeArea.safeAreaStage.bottom > 0
+      && withSafeArea.safeAreaStage.left > 0,
+    )
+    bridge.setSafeAreaInsets({ top: 12, right: 16, bottom: 20, left: 24 })
+    const withSameSafeArea = assertStable('safeArea-equal')
+    assert.equal(Object.is(withSameSafeArea, withSafeArea), true)
+
+    // 7. Unbind returns to stable empty snapshot
+    bridge.bindAdapter(null)
+    const afterUnbind = assertStable('unbind')
+    assert.equal(afterUnbind.isReady, false)
+    assert.equal(Object.is(afterUnbind, unbound), true)
+
+    // 8. resetForTest returns to stable empty snapshot
+    bridge.resetForTest()
+    const afterReset = assertStable('resetForTest')
+    assert.equal(afterReset.isReady, false)
+  } finally {
+    bridge.resetForTest()
+  }
 })

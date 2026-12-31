@@ -2,6 +2,7 @@ import {
     Helpers_Misc,
     LocalData_Storage,
     Notifications_Dispatcher,
+    Stages_StageManager,
     Tween_Ease,
     Tween_Executor,
     Ui_Components_UiContainer,
@@ -15,7 +16,7 @@ import {
     type Notifications_Types,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiImage,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 const RAIN_DENSITY      = 0.15;
 const RAIN_ANGLE        = 20;
@@ -165,14 +166,15 @@ export class View extends Ui_Components_UiContainer.UiContainer {
     private _showRain(): void {
         this._stopRain();
 
-        const imagesCount   = Math.max(1, Math.floor(this.getUnscaledWidth() * RAIN_DENSITY));
+        const visualScale   = _getViewportVisualScale();
+        const rainWidth     = Math.max(1, Math.round(visualScale));
+        const imagesCount   = Math.max(1, Math.floor((this.getUnscaledWidth() / visualScale) * RAIN_DENSITY));
         const imgArray      = this._imgArrayForRain;
         if (imgArray.length > imagesCount) {
             imgArray.length = imagesCount;
         } else {
             for (let i = imgArray.length; i < imagesCount; ++i) {
                 const img = new Ui_Components_UiImage.UiImage({ textureSourceName : `uncompressedColorWhite0000` });
-                img.setUnscaledManualWidth(1);
                 imgArray.push(img);
             }
         }
@@ -181,6 +183,7 @@ export class View extends Ui_Components_UiContainer.UiContainer {
         this._resetContainerSize(container);
 
         for (const img of imgArray) {
+            img.setUnscaledManualWidth(rainWidth);
             this._resetTweenForImgRain(img);
             container.addUiChild(img);
         }
@@ -194,7 +197,8 @@ export class View extends Ui_Components_UiContainer.UiContainer {
     private _resetTweenForImgRain(img: Ui_Interfaces_IUiImage.IUiImage): void {
         const container         = this._containerForRain;
         const containerHeight   = container.getUnscaledHeight();
-        const imgHeight         = Math.floor(Math.random() * 20 + 10);
+        const visualScale       = _getViewportVisualScale();
+        const imgHeight         = Math.floor((Math.random() * 20 + 10) * visualScale);
         const startingY         = -Math.random() * containerHeight - imgHeight;
         const endingY           = containerHeight;
         img.setUnscaledManualHeight(imgHeight);
@@ -207,7 +211,7 @@ export class View extends Ui_Components_UiContainer.UiContainer {
             })
             .to(
                 { customY : endingY },
-                (endingY - startingY) * 1.2 * (Math.random() * 0.2 + 0.9),
+                ((endingY - startingY) / visualScale) * 1.2 * (Math.random() * 0.2 + 0.9),
             )
             .call(() => this._resetTweenForImgRain(img));
     }
@@ -215,7 +219,8 @@ export class View extends Ui_Components_UiContainer.UiContainer {
     private _showSandstorm(): void {
         this._stopSandstorm();
 
-        const imagesCount   = Math.max(1, Math.floor(this.getUnscaledWidth() * SANDSTORM_DENSITY));
+        const visualScale   = _getViewportVisualScale();
+        const imagesCount   = Math.max(1, Math.floor((this.getUnscaledWidth() / visualScale) * SANDSTORM_DENSITY));
         const imgArray      = this._imgArrayForSandstorm;
         if (imgArray.length > imagesCount) {
             imgArray.length = imagesCount;
@@ -243,7 +248,8 @@ export class View extends Ui_Components_UiContainer.UiContainer {
     private _resetTweenForImgSandstorm(img: Ui_Interfaces_IUiImage.IUiImage): void {
         const container         = this._containerForSandstorm;
         const containerHeight   = container.getUnscaledHeight();
-        const scale             = 1.2;
+        const visualScale       = _getViewportVisualScale();
+        const scale             = 1.2 * visualScale;
         const imgHeight         = 1;
         const startingY         = -Math.random() * containerHeight - imgHeight;
         const endingY           = containerHeight;
@@ -258,7 +264,7 @@ export class View extends Ui_Components_UiContainer.UiContainer {
             })
             .to(
                 { customY : endingY },
-                (endingY - startingY) * 0.6 * (Math.random() * 0.2 + 0.9),
+                ((endingY - startingY) / visualScale) * 0.6 * (Math.random() * 0.2 + 0.9),
             )
             .call(() => this._resetTweenForImgSandstorm(img));
     }
@@ -266,7 +272,8 @@ export class View extends Ui_Components_UiContainer.UiContainer {
     private _showSnow(): void {
         this._stopSnow();
 
-        const imagesCount   = Math.max(1, Math.floor(this.getUnscaledWidth() * SNOW_DENSITY));
+        const visualScale   = _getViewportVisualScale();
+        const imagesCount   = Math.max(1, Math.floor((this.getUnscaledWidth() / visualScale) * SNOW_DENSITY));
         const imgArray      = this._imgArrayForSnow;
         if (imgArray.length > imagesCount) {
             imgArray.length = imagesCount;
@@ -294,8 +301,10 @@ export class View extends Ui_Components_UiContainer.UiContainer {
     private _resetTweenForImgSnow(img: Ui_Interfaces_IUiImage.IUiImage): void {
         const container         = this._containerForSnow;
         const containerHeight   = container.getUnscaledHeight();
-        const scale             = Math.random() * 0.3 + 0.2;
-        const imgWidth          = 20;
+        const visualScale       = _getViewportVisualScale();
+        const scale             = (Math.random() * 0.3 + 0.2) * visualScale;
+        const imgWidth          = 20 * visualScale;
+        const swayAmplitude     = 20 * visualScale;
         const startingX         = (Math.random() * container.getUnscaledWidth() + imgWidth * 2) - imgWidth;
         const startingY         = -Math.random() * containerHeight - imgWidth;
         const endingY           = containerHeight;
@@ -308,13 +317,13 @@ export class View extends Ui_Components_UiContainer.UiContainer {
             .set({ customY : startingY })
             .to(
                 { customY : endingY },
-                (endingY - startingY) * 8 * (Math.random() * 0.2 + 0.9),
+                ((endingY - startingY) / visualScale) * 8 * (Math.random() * 0.2 + 0.9),
             )
             .call(() => this._resetTweenForImgSnow(img));
         Tween_Executor.Executor.get(img, { loop : true })
-            .set({ customX : startingX - 20 })
-            .to({ customX : startingX + 20 }, 2000, Tween_Ease.sineInOut)
-            .to({ customX : startingX - 20 }, 2000, Tween_Ease.sineInOut);
+            .set({ customX : startingX - swayAmplitude })
+            .to({ customX : startingX + swayAmplitude }, 2000, Tween_Ease.sineInOut)
+            .to({ customX : startingX - swayAmplitude }, 2000, Tween_Ease.sineInOut);
     }
 
     private _resetContainerSize(container: Ui_Interfaces_IUiComponent.IUiComponent): void {
@@ -325,4 +334,11 @@ export class View extends Ui_Components_UiContainer.UiContainer {
         container.setUnscaledManualWidth(containerWidth);
         container.setUnscaledManualHeight(containerHeight);
     }
+}
+
+function _getViewportVisualScale(): number {
+    const rawScale = Stages_StageManager?.getViewportVisualScale?.();
+    return (typeof rawScale === "number") && Number.isFinite(rawScale) && (rawScale > 0)
+        ? rawScale
+        : 1;
 }

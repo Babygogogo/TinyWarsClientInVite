@@ -1,8 +1,8 @@
 import {
-    ActionPlanners_States_Idle,
     AppSessions_ActiveWarStore,
-    Keyboard_KbManager,
-    Keyboard_KbTypes,
+    Geometries_Utils_BoardViewTransform,
+    Helpers_GameFlow,
+    Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
     Logger,
@@ -11,17 +11,20 @@ import {
     MapEditor_Models_MeProxy,
     MultiPlayerWar_Model_MpwProxy,
     Notifications_Dispatcher,
-    Sounds_Constants,
     Sounds_SoundPlayer,
     Timer_TimerModel,
     UiBridges_AppUiBridge,
     Users_Model,
-    type ActionPlanners_IActionPlanner,
+    WarTypes_Constants,
     type AppSessions_NavigationTypes,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
+    type Geometries_Constants,
     type MapEditor_Models_MeWar,
+    type Notifications_Mapping,
     type ReplayWar_Model_RwWarBase,
+    type Utils_ClientErrorCode,
+    type Utils_ServerErrorCode,
 } from "../internal.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 
@@ -38,10 +41,12 @@ export interface WarSessionControllerRuntimeAdapter {
         force                          : boolean;
         coBgmCodeArrayFromUserSettings : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>;
     }) => void;
-    playShortSfx                      : (code: Sounds_Constants.ShortSfxCode) => void;
     checkAndCallLater                 : () => Promise<void>;
-    applyIdleState                    : (planner: ActionPlanners_IActionPlanner.IActionPlanner) => void;
     getText                           : (textType: Lang_TextType.TextType) => string;
+    getErrorText                      : (errorCode: Utils_ServerErrorCode.ServerErrorCode | Utils_ClientErrorCode.ClientErrorCode) => string;
+    saveBoardViewTransformId          : (war: BaseWar_Model_War.War, transformId: Geometries_Constants.BoardViewTransformId) => void;
+    gotoLobby                         : () => void;
+    gotoMyWarListPanel                : (warType: WarTypes_Constants.WarTypeId) => void;
 }
 
 const _defaultRuntimeAdapter: WarSessionControllerRuntimeAdapter = {
@@ -53,10 +58,12 @@ const _defaultRuntimeAdapter: WarSessionControllerRuntimeAdapter = {
     reqMeSubmitNormalMap              : data => MapEditor_Models_MeProxy.reqMeSubmitNormalMap(data),
     getSelfSettingsCoBgmCodeArray     : coCategoryId => Users_Model.getSelfSettingsCoBgmCodeArray(coCategoryId),
     playCoBgmWithWar                  : params => Sounds_SoundPlayer.playCoBgmWithWar(params),
-    playShortSfx                      : code => Sounds_SoundPlayer.playShortSfx(code),
     checkAndCallLater                 : () => Timer_TimerModel.checkAndCallLater(),
-    applyIdleState                    : planner => ActionPlanners_States_Idle.Idle.getInstance().apply(planner),
     getText                           : textType => Lang_Utils.getText(textType),
+    getErrorText                      : errorCode => Lang_Utils.getErrorText(errorCode),
+    saveBoardViewTransformId          : (war, transformId) => Geometries_Utils_BoardViewTransform.saveBoardViewTransformId(war, transformId),
+    gotoLobby                         : () => Helpers_GameFlow.gotoLobby(),
+    gotoMyWarListPanel                : warType => Helpers_GameFlow.gotoMyWarListPanel(warType),
 };
 
 let _runtimeAdapter                           : WarSessionControllerRuntimeAdapter = _defaultRuntimeAdapter;
@@ -64,8 +71,8 @@ let _uninstall                                : (() => void) | null = null;
 let _activeEntry                              : AppSessions_NavigationTypes.ActiveWarEntry | null = null;
 let _entryGeneration                          = 0;
 let _detachModeListeners                      : (() => void) | null = null;
-let _activeAutoSaveToken                      : number | null = null;
-let _nextAutoSaveToken                        = 0;
+let _activeMapSaveToken                       : number | null = null;
+let _nextMapSaveToken                         = 0;
 
 function _isCurrentMapEditorWar(war: MapEditor_Models_MeWar.MeWar, generation: number): boolean {
     return (generation === _entryGeneration)
@@ -85,82 +92,170 @@ function _onNotifyTimeTickForMpw(): void {
     }
 }
 
-async function _onNotifyTimeTickForMapEditor(): Promise<void> {
-    if (_activeAutoSaveToken != null) {
-        return;
+export async function saveActiveMapEditorMap(mode: "auto" | "manual"): Promise<boolean> {
+    if (_activeMapSaveToken != null) {
+        return false;
     }
     if (_activeEntry?.kind !== "MapEditorWar") {
-        return;
-    }
-
-    const autoSaveTime = _runtimeAdapter.getSelfMapEditorAutoSaveTime();
-    if ((autoSaveTime == null) || (autoSaveTime <= 0) || (_runtimeAdapter.getServerTimestamp() % autoSaveTime !== 0)) {
-        return;
+        return false;
     }
 
     const war = _activeEntry.war;
-    if ((!war.getIsMapModified()) || (war.getIsReviewingMap())) {
-        return;
+    if (mode === "auto") {
+        const autoSaveTime = _runtimeAdapter.getSelfMapEditorAutoSaveTime();
+        if ((autoSaveTime == null) || (autoSaveTime <= 0) || (_runtimeAdapter.getServerTimestamp() % autoSaveTime !== 0)) {
+            return false;
+        }
+        if ((!war.getIsMapModified()) || (war.getIsReviewingMap())) {
+            return false;
+        }
+    } else {
+        if (war.getIsReviewingMap()) {
+            UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0273);
+            return false;
+        }
     }
 
     const generation = _entryGeneration;
     const slotIndex  = war.getMapSlotIndex();
-    const token      = ++_nextAutoSaveToken;
-    _activeAutoSaveToken = token;
+    const token      = ++_nextMapSaveToken;
+    _activeMapSaveToken = token;
 
     try {
         const reviewingSlotIndex = await _runtimeAdapter.getReviewingMapSlotIndex();
         if (!_isCurrentMapEditorWar(war, generation)) {
-            return;
+            return false;
         }
         if (slotIndex === reviewingSlotIndex) {
-            return;
+            if (mode === "manual") {
+                UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0422);
+            }
+            return false;
         }
 
         const mapRawData = await war.serializeForMap();
         if (!_isCurrentMapEditorWar(war, generation)) {
-            return;
+            return false;
         }
 
         const errorCode = await _runtimeAdapter.getCriticalErrorCodeForMapRawData(mapRawData);
         if (!_isCurrentMapEditorWar(war, generation)) {
-            return;
+            return false;
         }
 
         if (errorCode) {
             UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0304));
-        } else {
-            _runtimeAdapter.reqMeSubmitNormalMap({
-                slotIndex                 : slotIndex,
-                mapRawData                : mapRawData,
-                needReview                : false,
-                srcNormalMapIdForAddEvent : war.getSrcNormalMapIdForAddEvent(),
-                gridMarkData              : war.getGridMarkData(),
-            });
+            return false;
         }
+
+        _runtimeAdapter.reqMeSubmitNormalMap({
+            slotIndex                 : slotIndex,
+            mapRawData                : mapRawData,
+            needReview                : false,
+            srcNormalMapIdForAddEvent : war.getSrcNormalMapIdForAddEvent(),
+            gridMarkData              : war.getGridMarkData(),
+        });
+        return true;
     } catch (error) {
-        Logger.warn("WarSessionController map editor auto-save failed.", error);
+        if (mode === "auto") {
+            Logger.warn("WarSessionController map editor auto-save failed.", error);
+        } else {
+            Logger.warn("WarSessionController map editor manual save failed.", error);
+        }
+        return false;
     } finally {
-        if (_activeAutoSaveToken === token) {
-            _activeAutoSaveToken = null;
+        if (_activeMapSaveToken === token) {
+            _activeMapSaveToken = null;
         }
     }
 }
 
-function _onNotifyMouseRightButtonClicked(): void {
-    if ((_activeEntry == null) || ((_activeEntry.kind !== "MultiPlayerWar") && (_activeEntry.kind !== "SinglePlayerWar"))) {
+function _onNotifyTimeTickForMapEditor(): void {
+    void saveActiveMapEditorMap("auto");
+}
+
+function _onNotifyMsgSpmCreateSfw(payload: Notifications_Mapping.Mapping["MsgSpmCreateSfw"]): void {
+    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.OperationSucceeded);
+
+    if (_activeEntry?.kind !== "SinglePlayerWar") {
         return;
     }
 
-    const war     = _activeEntry.war;
-    const planner = war.getActionPlanner();
-    if (planner == null) {
+    const war  = _activeEntry.war;
+    const data = payload.msg;
+    if (war.getSaveSlotIndex() == null) {
+        war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
+        const warView = war.getView();
+        if (warView != null) {
+            _runtimeAdapter.saveBoardViewTransformId(war, warView.getBoardViewTransformId());
+        }
+
+        if (war.getSaveSlotExtraData() == null) {
+            war.setSaveSlotExtraData(data.getExtraData() ?? null);
+        }
+    }
+}
+
+function _onNotifySpwSaveWarSucceeded(): void {
+    UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0073));
+}
+
+function _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+    if (_activeEntry?.kind !== "MapEditorWar") {
         return;
     }
 
-    if ((!war.getIsExecutingAction()) && (!planner.checkIsStateRequesting())) {
-        _runtimeAdapter.applyIdleState(planner);
+    const war       = _activeEntry.war;
+    const data      = payload.msg;
+    const slotIndex = data.getSlotIndex();
+    if ((slotIndex != null) && (slotIndex !== war.getMapSlotIndex())) {
+        return;
     }
+
+    if (!data.getNeedReview()) {
+        UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0085));
+    } else {
+        const errorCode = data.getMapRawDataErrorCode();
+        if (errorCode) {
+            UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0197));
+            UiBridges_AppUiBridge.showToast(_runtimeAdapter.getErrorText(errorCode as Utils_ClientErrorCode.ClientErrorCode));
+        } else {
+            UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0244));
+        }
+    }
+
+    war.setIsMapModified(false);
+}
+
+function _onNotifyMsgMmReviewMap(payload: Notifications_Mapping.Mapping["MsgMmReviewMap"]): void {
+    if (_activeEntry?.kind !== "MapEditorWar") {
+        return;
+    }
+
+    const data = payload.msg;
+    if (data.getIsAccept()) {
+        UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0092));
+    } else {
+        UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0093));
+    }
+    _runtimeAdapter.gotoLobby();
+}
+
+function _onNotifyMsgMeDeleteSlot(): void {
+    if (_activeEntry?.kind !== "MapEditorWar") {
+        return;
+    }
+
+    UiBridges_AppUiBridge.showToast(_runtimeAdapter.getText(Lang_TextType.TextType.A0081));
+    _runtimeAdapter.gotoMyWarListPanel(WarTypes_Constants.WarTypeId.Me);
+}
+
+function _onNotifyMeMapRawDataSaved(): void {
+    if (_activeEntry?.kind !== "MapEditorWar") {
+        return;
+    }
+
+    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.OperationSucceeded);
 }
 
 function _playCoBgmForActiveWar(): void {
@@ -282,15 +377,10 @@ export async function replayForwardEnd(war: ReplayWar_Model_RwWarBase.RwWarBase)
 
     await _runtimeAdapter.checkAndCallLater();
 
-    UiBridges_AppUiBridge.openBlock({
+    await UiBridges_AppUiBridge.withBlock({
         title   : _runtimeAdapter.getText(Lang_TextType.TextType.B0088),
         content : _runtimeAdapter.getText(Lang_TextType.TextType.A0040),
-    });
-    try {
-        await war.loadCheckpoint(war.getAllCheckpointInfoArray().length - 1);
-    } finally {
-        UiBridges_AppUiBridge.closeBlock();
-    }
+    }, () => war.loadCheckpoint(war.getAllCheckpointInfoArray().length - 1));
 
     await _runtimeAdapter.checkAndCallLater();
     return true;
@@ -329,100 +419,47 @@ export function replayPlaySingleAction(war: ReplayWar_Model_RwWarBase.RwWarBase)
     return true;
 }
 
-function _runReplayCommandFromKeyboard(promise: Promise<boolean>): void {
-    promise.catch(error => {
-        Logger.warn("WarSessionController replay keyboard command failed.", error);
-    });
-}
-
-function _onReplayKeyboard(data: Keyboard_KbTypes.EventData): void {
-    if (data.isHandled) {
-        return;
-    }
-    if ((_activeEntry == null) || ((_activeEntry.kind !== "ReplayWar") && (_activeEntry.kind !== "HalfwayReplayWar"))) {
-        return;
-    }
-
-    const war       = _activeEntry.war;
-    const newKeys   = data.newKeys;
-    const hasKeyAlt = data.allKeys.has(Keyboard_KbTypes.KeyCode.Alt);
-    if (newKeys.has(Keyboard_KbTypes.KeyCode.Num3)) {
-        _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        data.isHandled = true;
-
-        if (hasKeyAlt) {
-            _runReplayCommandFromKeyboard(replayRewindBegin(war));
-        } else {
-            _runReplayCommandFromKeyboard(replayForwardEnd(war));
-        }
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Num2)) {
-        _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        data.isHandled = true;
-
-        if (hasKeyAlt) {
-            _runReplayCommandFromKeyboard(replayRewindTurn(war));
-        } else {
-            _runReplayCommandFromKeyboard(replayForwardTurn(war));
-        }
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Num1)) {
-        _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        data.isHandled = true;
-
-        if (hasKeyAlt) {
-            _runReplayCommandFromKeyboard(replayRewindAction(war));
-        } else {
-            _runReplayCommandFromKeyboard(replayForwardAction(war));
-        }
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Whitespace)) {
-        _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        data.isHandled = true;
-
-        if (data.allKeys.has(Keyboard_KbTypes.KeyCode.Shift)) {
-            replayPlaySingleAction(war);
-        } else {
-            replayTogglePlayPause(war);
-        }
-    }
-}
-
 function _attachModeListeners(entry: AppSessions_NavigationTypes.ActiveWarEntry): () => void {
     switch (entry.kind) {
         case "MultiPlayerWar":
             return Notifications_Dispatcher.addEventListeners([
                 { type : "TimeTick",                   callback : _onNotifyTimeTickForMpw },
-                { type : "MouseRightButtonClicked",    callback : _onNotifyMouseRightButtonClicked },
                 { type : "BwPlayerIndexInTurnChanged", callback : _playCoBgmForActiveWar },
                 { type : "BwCoUsingSkillTypeChanged",  callback : _playCoBgmForActiveWar },
             ], null);
         case "SinglePlayerWar":
             return Notifications_Dispatcher.addEventListeners([
-                { type : "MouseRightButtonClicked",    callback : _onNotifyMouseRightButtonClicked },
                 { type : "BwPlayerIndexInTurnChanged", callback : _playCoBgmForActiveWar },
                 { type : "BwCoUsingSkillTypeChanged",  callback : _playCoBgmForActiveWar },
                 { type : "SpwRetractStateLoaded",      callback : _playCoBgmForActiveWar },
+                { type : "MsgSpmCreateSfw",            callback : _onNotifyMsgSpmCreateSfw },
+                { type : "MsgSpmSaveScw",              callback : _onNotifySpwSaveWarSucceeded },
+                { type : "MsgSpmSaveSfw",              callback : _onNotifySpwSaveWarSucceeded },
+                { type : "MsgSpmSaveSrw",              callback : _onNotifySpwSaveWarSucceeded },
+                { type : "MsgCampaignSaveWar",         callback : _onNotifySpwSaveWarSucceeded },
+                { type : "MsgRlwSaveWar",              callback : _onNotifySpwSaveWarSucceeded },
             ], null);
         case "ReplayWar":
-        case "HalfwayReplayWar": {
-            const detachNotify = Notifications_Dispatcher.addEventListeners([
+        case "HalfwayReplayWar":
+            return Notifications_Dispatcher.addEventListeners([
                 { type : "BwPlayerIndexInTurnChanged", callback : _playCoBgmForActiveWar },
                 { type : "BwCoUsingSkillTypeChanged",  callback : _playCoBgmForActiveWar },
             ], null);
-            const detachKeyboard = Keyboard_KbManager.addListener(_onReplayKeyboard, null, 1);
-            return () => {
-                detachNotify();
-                detachKeyboard();
-            };
-        }
         case "MapEditorWar":
             return Notifications_Dispatcher.addEventListeners([
-                { type : "TimeTick", callback : _onNotifyTimeTickForMapEditor },
+                { type : "TimeTick",                   callback : _onNotifyTimeTickForMapEditor },
+                { type : "MsgMeSubmitNormalMap",       callback : _onNotifyMsgMeSubmitNormalMap },
+                { type : "MsgMmReviewMap",             callback : _onNotifyMsgMmReviewMap },
+                { type : "MsgMeDeleteSlot",            callback : _onNotifyMsgMeDeleteSlot },
+                { type : "MsgCmSetCampaignMapRawData", callback : _onNotifyMeMapRawDataSaved },
+                { type : "MsgRmSetLevelMapRawData",    callback : _onNotifyMeMapRawDataSaved },
             ], null);
     }
 }
 
 function _clearActiveEntry(): void {
     ++_entryGeneration;
-    _activeAutoSaveToken = null;
+    _activeMapSaveToken = null;
     const detach = _detachModeListeners;
     _detachModeListeners = null;
     _activeEntry         = null;

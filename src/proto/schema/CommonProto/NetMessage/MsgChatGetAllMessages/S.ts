@@ -5,11 +5,15 @@ import { ChatMessage as $Message$CommonProto$Chat$ChatMessage, type ChatMessageJ
 export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
     messageList: $Json$CommonProto$Chat$ChatMessage[];
+    isIncremental?: boolean | null | undefined;
+    activeMessageIdList: number[];
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
     private _messageList: $Message$CommonProto$Chat$ChatMessage[] = [];
+    private _isIncremental?: boolean | null | undefined;
+    private _activeMessageIdList: number[] = [];
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
@@ -17,6 +21,8 @@ export class S extends $ProtoSchemaBase {
     public override loadJson(obj: SJson): this {
         this.setErrorCode(obj.errorCode);
         this.setMessageList(obj.messageList?.map(v => $Message$CommonProto$Chat$ChatMessage.fromJson(v)) ?? []);
+        this.setIsIncremental(obj.isIncremental);
+        this.setActiveMessageIdList(obj.activeMessageIdList?.concat() ?? []);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -29,6 +35,15 @@ export class S extends $ProtoSchemaBase {
 
         {
             obj.messageList = this.getMessageList().map(v => v.toJson());
+        }
+
+        {
+            const value = this.getIsIncremental();
+            (value != null) && (obj.isIncremental = value);
+        }
+
+        {
+            obj.activeMessageIdList = this.getActiveMessageIdList().concat();
         }
         return obj;
     }
@@ -48,6 +63,25 @@ export class S extends $ProtoSchemaBase {
                 for (let i = 0; i < length; ++i) {
                     value[i]!.toWriter(writer.uint32(18).fork()).ldelim();
                 }
+            }
+        }
+
+        {
+            const value = this.getIsIncremental();
+            if (value != null) {
+                writer.uint32(24).bool(value);
+            }
+        }
+
+        {
+            const value = this.getActiveMessageIdList();
+            const length = value.length;
+            if (length) {
+                writer.uint32(34).fork();
+                for (let i = 0; i < length; ++i) {
+                    writer.int32(value[i]!);
+                }
+                writer.ldelim();
             }
         }
 
@@ -72,6 +106,24 @@ export class S extends $ProtoSchemaBase {
                     {
                         const arr = msg._messageList;
                         arr.push($Message$CommonProto$Chat$ChatMessage.decode(reader, reader.uint32()));
+                    }
+                    break;
+
+                case 3:
+                    msg.setIsIncremental(reader.bool());
+                    break;
+
+                case 4:
+                    {
+                        const arr = msg._activeMessageIdList;
+                        if ((tag & 7) === 2) {
+                            const end2 = reader.uint32() + reader.pos;
+                            while (reader.pos < end2) {
+                                arr.push(reader.int32());
+                            }
+                        } else {
+                            arr.push(reader.int32());
+                        }
                     }
                     break;
 
@@ -107,5 +159,22 @@ export class S extends $ProtoSchemaBase {
     }
     public setMessageList(value: $Message$CommonProto$Chat$ChatMessage[]): void {
         this._messageList = value;
+    }
+
+    public checkHasIsIncremental(): boolean {
+        return this._isIncremental != null;
+    }
+    public getIsIncremental(): boolean | null | undefined {
+        return this._isIncremental;
+    }
+    public setIsIncremental(value: boolean | null | undefined): void {
+        this._isIncremental = value;
+    }
+
+    public getActiveMessageIdList(): number[] {
+        return this._activeMessageIdList;
+    }
+    public setActiveMessageIdList(value: number[]): void {
+        this._activeMessageIdList = value;
     }
 }

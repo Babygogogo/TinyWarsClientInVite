@@ -1,22 +1,21 @@
 import {
-    Common_Model_CommonModel,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
+    Helpers_AppEnv,
     Helpers_Compatibility,
     Helpers_Gzip,
-    Helpers_PointerInput,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     LocalData_DeprecatedStorage,
     LocalData_Storage,
-    Sounds_SoundPlayer,
     Stages_EgretHost,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_LegacyUiShell,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -60,7 +59,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgCommonLatestConfigVersion",   callback : this._onMsgCommonLatestConfigVersion },
         ]);
         this._setUiListenerArray([
-            { ui : this._group,              callback : this._onTouchedSelf,          mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
             { ui : this._btnTutorial,        callback : this._onTouchedBtnTutorial },
             { ui : this._btnLandscape,       callback : this._onTouchedBtnLandscape },
             { ui : this._btnExportMapCache,  callback : this._onTouchedBtnExportMapCache },
@@ -110,14 +108,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgCommonLatestConfigVersion(): void {
         // this._initGroupUnits();
     }
-    private _onTouchedSelf(): void {
-        Sounds_SoundPlayer.init();
-    }
     private _onTouchedBtnTutorial(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonTutorialPanel, void 0);
     }
     private _onTouchedBtnLandscape(): void {
-        const inject = window.TW_APK_INJECT;
+        const inject = Helpers_AppEnv.getApkBridge();
         if (inject == null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
                 getContent : () => Lang_Utils.getText(Helpers_Compatibility.isPc ? Lang_TextType.TextType.A0416 : Lang_TextType.TextType.A0417),
@@ -175,7 +170,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelPrivacy.setLangText(Lang_TextType.TextType.A0733);
         this._labelCopyright0.setLangText(Lang_TextType.TextType.A0734);
         this._labelCopyright1.setLangText(Lang_TextType.TextType.A0735);
-        this._labelVersion.setText(`${Lang_Utils.getGameVersionName(window.GAME_VERSION)}\nv.${window.CLIENT_VERSION}`);
+        this._labelVersion.setText(`${Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion())}\nv.${Helpers_AppEnv.getClientVersion()}`);
         this._groupCopyright1.arrangeItems();
         this._groupCopyright.arrangeItems();
     }
@@ -335,7 +330,7 @@ class LanguageRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             return;
         }
 
-        Lang_Utils.changeLanguageType(languageType);
+        void Lang_Utils.changeLanguageType(languageType);
     }
 
     private _updateCurrentState(): void {
@@ -418,26 +413,7 @@ async function openPanelForExportMapCache(): Promise<void> {
             LocalData_Storage.setShowExportMapCachePopup(false);
         };
 
-        if (Common_Model_CommonModel.getIsTransparentTouchLayerTouched()) {
-            await cb();
-        } else {
-            window.TRANSPARENT_TOUCH_LAYER.style.pointerEvents = "auto";
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0979),
-                getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                showButtonClose   : false,
-                callback          : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await cb();
-                },
-                callbackOnCancel : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await cb();
-                },
-            });
-        }
+        await UiBridges_LegacyUiShell.runWithLegacyClipboardGesture(cb);
     };
 
     await callback();

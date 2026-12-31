@@ -84,7 +84,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _updateComponentsForHighScore(): Promise<void> {
         const configVersion     = await GameConfigs_Provider.getLatestConfigVersion();
         const spwArray          = Users_Model.getSelfInfo()?.getUserComplexInfo()?.getUserWarStatistics()?.getSrwArray() ?? [];
-        const mapRawDataArray   = await Promise.all(spwArray.map(v => NormalMap_Model_NormalMapModel.getRawData(Helpers_Misc.getExisted(v.getNormalMapId()))));
+        const mapBriefDataArray = await Promise.all(spwArray.map(v => NormalMap_Model_NormalMapModel.getBriefData(Helpers_Misc.getExisted(v.getNormalMapId()))));
         const dataArray         : DataForHighScoreRenderer[] = [];
         for (const info of spwArray) {
             if (info.getConfigVersion() !== configVersion) {
@@ -93,7 +93,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             const normalMapId   = Helpers_Misc.getExisted(info.getNormalMapId());
             const ruleId        = Helpers_Misc.getExisted(info.getRuleId());
-            if (!mapRawDataArray.find(v => v?.getNormalMapId() === normalMapId)?.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId)?.getRuleAvailability()?.getCanSrw()) {
+            if (!mapBriefDataArray.find(v => v?.getNormalMapExtraData()?.getNormalMapId() === normalMapId)?.getBriefWarRuleArray().find(v => v.getRuleId() === ruleId)?.getRuleAvailability()?.getCanSrw()) {
                 continue;
             }
 
@@ -174,12 +174,12 @@ class HighScoreRenderer extends Ui_Components_UiListItemRenderer.UiListItemRende
         }
 
         const normalMapId   = openData.normalMapId;
-        const mapRawData    = await NormalMap_Model_NormalMapModel.getRawData(normalMapId);
-        if (mapRawData?.getNormalMapId() === normalMapId) {  // 由于异步逻辑，所以需要再次比较
-            labelMapName.setText(Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? Lang_Constants.UndefinedError);
+        const mapBriefData  = await NormalMap_Model_NormalMapModel.getBriefData(normalMapId);
+        if ((openData === this.getOpenData()) && (mapBriefData?.getNormalMapExtraData()?.getNormalMapId() === normalMapId)) {  // 由于异步逻辑，所以需要再次比较
+            labelMapName.setText(Lang_Utils.getLanguageText({ textArray : mapBriefData.getMapNameArray() }) ?? Lang_Constants.UndefinedError);
 
             const ruleId = openData.ruleId;
-            labelRuleName.setText(`#${ruleId}(${Lang_Utils.getLanguageText({ textArray : mapRawData.getTemplateWarRuleArray()?.find(v => v.getRuleId() === ruleId)?.getRuleNameArray() }) ?? Lang_Constants.UndefinedError})`);
+            labelRuleName.setText(`#${ruleId}(${Lang_Utils.getLanguageText({ textArray : mapBriefData.getBriefWarRuleArray().find(v => v.getRuleId() === ruleId)?.getRuleNameArray() }) ?? Lang_Constants.UndefinedError})`);
         }
     }
 

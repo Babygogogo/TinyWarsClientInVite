@@ -19,7 +19,6 @@ import {
     Numbers_Utils,
     Helpers_GameFlow,
     Helpers_PointerInput,
-    MultiPlayerRooms_Constants,
     GamePanels_Manager,
     AutoTourneys_Constants,
     Sounds_SoundPlayer,
@@ -110,7 +109,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._group,          callback : this._onTouchedGroup,  mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
@@ -145,6 +145,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
+    }
+
+    private _onNotifyLobbyBadgeUpdated(): void {
+        this._refreshListCommandRed(this._listCommand0);
+        if (this._group1.getIsVisible()) {
+            this._refreshListCommandRed(this._listCommand1);
+        }
+        if (this._group2.getIsVisible()) {
+            this._refreshListCommandRed(this._listCommand2);
+        }
+    }
+
+    private _refreshListCommandRed(list: Ui_Interfaces_IUiScrollList.IUiScrollList<DataForCommandRenderer>): void {
+        for (const item of list.getAllItems() ?? []) {
+            (item as CommandRenderer).updateImgRed();
+        }
     }
 
     private _onTouchedGroup(): void {
@@ -190,42 +206,32 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             commandType     : CommandType.C1_Sp_Campaign,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateCampaignsPanel, void 0);
+                                this.closePanel();
+                                Helpers_GameFlow.gotoCampaignCreateCampaigns();
                             },
                         },
                         {
                             commandType     : CommandType.C1_Sp_WarRoom,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateMapListPanel, {
-                                    mapFilter            : null,
-                                    mapSorter            : null,
-                                    usePreviousFilter    : true,
-                                    usePreviousPageIndex : true,
-                                });
+                                this.closePanel();
+                                Helpers_GameFlow.gotoSrrCreateMapListPanel();
                             },
                         },
                         {
                             commandType     : CommandType.C1_Sp_Sandbox,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ScrCreateMapListPanel, {
-                                    mapFilter            : null,
-                                    mapSorter            : null,
-                                    usePreviousFilter    : true,
-                                    usePreviousPageIndex : true,
-                                });
+                                this.closePanel();
+                                Helpers_GameFlow.gotoCreateMapList("Scr");
                             },
                         },
                         {
                             commandType     : CommandType.C1_Sp_Continue,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmWarListPanel, void 0);
+                                this.closePanel();
+                                Helpers_GameFlow.gotoSpmWarList();
                             },
                         },
                     ]);
@@ -272,8 +278,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                         commandType     : CommandType.C2_Mp_RankedMode_PreviewMap,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrPreviewMapListPanel, {
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoPreviewMapList({
+                                                mode   : "Mrr",
                                                 hasFog : false,
                                             });
                                         },
@@ -315,8 +322,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                         commandType     : CommandType.C2_Mp_MatchMode_PreviewMap,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrPreviewMapListPanel, {
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoPreviewMapList({
+                                                mode   : "Mmr",
                                                 hasFog : false,
                                             });
                                         },
@@ -372,8 +380,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                                 return;
                                             }
 
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrPreviewMapListPanel, {
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoPreviewMapList({
+                                                mode      : "Atr",
                                                 tourneyId : Math.max(...tourneyIdArray),
                                             });
                                         },
@@ -392,26 +401,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                         commandType     : CommandType.C2_Mp_CreateRoom_Mcr,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrCreateMapListPanel, {
-                                                mapFilter            : null,
-                                                mapSorter            : null,
-                                                usePreviousFilter    : true,
-                                                usePreviousPageIndex : true,
-                                            });
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoCreateMapList("Mcr");
                                         },
                                     },
                                     {
                                         commandType     : CommandType.C2_Mp_CreateRoom_Ccr,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrCreateMapListPanel, {
-                                                mapFilter            : null,
-                                                mapSorter            : null,
-                                                usePreviousFilter    : true,
-                                                usePreviousPageIndex : true,
-                                            });
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoCreateMapList("Ccr");
                                         },
                                     },
                                 ]);
@@ -423,19 +422,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             commandType     : CommandType.C1_Mp_JoinRoom,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwJoinRoomListPanel, {
-                                    preferredRoomType : MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr,
-                                    filter            : null,
-                                });
+                                this.closePanel();
+                                Helpers_GameFlow.gotoMpwJoinRoomList("Mcr");
                             },
                         },
                         {
                             commandType     : CommandType.C1_Mp_MyRooms,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+                                this.closePanel();
+                                Helpers_GameFlow.gotoMpwMyRoomList();
                             },
                             checkIsRed : () => Helpers_Misc.checkIsAnyPromiseTrue([
                                 MultiRankRoom_Model_MrrModel.checkIsRed(),
@@ -450,8 +446,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             commandType     : CommandType.C1_Mp_MyGames,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyWarListPanel, void 0);
+                                this.closePanel();
+                                Helpers_GameFlow.gotoMpwMyWarList();
                             },
                             checkIsRed : () => Helpers_Misc.checkIsAnyPromiseTrue([
                                 MultiPlayerWar_Model_MpwModel.checkIsRedForMyMrwWars(),
@@ -471,35 +467,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                         commandType     : CommandType.C2_Mp_Spectate_MakeRequest,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwMakeRequestWarsPanel, {
-                                                filter : null,
-                                            });
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoWatchWar("MakeRequest");
                                         },
                                     },
                                     {
                                         commandType     : CommandType.C2_Mp_Spectate_HandleRequest,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwHandleRequestWarsPanel, void 0);
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoWatchWar("HandleRequest");
                                         },
-                                        checkIsRed : async () => !!WatchWar_Model_WwModel.getRequestedWarIdArray()?.length,
+                                        checkIsRed : () => WatchWar_Model_WwModel.checkIsRed(),
                                     },
                                     {
                                         commandType     : CommandType.C2_Mp_Spectate_DeleteSpectator,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwDeleteWatcherWarsPanel, void 0);
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoWatchWar("DeleteWatcher");
                                         },
                                     },
                                     {
                                         commandType     : CommandType.C2_Mp_Spectate_Continue,
                                         isExpandVisible : false,
                                         callback        : () => {
-                                            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwOngoingWarsPanel, void 0);
+                                            this.closePanel();
+                                            Helpers_GameFlow.gotoWatchWar("Ongoing");
                                         },
                                     },
                                 ]);
@@ -512,12 +506,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             commandType     : CommandType.C1_Mp_Replay,
                             isExpandVisible : false,
                             callback        : () => {
-                                Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayListPanel, {
-                                    filter               : null,
-                                    usePreviousFilter    : true,
-                                    usePreviousPageIndex : true,
-                                });
+                                this.closePanel();
+                                Helpers_GameFlow.gotoRwReplayListPanel();
                             },
                         },
                     ]);
@@ -711,7 +701,7 @@ class CommandRenderer extends Ui_Components_UiListItemRenderer.UiListItemRendere
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateView(): void {
         this._imgExpand.setIsVisible(!!this.getOpenData()?.isExpandVisible);
-        this._updateImgRed();
+        this.updateImgRed();
         this._updateLabelName();
     }
 
@@ -724,7 +714,7 @@ class CommandRenderer extends Ui_Components_UiListItemRenderer.UiListItemRendere
         this._labelName.setText(getCommandName(commandType) ?? Lang_Constants.UndefinedError);
     }
 
-    private async _updateImgRed(): Promise<void> {
+    public async updateImgRed(): Promise<void> {
         const func  = this.getOpenData()?.checkIsRed;
         const img   = this._imgRed;
         if (!func) {

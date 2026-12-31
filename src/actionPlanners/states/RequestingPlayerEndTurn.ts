@@ -69,7 +69,7 @@ export class RequestingPlayerEndTurn implements ActionPlanners_States_IState.ISt
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingPlayerEndTurn);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqPlayerEndTurn(war);
+            void SinglePlayerWars_LocalGateway.reqPlayerEndTurn(war);
         }
     }
 }

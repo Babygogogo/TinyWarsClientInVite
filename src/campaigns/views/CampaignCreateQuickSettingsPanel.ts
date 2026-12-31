@@ -20,6 +20,7 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_AppUiBridge,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -56,7 +57,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
             { type : "MsgCampaignCreateWar",        callback : this._onNotifyMsgCampaignCreateWar },
-            { type : "MsgCampaignCreateWarFailed",  callback : this._onNotifyMsgCampaignCreateWarFailed },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,           callback : this.closePanel },
@@ -92,7 +92,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyMsgCampaignCreateWar(payload: Notifications_Mapping.Mapping["MsgCampaignCreateWar"]): void {
         this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
 
         const data = payload.msg;
         Helpers_GameFlow.gotoSinglePlayerWar({
@@ -100,9 +99,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             slotExtraData : Helpers_Misc.getExisted(data.getSlotExtraData()),
             warData       : Helpers_Misc.getExisted(data.getWarData()),
         });
-    }
-    private _onNotifyMsgCampaignCreateWarFailed(): void {
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
     }
 
     private async _onTouchedBtnStart(): Promise<void> {
@@ -116,17 +112,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             needComment          : false,
             needConfirmOverwrite : true,
             callback             : slotIndex => {
-                Campaigns_Mains_Gateway.reqCampaignCreateWar({
+                void UiBridges_AppUiBridge.withBlock({
+                    title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                    content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+                }, () => Campaigns_Mains_Gateway.reqCampaignCreateWar({
                     slotIndex         : slotIndex,
                     slotExtraData     : new SpmWarSaveSlotExtraData(),
                     campaignId        : openData.campaignId,
                     campaignMapId     : openData.campaignMapId,
                     playerCoInfoArray : [...this._playerCoDict.entries()].map(v => PlayerCoInfo.fromJson({ playerIndex : v[0], coId : v[1] })),
-                });
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
-                    title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
-                    content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
-                });
+                }));
             },
         });
     }

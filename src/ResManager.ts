@@ -2,10 +2,11 @@ import {
     Egret_Res,
     Helpers_AssetLoader,
     Logger,
+    VisualAssets_SpriteManifest,
     type Ui_Types_UiSkin,
     type Ui_Types_UiComponentType,
     type Ui_Types_UiSkinAttrs,
-} from "./internal.ts";
+} from "./internalBoard.ts";
 
 export type UiComponentType = Ui_Types_UiComponentType.UiComponentType;
 export type UiSkin = Ui_Types_UiSkin.UiSkin;
@@ -16,6 +17,7 @@ export interface ResManagerRuntimeAdapter {
     loadConfig                : (url: string, resourceRoot: string) => Promise<void> | null | undefined;
     getResByUrl               : <T = unknown>(url: string) => Promise<T> | null | undefined;
     loadGroup                 : (name: string) => Promise<void> | null | undefined;
+    setDynamicSubkeyResolver? : (resolver: Egret_Res.DynamicSubkeyResolver | null) => void;
 }
 
 const DEFAULT_RES_CONFIG_FILENAME = "default.res.json";
@@ -28,10 +30,19 @@ const _defaultRuntimeAdapter: ResManagerRuntimeAdapter = {
     loadConfig                : (url, resourceRoot) => Egret_Res.loadConfig(url, resourceRoot),
     getResByUrl               : url => Egret_Res.getResByUrl(url),
     loadGroup                 : name => Egret_Res.loadGroup(name),
+    setDynamicSubkeyResolver  : resolver => Egret_Res.getConfig().setDynamicSubkeyResolver(resolver),
 };
+
+function _resolveBoardSubkey(key: string): Egret_Res.DynamicSubkeyResolution | null {
+    const sheetName = VisualAssets_SpriteManifest.resolveBoardSheetName(key);
+    return sheetName != null
+        ? { sheetName : sheetName, subkey : key }
+        : null;
+}
 
 let _runtimeAdapter                : ResManagerRuntimeAdapter = _defaultRuntimeAdapter;
 let _resetGeneration               = 0;
+let _legacySkinsUrl                : string | null = null;
 let _isVersionControllerRegistered = false;
 let _isConfigLoaded                = false;
 let _isLegacySkinsLoaded           = false;
@@ -62,6 +73,7 @@ export function ensureConfigLoaded(): Promise<void> {
             }
             await adapter.loadConfig(DEFAULT_RES_CONFIG_FILENAME, DEFAULT_RES_ROOT);
             if (generation === _resetGeneration) {
+                adapter.setDynamicSubkeyResolver?.(_resolveBoardSubkey);
                 _isConfigLoaded = true;
             }
         } catch (reason) {
@@ -186,13 +198,23 @@ export function getSkin(alias: string): Ui_Types_UiSkin.UiSkin | undefined {
     return _skinDict.get(alias);
 }
 
+export function setLegacySkinsUrl(url: string | null): void {
+    _legacySkinsUrl = ((typeof url === "string") && (url.length > 0)) ? url : null;
+}
+
+export function getLegacySkinsUrl(): string | null {
+    return _legacySkinsUrl;
+}
+
 export function setRuntimeAdapterForTest(adapter: Partial<ResManagerRuntimeAdapter> | null): void {
     _runtimeAdapter = adapter ? { ..._defaultRuntimeAdapter, ...adapter } : _defaultRuntimeAdapter;
 }
 
 export function resetForTest(): void {
+    const previousAdapter = _runtimeAdapter;
     ++_resetGeneration;
     _runtimeAdapter                = _defaultRuntimeAdapter;
+    _legacySkinsUrl                = null;
     _isVersionControllerRegistered = false;
     _isConfigLoaded                = false;
     _isLegacySkinsLoaded           = false;
@@ -201,6 +223,7 @@ export function resetForTest(): void {
     _legacySkinsPromise            = null;
     _legacyMainGroupPromise        = null;
     _skinDict.clear();
+    previousAdapter.setDynamicSubkeyResolver?.(null);
 }
 
 class VersionController implements Egret_Res.IVersionController {
@@ -209,6 +232,14 @@ class VersionController implements Egret_Res.IVersionController {
     }
 
     public getVirtualUrl(url: string): string {
+        const normalized = url.replace(/^\/+/, "");
+        if (normalized === ALL_SKINS_FILENAME) {
+            if (_legacySkinsUrl != null) {
+                return _legacySkinsUrl;
+            }
+            Logger.error(`ResManager.VersionController: legacy skins URL is not registered for ${ALL_SKINS_FILENAME}`);
+            return "";
+        }
         return Helpers_AssetLoader.getAssetUrl(url);
     }
 }

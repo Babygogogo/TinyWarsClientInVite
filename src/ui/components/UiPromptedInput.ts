@@ -1,6 +1,5 @@
 import {
     Ui_Utils_UiSkinHelpers,
-    Helpers_Compatibility,
     Ui_Components_UiContainer,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiPromptedInput,
@@ -54,6 +53,7 @@ export class UiPromptedInput extends Ui_Components_UiContainer.UiContainer imple
     public setPromptText(text: string): void {
         this.getPromptComponent()?.setText(text);
         this.getInputComponent()?.setDomPlaceholder(text);
+        this._updateLabelPrompt();
     }
 
     public getInputComponent(): Ui_Interfaces_IUiTextInput.IUiTextInput | undefined {
@@ -96,6 +96,6 @@ export class UiPromptedInput extends Ui_Components_UiContainer.UiContainer imple
 
     // INPUT SUBSTITUTION
     private _updateLabelPrompt(): void {
-        this.getPromptComponent()?.setIsVisible((Helpers_Compatibility.isPc) && (!this.getInputComponent()?.getText().length));
+        this.getPromptComponent()?.setIsVisible(!this.getInputComponent()?.getText().length);
     }
 }

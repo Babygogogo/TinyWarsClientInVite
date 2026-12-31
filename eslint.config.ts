@@ -6,17 +6,39 @@ import stylistic from '@stylistic/eslint-plugin';
 
 export default defineConfig([
     {
-        files   : ["**/*.{js,mjs,cjs,ts,mts,cts}"],
+        ignores : ["dist/**", "**/node_modules/**"],
+    },
+    {
+        files   : ["**/*.{js,mjs,cjs,ts,mts,cts,tsx}"],
         plugins : {
             js           : js,
             "@stylistic" : stylistic,
         },
-        extends         : ["js/recommended"],
+        extends : ["js/recommended"],
+    },
+    tseslint.configs.recommended,
+    {
+        files           : ["src/**/*.{ts,tsx}"],
         languageOptions : {
             globals : globals.browser,
         },
     },
-    tseslint.configs.recommended,
+    {
+        files           : ["vite.config.ts", "eslint.config.ts", "utils/vite/**/*.ts", "tests/**/*.{js,mjs,ts}"],
+        languageOptions : {
+            globals : globals.node,
+        },
+    },
+    {
+        files           : ["utils/publisher/**/*.js", "utils/fileCopier/**/*.js"],
+        languageOptions : {
+            sourceType : "commonjs",
+            globals    : globals.node,
+        },
+        rules : {
+            "@typescript-eslint/no-require-imports" : "off",
+        },
+    },
     {
         rules : {
             "indent" : ["error", 4, {
@@ -51,6 +73,33 @@ export default defineConfig([
             'max-statements-per-line' : ['error', {
                 'max' : 1,
             }],
+        },
+    },
+    {
+        files : ["src/react/**/*.{ts,tsx}"],
+        rules : {
+            "indent"                  : "off",
+            "key-spacing"             : "off",
+            "object-shorthand"        : "off",
+            "object-curly-newline"    : "off",
+            "object-property-newline" : "off",
+        },
+    },
+    {
+        files : ["tests/**/*.{js,mjs,ts}"],
+        rules : {
+            "indent"                  : "off",
+            "semi"                    : "off",
+            "no-extra-semi"           : "off",
+            "key-spacing"             : "off",
+            "object-shorthand"        : "off",
+            "brace-style"             : "off",
+            "object-curly-spacing"    : "off",
+            "object-curly-newline"    : "off",
+            "object-property-newline" : "off",
+            "max-statements-per-line" : "off",
+            "@stylistic/comma-dangle" : "off",
+            "@stylistic/new-parens"   : "off",
         },
     },
 ]);

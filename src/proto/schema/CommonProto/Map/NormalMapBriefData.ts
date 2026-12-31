@@ -1,5 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { BriefWarRuleInfo as $Message$CommonProto$Map$BriefWarRuleInfo, type BriefWarRuleInfoJson as $Json$CommonProto$Map$BriefWarRuleInfo } from "./BriefWarRuleInfo.js";
 import { NormalMapExtraData as $Message$CommonProto$Map$NormalMapExtraData, type NormalMapExtraDataJson as $Json$CommonProto$Map$NormalMapExtraData } from "./NormalMapExtraData.js";
 import { LanguageText as $Message$CommonProto$Structure$LanguageText, type LanguageTextJson as $Json$CommonProto$Structure$LanguageText } from "../Structure/LanguageText.js";
 import { RuleAvailability as $Message$CommonProto$WarRule$RuleAvailability, type RuleAvailabilityJson as $Json$CommonProto$WarRule$RuleAvailability } from "../WarRule/RuleAvailability.js";
@@ -16,6 +17,8 @@ export interface NormalMapBriefDataJson extends $ProtoSchemaJsonBase {
     mapModifiedTime?: number | null | undefined;
     mapWidth?: number | null | undefined;
     mapHeight?: number | null | undefined;
+    briefWarRuleArray: $Json$CommonProto$Map$BriefWarRuleInfo[];
+    schemaVersion?: number | null | undefined;
 }
 
 export class NormalMapBriefData extends $ProtoSchemaBase {
@@ -30,6 +33,8 @@ export class NormalMapBriefData extends $ProtoSchemaBase {
     private _mapModifiedTime?: number | null | undefined;
     private _mapWidth?: number | null | undefined;
     private _mapHeight?: number | null | undefined;
+    private _briefWarRuleArray: $Message$CommonProto$Map$BriefWarRuleInfo[] = [];
+    private _schemaVersion?: number | null | undefined;
 
     public static fromJson(obj: NormalMapBriefDataJson): NormalMapBriefData {
         return new NormalMapBriefData().loadJson(obj);
@@ -46,6 +51,8 @@ export class NormalMapBriefData extends $ProtoSchemaBase {
         this.setMapModifiedTime(obj.mapModifiedTime);
         this.setMapWidth(obj.mapWidth);
         this.setMapHeight(obj.mapHeight);
+        this.setBriefWarRuleArray(obj.briefWarRuleArray?.map(v => $Message$CommonProto$Map$BriefWarRuleInfo.fromJson(v)) ?? []);
+        this.setSchemaVersion(obj.schemaVersion);
         return this;
     }
     public override toJson(obj?: NormalMapBriefDataJson): NormalMapBriefDataJson {
@@ -103,6 +110,15 @@ export class NormalMapBriefData extends $ProtoSchemaBase {
         {
             const value = this.getMapHeight();
             (value != null) && (obj.mapHeight = value);
+        }
+
+        {
+            obj.briefWarRuleArray = this.getBriefWarRuleArray().map(v => v.toJson());
+        }
+
+        {
+            const value = this.getSchemaVersion();
+            (value != null) && (obj.schemaVersion = value);
         }
         return obj;
     }
@@ -188,6 +204,23 @@ export class NormalMapBriefData extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getBriefWarRuleArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(98).fork()).ldelim();
+                }
+            }
+        }
+
+        {
+            const value = this.getSchemaVersion();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(104).uint32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -246,6 +279,17 @@ export class NormalMapBriefData extends $ProtoSchemaBase {
 
                 case 11:
                     msg.setMapHeight(reader.int32());
+                    break;
+
+                case 12:
+                    {
+                        const arr = msg._briefWarRuleArray;
+                        arr.push($Message$CommonProto$Map$BriefWarRuleInfo.decode(reader, reader.uint32()));
+                    }
+                    break;
+
+                case 13:
+                    msg.setSchemaVersion(reader.uint32());
                     break;
 
                 default:
@@ -403,6 +447,27 @@ export class NormalMapBriefData extends $ProtoSchemaBase {
             this._mapHeight = null;
         } else {
             this._mapHeight = value;
+        }
+    }
+
+    public getBriefWarRuleArray(): $Message$CommonProto$Map$BriefWarRuleInfo[] {
+        return this._briefWarRuleArray;
+    }
+    public setBriefWarRuleArray(value: $Message$CommonProto$Map$BriefWarRuleInfo[]): void {
+        this._briefWarRuleArray = value;
+    }
+
+    public checkHasSchemaVersion(): boolean {
+        return this._schemaVersion != null;
+    }
+    public getSchemaVersion(): number {
+        return this._schemaVersion ?? 0;
+    }
+    public setSchemaVersion(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._schemaVersion = null;
+        } else {
+            this._schemaVersion = value;
         }
     }
 }

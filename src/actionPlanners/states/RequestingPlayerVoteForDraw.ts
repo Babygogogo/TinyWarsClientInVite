@@ -71,7 +71,7 @@ export class RequestingPlayerVoteForDraw implements ActionPlanners_States_IState
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingPlayerVoteForDraw);
 
             actionPlanner.updateView();
-            SinglePlayerWars_LocalGateway.reqPlayerVoteForDraw(war, playerIndex, isAgree);
+            void SinglePlayerWars_LocalGateway.reqPlayerVoteForDraw(war, playerIndex, isAgree);
         }
     }
 }

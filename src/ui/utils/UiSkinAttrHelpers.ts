@@ -4,7 +4,7 @@ import {
     Ui_Utils_UiSizerHelpers,
     type Ui_Interfaces_IUiComponent,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export function getRevisedAttrValue<K extends keyof Ui_Types_UiSkinAttrs.UiSkinAttrs>(
     oldSkinAttrs    : Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined,

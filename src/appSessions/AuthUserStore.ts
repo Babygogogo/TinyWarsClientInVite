@@ -17,6 +17,30 @@ export type AuthUserDiscordInfoSnapshot = Readonly<{
     ignoreRoomNotification      : boolean;
 }>;
 
+export type AuthUserMedalSnapshot = Readonly<{
+    medalId         : number;
+    obtainTimestamp : number;
+    expireTimestamp : number | null;
+}>;
+
+export type AuthUserCoBgmSettingSnapshot = Readonly<{
+    coCategoryId : number;
+    bgmCodeArray : readonly number[];
+}>;
+
+export type AuthUserMapRatingSnapshot = Readonly<{
+    normalMapId : number;
+    rating      : number | null;
+}>;
+
+export type AuthUserCawHighScoreSnapshot = Readonly<{
+    campaignId          : number;
+    campaignMapId       : number;
+    campaignMapRevision : number;
+    configVersion       : string;
+    highScore           : number | null;
+}>;
+
 export type AuthUserProfileSlice = Readonly<{
     nickname                      : string | null;
     avatarId                      : number | null;
@@ -24,10 +48,13 @@ export type AuthUserProfileSlice = Readonly<{
     unverifiedEmailAddress        : string | null;
     emailVerificationEndTimestamp : number | null;
     showMedalIdArray              : readonly number[];
+    ownMedalArray                 : readonly AuthUserMedalSnapshot[];
     discordInfo                   : AuthUserDiscordInfoSnapshot | null;
 }>;
 
 export type AuthUserPrivilegesSlice = Readonly<{
+    canLogin               : boolean;
+    canChat                : boolean;
     isAdmin                : boolean;
     isMapCommittee         : boolean;
     isChangeLogEditor      : boolean;
@@ -58,6 +85,7 @@ export type AuthUserSettingsSlice = Readonly<{
     mapEditorBgmCode              : number;
     mapEditorAutoSaveTime         : number | null;
     opacitySettings               : AuthUserOpacitySettingsSnapshot | null;
+    coBgmSettings                 : readonly AuthUserCoBgmSettingSnapshot[];
 }>;
 
 export type AuthUserRelationsSlice = Readonly<{
@@ -66,21 +94,42 @@ export type AuthUserRelationsSlice = Readonly<{
     favoriteReplayIdArray : readonly number[];
 }>;
 
+export type AuthUserRecordsSlice = Readonly<{
+    mapRatings             : readonly AuthUserMapRatingSnapshot[];
+    cawHighScores          : readonly AuthUserCawHighScoreSnapshot[];
+    canRegisterAutoTourney : boolean;
+}>;
+
 export type AuthUserSnapshot = Readonly<{
     auth       : AuthUserAuthSlice;
     profile    : AuthUserProfileSlice;
     privileges : AuthUserPrivilegesSlice;
     settings   : AuthUserSettingsSlice;
     relations  : AuthUserRelationsSlice;
+    records    : AuthUserRecordsSlice;
     revision   : number;
 }>;
 
+export type AuthUserProfileProjectionInput = Omit<AuthUserProfileSlice, "ownMedalArray"> & {
+    ownMedalArray? : readonly AuthUserMedalSnapshot[];
+};
+
+export type AuthUserPrivilegesProjectionInput = Omit<AuthUserPrivilegesSlice, "canLogin" | "canChat"> & {
+    canLogin? : boolean;
+    canChat?  : boolean;
+};
+
+export type AuthUserSettingsProjectionInput = Omit<AuthUserSettingsSlice, "coBgmSettings"> & {
+    coBgmSettings? : readonly AuthUserCoBgmSettingSnapshot[];
+};
+
 export interface AuthUserProjectionInput {
     auth               : AuthUserAuthSlice;
-    profile            : AuthUserProfileSlice;
-    privileges         : AuthUserPrivilegesSlice;
-    settings           : AuthUserSettingsSlice;
+    profile            : AuthUserProfileProjectionInput;
+    privileges         : AuthUserPrivilegesProjectionInput;
+    settings           : AuthUserSettingsProjectionInput;
     relations?         : AuthUserRelationsSlice;
+    records?           : AuthUserRecordsSlice;
     forceBumpRevision? : boolean;
 }
 
@@ -100,10 +149,13 @@ const _INITIAL_PROFILE: AuthUserProfileSlice = Object.freeze({
     unverifiedEmailAddress        : null,
     emailVerificationEndTimestamp : null,
     showMedalIdArray              : Object.freeze([]),
+    ownMedalArray                 : Object.freeze([]),
     discordInfo                   : null,
 });
 
 const _INITIAL_PRIVILEGES: AuthUserPrivilegesSlice = Object.freeze({
+    canLogin               : false,
+    canChat                : false,
     isAdmin                : false,
     isMapCommittee         : false,
     isChangeLogEditor      : false,
@@ -129,6 +181,7 @@ const _INITIAL_SETTINGS: AuthUserSettingsSlice = Object.freeze({
     mapEditorBgmCode              : 10100,
     mapEditorAutoSaveTime         : null,
     opacitySettings               : null,
+    coBgmSettings                 : Object.freeze([]),
 });
 
 const _INITIAL_RELATIONS: AuthUserRelationsSlice = Object.freeze({
@@ -137,12 +190,19 @@ const _INITIAL_RELATIONS: AuthUserRelationsSlice = Object.freeze({
     favoriteReplayIdArray : Object.freeze([]),
 });
 
+const _INITIAL_RECORDS: AuthUserRecordsSlice = Object.freeze({
+    mapRatings             : Object.freeze([]),
+    cawHighScores          : Object.freeze([]),
+    canRegisterAutoTourney : false,
+});
+
 const _INITIAL_SNAPSHOT: AuthUserSnapshot = Object.freeze({
     auth       : _INITIAL_AUTH,
     profile    : _INITIAL_PROFILE,
     privileges : _INITIAL_PRIVILEGES,
     settings   : _INITIAL_SETTINGS,
     relations  : _INITIAL_RELATIONS,
+    records    : _INITIAL_RECORDS,
     revision   : 0,
 });
 
@@ -190,12 +250,28 @@ function _resolveAuthSlice(
 
 function _resolvePrivilegesSlice(
     prev : AuthUserPrivilegesSlice,
-    next : AuthUserPrivilegesSlice,
+    next : AuthUserPrivilegesProjectionInput,
 ): AuthUserPrivilegesSlice {
-    if (AuxiliaryTypes_ExternalStore.shallowEqual(prev, next)) {
+    const canLogin = next.canLogin ?? prev.canLogin;
+    const canChat  = next.canChat ?? prev.canChat;
+
+    if (
+        Object.is(prev.canLogin, canLogin)
+        && Object.is(prev.canChat, canChat)
+        && Object.is(prev.isAdmin, next.isAdmin)
+        && Object.is(prev.isMapCommittee, next.isMapCommittee)
+        && Object.is(prev.isChangeLogEditor, next.isChangeLogEditor)
+        && Object.is(prev.isChatManager, next.isChatManager)
+        && Object.is(prev.isAutoTourneyCommittee, next.isAutoTourneyCommittee)
+        && Object.is(prev.isCampaignManager, next.isCampaignManager)
+        && Object.is(prev.isRogueLikeManager, next.isRogueLikeManager)
+    ) {
         return prev;
     }
+
     return Object.freeze({
+        canLogin               : canLogin,
+        canChat                : canChat,
         isAdmin                : next.isAdmin,
         isMapCommittee         : next.isMapCommittee,
         isChangeLogEditor      : next.isChangeLogEditor,
@@ -204,6 +280,46 @@ function _resolvePrivilegesSlice(
         isCampaignManager      : next.isCampaignManager,
         isRogueLikeManager     : next.isRogueLikeManager,
     });
+}
+
+function _resolveOwnMedalArray(
+    prev : readonly AuthUserMedalSnapshot[],
+    next?: readonly AuthUserMedalSnapshot[],
+): readonly AuthUserMedalSnapshot[] {
+    if (next === undefined) {
+        return prev;
+    }
+
+    const sorted = [...next].sort((a, b) =>
+        (a.medalId - b.medalId)
+        || (a.obtainTimestamp - b.obtainTimestamp)
+        || ((a.expireTimestamp ?? -1) - (b.expireTimestamp ?? -1)),
+    );
+
+    if (prev.length === sorted.length) {
+        let isEqual = true;
+        for (let i = 0; i < sorted.length; ++i) {
+            const p = prev[i];
+            const n = sorted[i];
+            if (
+                !Object.is(p.medalId, n.medalId)
+                || !Object.is(p.obtainTimestamp, n.obtainTimestamp)
+                || !Object.is(p.expireTimestamp, n.expireTimestamp ?? null)
+            ) {
+                isEqual = false;
+                break;
+            }
+        }
+        if (isEqual) {
+            return prev;
+        }
+    }
+
+    return Object.freeze(sorted.map(item => Object.freeze({
+        medalId         : item.medalId,
+        obtainTimestamp : item.obtainTimestamp,
+        expireTimestamp : item.expireTimestamp ?? null,
+    })));
 }
 
 function _resolveDiscordInfo(
@@ -226,11 +342,12 @@ function _resolveDiscordInfo(
 
 function _resolveProfileSlice(
     prev : AuthUserProfileSlice,
-    next : AuthUserProfileSlice,
+    next : AuthUserProfileProjectionInput,
 ): AuthUserProfileSlice {
     const showMedalIdArray = _areNumberArraysEqual(prev.showMedalIdArray, next.showMedalIdArray)
         ? prev.showMedalIdArray
         : Object.freeze([...next.showMedalIdArray]);
+    const ownMedalArray = _resolveOwnMedalArray(prev.ownMedalArray, next.ownMedalArray);
     const discordInfo = _resolveDiscordInfo(prev.discordInfo, next.discordInfo);
 
     if (
@@ -240,6 +357,7 @@ function _resolveProfileSlice(
         && Object.is(prev.unverifiedEmailAddress, next.unverifiedEmailAddress)
         && Object.is(prev.emailVerificationEndTimestamp, next.emailVerificationEndTimestamp)
         && Object.is(prev.showMedalIdArray, showMedalIdArray)
+        && Object.is(prev.ownMedalArray, ownMedalArray)
         && Object.is(prev.discordInfo, discordInfo)
     ) {
         return prev;
@@ -252,6 +370,7 @@ function _resolveProfileSlice(
         unverifiedEmailAddress        : next.unverifiedEmailAddress,
         emailVerificationEndTimestamp : next.emailVerificationEndTimestamp,
         showMedalIdArray              : showMedalIdArray,
+        ownMedalArray                 : ownMedalArray,
         discordInfo                   : discordInfo,
     });
 }
@@ -274,11 +393,46 @@ function _resolveOpacitySettings(
     });
 }
 
+function _resolveCoBgmSettings(
+    prev : readonly AuthUserCoBgmSettingSnapshot[],
+    next?: readonly AuthUserCoBgmSettingSnapshot[],
+): readonly AuthUserCoBgmSettingSnapshot[] {
+    if (next === undefined) {
+        return prev;
+    }
+
+    const sorted = [...next].sort((a, b) => a.coCategoryId - b.coCategoryId);
+
+    if (prev.length === sorted.length) {
+        let isEqual = true;
+        for (let i = 0; i < sorted.length; ++i) {
+            const p = prev[i];
+            const n = sorted[i];
+            if (
+                !Object.is(p.coCategoryId, n.coCategoryId)
+                || !_areNumberArraysEqual(p.bgmCodeArray, n.bgmCodeArray)
+            ) {
+                isEqual = false;
+                break;
+            }
+        }
+        if (isEqual) {
+            return prev;
+        }
+    }
+
+    return Object.freeze(sorted.map(item => Object.freeze({
+        coCategoryId : item.coCategoryId,
+        bgmCodeArray : Object.freeze([...item.bgmCodeArray]),
+    })));
+}
+
 function _resolveSettingsSlice(
     prev : AuthUserSettingsSlice,
-    next : AuthUserSettingsSlice,
+    next : AuthUserSettingsProjectionInput,
 ): AuthUserSettingsSlice {
     const opacitySettings = _resolveOpacitySettings(prev.opacitySettings, next.opacitySettings);
+    const coBgmSettings   = _resolveCoBgmSettings(prev.coBgmSettings, next.coBgmSettings);
 
     if (
         Object.is(prev.textureVersion, next.textureVersion)
@@ -294,6 +448,7 @@ function _resolveSettingsSlice(
         && Object.is(prev.mapEditorBgmCode, next.mapEditorBgmCode)
         && Object.is(prev.mapEditorAutoSaveTime, next.mapEditorAutoSaveTime)
         && Object.is(prev.opacitySettings, opacitySettings)
+        && Object.is(prev.coBgmSettings, coBgmSettings)
     ) {
         return prev;
     }
@@ -312,6 +467,7 @@ function _resolveSettingsSlice(
         mapEditorBgmCode              : next.mapEditorBgmCode,
         mapEditorAutoSaveTime         : next.mapEditorAutoSaveTime,
         opacitySettings               : opacitySettings,
+        coBgmSettings                 : coBgmSettings,
     });
 }
 
@@ -348,6 +504,103 @@ function _resolveRelationsSlice(
     });
 }
 
+function _resolveMapRatings(
+    prev : readonly AuthUserMapRatingSnapshot[],
+    next : readonly AuthUserMapRatingSnapshot[],
+): readonly AuthUserMapRatingSnapshot[] {
+    const sorted = [...next].sort((a, b) => a.normalMapId - b.normalMapId);
+
+    if (prev.length === sorted.length) {
+        let isEqual = true;
+        for (let i = 0; i < sorted.length; ++i) {
+            const p = prev[i];
+            const n = sorted[i];
+            if (
+                !Object.is(p.normalMapId, n.normalMapId)
+                || !Object.is(p.rating, n.rating)
+            ) {
+                isEqual = false;
+                break;
+            }
+        }
+        if (isEqual) {
+            return prev;
+        }
+    }
+
+    return Object.freeze(sorted.map(item => Object.freeze({
+        normalMapId : item.normalMapId,
+        rating      : item.rating,
+    })));
+}
+
+function _resolveCawHighScores(
+    prev : readonly AuthUserCawHighScoreSnapshot[],
+    next : readonly AuthUserCawHighScoreSnapshot[],
+): readonly AuthUserCawHighScoreSnapshot[] {
+    const sorted = [...next].sort((a, b) =>
+        (a.campaignId - b.campaignId)
+        || (a.campaignMapId - b.campaignMapId)
+        || (a.campaignMapRevision - b.campaignMapRevision)
+        || a.configVersion.localeCompare(b.configVersion),
+    );
+
+    if (prev.length === sorted.length) {
+        let isEqual = true;
+        for (let i = 0; i < sorted.length; ++i) {
+            const p = prev[i];
+            const n = sorted[i];
+            if (
+                !Object.is(p.campaignId, n.campaignId)
+                || !Object.is(p.campaignMapId, n.campaignMapId)
+                || !Object.is(p.campaignMapRevision, n.campaignMapRevision)
+                || !Object.is(p.configVersion, n.configVersion)
+                || !Object.is(p.highScore, n.highScore)
+            ) {
+                isEqual = false;
+                break;
+            }
+        }
+        if (isEqual) {
+            return prev;
+        }
+    }
+
+    return Object.freeze(sorted.map(item => Object.freeze({
+        campaignId          : item.campaignId,
+        campaignMapId       : item.campaignMapId,
+        campaignMapRevision : item.campaignMapRevision,
+        configVersion       : item.configVersion,
+        highScore           : item.highScore,
+    })));
+}
+
+function _resolveRecordsSlice(
+    prev : AuthUserRecordsSlice,
+    next?: AuthUserRecordsSlice,
+): AuthUserRecordsSlice {
+    if (next === undefined) {
+        return prev;
+    }
+
+    const mapRatings    = _resolveMapRatings(prev.mapRatings, next.mapRatings);
+    const cawHighScores = _resolveCawHighScores(prev.cawHighScores, next.cawHighScores);
+
+    if (
+        Object.is(prev.mapRatings, mapRatings)
+        && Object.is(prev.cawHighScores, cawHighScores)
+        && Object.is(prev.canRegisterAutoTourney, next.canRegisterAutoTourney)
+    ) {
+        return prev;
+    }
+
+    return Object.freeze({
+        mapRatings             : mapRatings,
+        cawHighScores          : cawHighScores,
+        canRegisterAutoTourney : next.canRegisterAutoTourney,
+    });
+}
+
 export function getSnapshot(): AuthUserSnapshot {
     return _store.getSnapshot();
 }
@@ -363,6 +616,7 @@ export function applyProjection(next: AuthUserProjectionInput): AuthUserSnapshot
         const privileges = _resolvePrivilegesSlice(prev.privileges, next.privileges);
         const settings   = _resolveSettingsSlice(prev.settings, next.settings);
         const relations  = _resolveRelationsSlice(prev.relations, next.relations);
+        const records    = _resolveRecordsSlice(prev.records, next.records);
 
         if (
             !next.forceBumpRevision
@@ -371,6 +625,7 @@ export function applyProjection(next: AuthUserProjectionInput): AuthUserSnapshot
             && Object.is(privileges, prev.privileges)
             && Object.is(settings, prev.settings)
             && Object.is(relations, prev.relations)
+            && Object.is(records, prev.records)
         ) {
             return prev;
         }
@@ -381,6 +636,7 @@ export function applyProjection(next: AuthUserProjectionInput): AuthUserSnapshot
             privileges : privileges,
             settings   : settings,
             relations  : relations,
+            records    : records,
             revision   : prev.revision + 1,
         });
     });

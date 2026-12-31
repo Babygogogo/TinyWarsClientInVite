@@ -44,22 +44,81 @@ const _DEFAULT_HANDLER: WarUiBridgeHandler = {
     showSmallDialogue   : () => Promise.resolve(),
 };
 
-let _handler: WarUiBridgeHandler = { ..._DEFAULT_HANDLER };
+let _baseHandler: WarUiBridgeHandler = { ..._DEFAULT_HANDLER };
+let _handler: WarUiBridgeHandler     = { ..._DEFAULT_HANDLER };
+const _patchStack: Array<{ token: number; patch: Partial<WarUiBridgeHandler> }> = [];
+let _nextPatchToken = 0;
+let _baseHandlerToken = 0;
+
+export function getBaseHandlerToken(): number {
+    return _baseHandlerToken;
+}
+
+function _applyPartial(target: WarUiBridgeHandler, patch: Partial<WarUiBridgeHandler>): void {
+    const dest = target as unknown as Record<string, unknown>;
+    for (const key in patch) {
+        const k = key as keyof WarUiBridgeHandler;
+        const fn = patch[k];
+        if (fn !== undefined) {
+            dest[k] = fn;
+        }
+    }
+}
+
+function _recomputeHandler(): void {
+    const next: WarUiBridgeHandler = { ..._baseHandler };
+    for (const entry of _patchStack) {
+        _applyPartial(next, entry.patch);
+    }
+    _handler = next;
+}
 
 export function setHandler(handler: Partial<WarUiBridgeHandler> | null): void {
-    _handler = { ..._DEFAULT_HANDLER };
-    if (handler == null) {
-        return;
+    const nextBase: WarUiBridgeHandler = { ..._DEFAULT_HANDLER };
+    if (handler != null) {
+        _applyPartial(nextBase, handler);
     }
-
-    if (handler.showBeginTurn !== undefined)       _handler.showBeginTurn       = handler.showBeginTurn;
-    if (handler.showCaptureProgress !== undefined) _handler.showCaptureProgress = handler.showCaptureProgress;
-    if (handler.showBigDialogue !== undefined)     _handler.showBigDialogue     = handler.showBigDialogue;
-    if (handler.showSmallDialogue !== undefined)   _handler.showSmallDialogue   = handler.showSmallDialogue;
+    _baseHandler = nextBase;
+    ++_baseHandlerToken;
+    _patchStack.length = 0;
+    _recomputeHandler();
 }
 
 export function resetHandler(): void {
-    _handler = { ..._DEFAULT_HANDLER };
+    setHandler(null);
+}
+
+export function setBaseHandler(handler: Partial<WarUiBridgeHandler> | null): void {
+    const nextBase: WarUiBridgeHandler = { ..._DEFAULT_HANDLER };
+    if (handler != null) {
+        _applyPartial(nextBase, handler);
+    }
+    _baseHandler = nextBase;
+    ++_baseHandlerToken;
+    _recomputeHandler();
+}
+
+export function clearBaseHandler(): void {
+    setBaseHandler(null);
+}
+
+export function patchHandler(patch: Partial<WarUiBridgeHandler>): () => void {
+    const token = ++_nextPatchToken;
+    _patchStack.push({ token : token, patch : { ...patch } });
+    _recomputeHandler();
+
+    let revoked = false;
+    return () => {
+        if (revoked) {
+            return;
+        }
+        revoked = true;
+        const index = _patchStack.findIndex(entry => entry.token === token);
+        if (index >= 0) {
+            _patchStack.splice(index, 1);
+            _recomputeHandler();
+        }
+    };
 }
 
 export function showBeginTurn(options: BeginTurnOptions): Promise<void> {

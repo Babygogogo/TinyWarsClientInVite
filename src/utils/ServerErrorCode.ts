@@ -18470,6 +18470,14 @@ export const ServerErrorCode = {
     NmhRm_0022 : 18467,
     GrainUser_Rlw_0051 : 18468,
     PhFullConfig_GetErrorCodeForCoSkillCfgArray_0168 : 18469,
+    NetService_Dispatch_0000 : 18470,
+    NetService_Dispatch_0001 : 18471,
+    NetService_Dispatch_0002 : 18472,
+    ExeUserLoginBySessionToken_0000 : 18473,
+    ExeUserLoginBySessionToken_0001 : 18474,
+    ExeUserLoginBySessionToken_0002 : 18475,
+    GrainUser_ExeUserLoginBySessionToken_0000 : 18476,
+    Common_BatchRequestInvalid_0000 : 18477,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];

@@ -839,6 +839,9 @@ test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4
   }
 
   for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
     ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
     ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
@@ -859,6 +862,7 @@ test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4
 
   const opts = { marker: true }
   app.showAlert(opts)
+  calls.at(-1)[2].callbackOnClose()
   app.showConfirm(opts)
   app.showError('boom')
   app.openBlock(opts)
@@ -920,6 +924,7 @@ test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4
     ['open', 'RlwRunSummaryPanel'],
   ])
   assert.equal(calls[4][2].content, 'boom')
+  assert.equal(typeof calls[4][2].callback, 'function')
   assert.deepEqual(normalize(calls[26][2]), { userId: 77 })
   assert.equal(calls[27][2], undefined)
   assert.equal(calls[28][2], undefined)
@@ -944,6 +949,484 @@ test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4
     verifyAsync(() => war.showBigDialogue({ war: {}, actionData: {} }), 'BwBigDialoguePanel', 'callbackOnClose'),
     verifyAsync(() => war.showSmallDialogue({ war: {}, actionData: {} }), 'BwSmallDialoguePanel', 'callbackOnClose'),
   ])
+})
+
+test('LegacyUiBridgeAdapter.install() back-syncs active BlockStore entry and uninstallForTest() resets both bridges', async () => {
+  const calls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    UiBridges_LegacyFloatText: {
+      show: text => calls.push(['toast', text]),
+      showLang: textType => calls.push(['toastLang', textType]),
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => calls.push(['open', panel, data]),
+      closePanel: panel => calls.push(['close', panel]),
+      checkIsPanelOpen: () => false,
+    },
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
+  ]) {
+    internal[name] = loadTranspiledModule(filename, internal)
+  }
+
+  const release = internal.UiBridges_AppUiBridge.acquireBlock({ title: 'Pre', content: 'Active' })
+  assert.deepEqual(calls, [])
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'open')
+  assert.equal(calls[0][1], 'CommonBlockPanel')
+  assert.equal(calls[0][2].title, 'Pre')
+  assert.equal(calls[0][2].content, 'Active')
+
+  internal.UiBridges_LegacyUiBridgeAdapter.uninstallForTest()
+  calls.length = 0
+  internal.UiBridges_AppUiBridge.showToast('ignored')
+  await internal.UiBridges_WarUiBridge.showBeginTurn({
+    gameConfig: {},
+    playerIndex: 1,
+    teamIndex: 1,
+    nickname: 'P1',
+    coId: 0,
+    unitAndTileSkinId: 1,
+  })
+  release()
+  assert.deepEqual(calls, [])
+  internal.AppSessions_BlockStore.resetForTest()
+})
+
+test('AppUiBridge setBaseHandler and clearBaseHandler preserve patch stack and fall back unpatched keys', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+  const log = []
+
+  try {
+    bridge.resetHandler()
+
+    const revoke = bridge.patchHandler({
+      showToast: text => log.push(['patchToast', text]),
+      isChatPanelOpen: () => true,
+    })
+
+    bridge.setBaseHandler({
+      showToast: text => log.push(['base1Toast', text]),
+      showError: content => log.push(['base1Error', content]),
+      isChatPanelOpen: () => false,
+    })
+    bridge.showToast('t1')
+    bridge.showError('e1')
+    assert.equal(bridge.isChatPanelOpen(), true)
+
+    bridge.setBaseHandler({
+      showHelp: opts => log.push(['base2Help', opts.getContent()]),
+    })
+    bridge.showToast('t2')
+    bridge.showError('e2') // reverts to headless default
+    bridge.showHelp({ getContent: () => 'h2' })
+    assert.equal(bridge.isChatPanelOpen(), true)
+
+    bridge.clearBaseHandler()
+    bridge.showToast('t3')
+    bridge.showHelp({ getContent: () => 'h3' }) // reverts to headless default
+    assert.equal(bridge.isChatPanelOpen(), true)
+
+    revoke()
+    bridge.showToast('t4')
+    assert.equal(bridge.isChatPanelOpen(), false)
+
+    assert.deepEqual(log, [
+      ['patchToast', 't1'],
+      ['base1Error', 'e1'],
+      ['patchToast', 't2'],
+      ['base2Help', 'h2'],
+      ['patchToast', 't3'],
+    ])
+  } finally {
+    bridge.resetHandler()
+  }
+})
+
+test('AppUiBridge setBaseHandler and clearBaseHandler respect BlockStore back-sync boundaries', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+  const blockStore = internal.AppSessions_BlockStore
+  const events = []
+
+  const legacyBlockHandler = {
+    openBlock: opts => events.push(['legacyOpen', opts.title, opts.content]),
+    closeBlock: () => events.push(['legacyClose']),
+  }
+
+  try {
+    // Scenario A: React patches openBlock/closeBlock; installing/clearing base does not trigger legacy or redundant React open.
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    const revokeA = bridge.patchHandler({
+      openBlock: opts => events.push(['reactOpen', opts.title, opts.content]),
+      closeBlock: () => events.push(['reactClose']),
+    })
+    const releaseA = bridge.acquireBlock({ title: 'TitleA', content: 'BodyA' })
+    assert.deepEqual(events, [['reactOpen', 'TitleA', 'BodyA']])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [['reactOpen', 'TitleA', 'BodyA']])
+
+    bridge.clearBaseHandler()
+    assert.deepEqual(events, [['reactOpen', 'TitleA', 'BodyA']])
+
+    releaseA()
+    assert.deepEqual(events, [
+      ['reactOpen', 'TitleA', 'BodyA'],
+      ['reactClose'],
+    ])
+    revokeA()
+
+    // Scenario B: Revoking React patch while block is active seamlessly hands off to installed base.
+    events.length = 0
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    const releaseB = bridge.acquireBlock({ title: 'TitleB', content: 'BodyB' })
+    const revokeB = bridge.patchHandler({
+      openBlock: opts => events.push(['reactOpen', opts.title, opts.content]),
+      closeBlock: () => events.push(['reactClose']),
+    })
+    assert.deepEqual(events, [['reactOpen', 'TitleB', 'BodyB']])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [['reactOpen', 'TitleB', 'BodyB']])
+
+    revokeB()
+    assert.deepEqual(events, [
+      ['reactOpen', 'TitleB', 'BodyB'],
+      ['legacyOpen', 'TitleB', 'BodyB'],
+    ])
+    releaseB()
+    assert.deepEqual(events, [
+      ['reactOpen', 'TitleB', 'BodyB'],
+      ['legacyOpen', 'TitleB', 'BodyB'],
+      ['legacyClose'],
+    ])
+
+    // Scenario C: React patches unrelated key; base install back-syncs, clearBaseHandler preserves unrelated patch and resets sync signature.
+    events.length = 0
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    const revokeC = bridge.patchHandler({
+      showToast: text => events.push(['reactToast', text]),
+    })
+    const releaseC = bridge.acquireBlock({ title: 'TitleC', content: 'BodyC' })
+    assert.deepEqual(events, [])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [['legacyOpen', 'TitleC', 'BodyC']])
+
+    bridge.clearBaseHandler()
+    bridge.showToast('still-react')
+    assert.deepEqual(events, [
+      ['legacyOpen', 'TitleC', 'BodyC'],
+      ['reactToast', 'still-react'],
+    ])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [
+      ['legacyOpen', 'TitleC', 'BodyC'],
+      ['reactToast', 'still-react'],
+      ['legacyOpen', 'TitleC', 'BodyC'],
+    ])
+    releaseC()
+    assert.deepEqual(events.at(-1), ['legacyClose'])
+    revokeC()
+  } finally {
+    bridge.resetHandler()
+    blockStore.resetForTest()
+  }
+})
+
+test('WarUiBridge patchHandler, setBaseHandler, and clearBaseHandler support stacking, snapshot safety, revoke, and layer isolation', async () => {
+  const bridge = loadTranspiledModule('uiBridges/WarUiBridge', {})
+  const log = []
+  const beginTurnOpts = { gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P1', coId: 0, unitAndTileSkinId: 1 }
+  const captureOpts = { maxValue: 20, currentValue: 0, newValue: 10 }
+  const bigDlgOpts = { war: {}, actionData: {} }
+  const smallDlgOpts = { war: {}, actionData: {} }
+
+  bridge.setHandler({
+    showBeginTurn: async () => { log.push('baseBeginTurn') },
+    showCaptureProgress: async () => { log.push('baseCapture') },
+  })
+
+  const patchObj1 = {
+    showBeginTurn: async () => { log.push('p1BeginTurn') },
+    showBigDialogue: async () => { log.push('p1BigDlg') },
+  }
+  const revoke1 = bridge.patchHandler(patchObj1)
+  // Mutating the original patch object after registration must have no effect.
+  patchObj1.showBeginTurn = async () => { log.push('mutatedBeginTurn') }
+
+  const revoke2 = bridge.patchHandler({
+    showBeginTurn: async () => { log.push('p2BeginTurn') },
+  })
+
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showCaptureProgress(captureOpts)
+  await bridge.showBigDialogue(bigDlgOpts)
+
+  // Out-of-order and idempotent revoke of lower patch keeps upper patch active.
+  revoke1()
+  revoke1()
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showBigDialogue(bigDlgOpts) // falls back to headless resolved Promise
+
+  // setBaseHandler preserves upper patch while replacing base layer.
+  bridge.setBaseHandler({
+    showBeginTurn: async () => { log.push('base2BeginTurn') },
+    showCaptureProgress: async () => { log.push('base2Capture') },
+    showSmallDialogue: async () => { log.push('base2SmallDlg') },
+  })
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showCaptureProgress(captureOpts)
+  await bridge.showSmallDialogue(smallDlgOpts)
+
+  // clearBaseHandler preserves upper patch and clears unpatched base keys back to headless defaults.
+  bridge.clearBaseHandler()
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showCaptureProgress(captureOpts)
+  await bridge.showSmallDialogue(smallDlgOpts)
+
+  // Revoking upper patch falls back to headless default.
+  revoke2()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  // Stacking again: revoking top falls back to lower patch; setHandler and resetHandler clear entire patch stack.
+  const rA = bridge.patchHandler({ showBeginTurn: async () => { log.push('A') } })
+  const rB = bridge.patchHandler({ showBeginTurn: async () => { log.push('B') } })
+  rB()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  bridge.setHandler({ showBeginTurn: async () => { log.push('newFullBase') } })
+  await bridge.showBeginTurn(beginTurnOpts)
+  rA()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  bridge.patchHandler({ showBeginTurn: async () => { log.push('beforeReset') } })
+  bridge.resetHandler()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  assert.deepEqual(log, [
+    'p2BeginTurn',
+    'baseCapture',
+    'p1BigDlg',
+    'p2BeginTurn',
+    'p2BeginTurn',
+    'base2Capture',
+    'base2SmallDlg',
+    'p2BeginTurn',
+    'A',
+    'newFullBase',
+    'newFullBase',
+  ])
+})
+
+test('LegacyUiBridgeAdapter.install() and uninstallForTest() preserve prior React patches across both bridges', async () => {
+  const legacyCalls = []
+  const reactCalls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    UiBridges_LegacyFloatText: {
+      show: text => legacyCalls.push(['toast', text]),
+      showLang: textType => legacyCalls.push(['toastLang', textType]),
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => legacyCalls.push(['open', panel, data]),
+      closePanel: panel => legacyCalls.push(['close', panel]),
+      checkIsPanelOpen: () => false,
+    },
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
+  ]) {
+    internal[name] = loadTranspiledModule(filename, internal)
+  }
+
+  const app = internal.UiBridges_AppUiBridge
+  const war = internal.UiBridges_WarUiBridge
+  const blockStore = internal.AppSessions_BlockStore
+  const releaseBlock = app.acquireBlock({ title: 'Pre', content: 'Active' })
+
+  const revokeApp = app.patchHandler({
+    showToast: text => reactCalls.push(['reactToast', text]),
+    openBlock: opts => reactCalls.push(['reactOpenBlock', opts.title, opts.content]),
+    closeBlock: () => reactCalls.push(['reactCloseBlock']),
+  })
+  const revokeWar = war.patchHandler({
+    showBeginTurn: async opts => { reactCalls.push(['reactBeginTurn', opts.nickname]) },
+  })
+  assert.deepEqual(reactCalls, [['reactOpenBlock', 'Pre', 'Active']])
+  assert.deepEqual(legacyCalls, [])
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+  // Installing Legacy base must not re-dispatch React openBlock or open CommonBlockPanel.
+  assert.deepEqual(reactCalls, [['reactOpenBlock', 'Pre', 'Active']])
+  assert.deepEqual(legacyCalls, [])
+
+  app.showToast('hello')
+  app.showError('legacy-err')
+  await war.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P1', coId: 0, unitAndTileSkinId: 1 })
+  const capturePromise = war.showCaptureProgress({ maxValue: 20, currentValue: 5, newValue: 15 })
+  assert.equal(legacyCalls.length, 2)
+  assert.equal(legacyCalls[0][1], 'CommonErrorPanel')
+  assert.equal(legacyCalls[0][2].content, 'legacy-err')
+  assert.equal(legacyCalls[1][1], 'BwCaptureProgressPanel')
+  legacyCalls[1][2].callbackOnFinish()
+  await capturePromise
+
+  assert.deepEqual(reactCalls, [
+    ['reactOpenBlock', 'Pre', 'Active'],
+    ['reactToast', 'hello'],
+    ['reactBeginTurn', 'P1'],
+  ])
+
+  internal.UiBridges_LegacyUiBridgeAdapter.uninstallForTest()
+  legacyCalls.length = 0
+  app.showToast('after-uninstall')
+  app.showError('ignored')
+  await war.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P2', coId: 0, unitAndTileSkinId: 1 })
+  await war.showCaptureProgress({ maxValue: 20, currentValue: 5, newValue: 15 })
+  releaseBlock()
+
+  assert.deepEqual(legacyCalls, [])
+  assert.deepEqual(reactCalls, [
+    ['reactOpenBlock', 'Pre', 'Active'],
+    ['reactToast', 'hello'],
+    ['reactBeginTurn', 'P1'],
+    ['reactToast', 'after-uninstall'],
+    ['reactBeginTurn', 'P2'],
+    ['reactCloseBlock'],
+  ])
+
+  revokeApp()
+  revokeWar()
+  blockStore.resetForTest()
+})
+
+test('AppUiBridge integrates with BlockStore via LEGACY_DEFAULT_BLOCK_KEY, lazy dedup sync, late back-sync, and withBlock', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+  const blockStore = internal.AppSessions_BlockStore
+
+  const events = []
+  const installRecorder = () => {
+    bridge.setHandler({
+      openBlock: opts => events.push(['open', opts.title, opts.content]),
+      closeBlock: () => events.push(['close']),
+    })
+  }
+
+  try {
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    installRecorder()
+
+    // openBlock / closeBlock map to LEGACY_DEFAULT_BLOCK_KEY and coexist with unkeyed / other keys.
+    bridge.openBlock({ title: 'Legacy', content: 'Default' })
+    assert.equal(blockStore.getActiveEntry().key, blockStore.LEGACY_DEFAULT_BLOCK_KEY)
+    assert.deepEqual(events, [['open', 'Legacy', 'Default']])
+
+    // Identical title+content refresh on top is deduplicated.
+    bridge.openBlock({ title: 'Legacy', content: 'Default' })
+    assert.deepEqual(events, [['open', 'Legacy', 'Default']])
+
+    // Stacking another key / unkeyed block updates top without intermediate closeBlock.
+    const releaseUnkeyed = bridge.acquireBlock({ title: 'Unkeyed', content: 'Mid' })
+    const releaseOtherKey = bridge.acquireBlock({ key: 'rlw', title: 'RLW', content: 'Top' })
+    assert.deepEqual(events, [
+      ['open', 'Legacy', 'Default'],
+      ['open', 'Unkeyed', 'Mid'],
+      ['open', 'RLW', 'Top'],
+    ])
+
+    // Calling closeBlock() only removes LEGACY_DEFAULT_BLOCK_KEY and does not disturb top entries.
+    bridge.closeBlock()
+    assert.equal(blockStore.getSnapshot().entries.length, 2)
+    assert.equal(blockStore.getActiveEntry().title, 'RLW')
+    assert.equal(events.filter(e => e[0] === 'close').length, 0)
+
+    // Releasing top falls back to Unkeyed without intermediate closeBlock; releasing last emits one close.
+    assert.equal(bridge.releaseBlockByKey('rlw'), true)
+    assert.equal(bridge.releaseBlockByKey('rlw'), false)
+    assert.deepEqual(events.at(-1), ['open', 'Unkeyed', 'Mid'])
+    releaseOtherKey()
+    releaseUnkeyed()
+    assert.deepEqual(events.at(-1), ['close'])
+    assert.equal(events.filter(e => e[0] === 'close').length, 1)
+
+    // Late-install setHandler and patchHandler back-sync active entry; resetHandler clears sync signature.
+    events.length = 0
+    bridge.resetHandler()
+    const releaseLate = bridge.acquireBlock({ title: 'Late', content: 'Waiting' })
+    assert.deepEqual(events, [])
+
+    installRecorder()
+    assert.deepEqual(events, [['open', 'Late', 'Waiting']])
+
+    const patchEvents = []
+    const revokePatch = bridge.patchHandler({
+      openBlock: opts => patchEvents.push(['patchOpen', opts.title, opts.content]),
+      closeBlock: () => patchEvents.push(['patchClose']),
+    })
+    assert.deepEqual(patchEvents, [['patchOpen', 'Late', 'Waiting']])
+    revokePatch()
+
+    events.length = 0
+    bridge.resetHandler()
+    installRecorder()
+    assert.deepEqual(events, [['open', 'Late', 'Waiting']])
+    releaseLate()
+    assert.deepEqual(events, [['open', 'Late', 'Waiting'], ['close']])
+
+    // withBlock drives open/close cleanly on both resolve and reject.
+    events.length = 0
+    const result = await bridge.withBlock({ title: 'Task', content: 'Ok' }, async () => 'val')
+    assert.equal(result, 'val')
+    assert.deepEqual(events, [['open', 'Task', 'Ok'], ['close']])
+
+    events.length = 0
+    await assert.rejects(
+      () => bridge.withBlock({ title: 'Fail', content: 'Err' }, async () => {
+        throw new Error('bridge boom')
+      }),
+      /bridge boom/,
+    )
+    assert.deepEqual(events, [['open', 'Fail', 'Err'], ['close']])
+  } finally {
+    bridge.resetHandler()
+    blockStore.resetForTest()
+  }
 })
 
 test('CommonAlertPanel settlement latch handles confirm, forced close, and openViaRunningPanel replacement', async () => {
@@ -1743,4 +2226,830 @@ test('src/FloatText.ts contains zero Egret_*/Stages_*/Ui_*/Tween_* and zero UiBr
 
   scan(sourceFile)
   assert.deepEqual(violations, [], `Unexpected forbidden references in src/FloatText.ts:\n${violations.join('\n')}`)
+})
+
+test('AppUiBridge and WarUiBridge getBaseHandlerToken increments on base mutations and stays stable on patchHandler/revoke', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const app = internal.UiBridges_AppUiBridge
+  const war = internal.UiBridges_WarUiBridge
+
+  try {
+    for (const [name, bridge] of [['AppUiBridge', app], ['WarUiBridge', war]]) {
+      let prev = bridge.getBaseHandlerToken()
+      assert.equal(typeof prev, 'number', `${name} token should be a number`)
+
+      bridge.setHandler({})
+      const afterSetHandler = bridge.getBaseHandlerToken()
+      assert.equal(afterSetHandler > prev, true, `${name} setHandler should increment token`)
+      prev = afterSetHandler
+
+      bridge.setBaseHandler({})
+      const afterSetBase = bridge.getBaseHandlerToken()
+      assert.equal(afterSetBase > prev, true, `${name} setBaseHandler should increment token`)
+      prev = afterSetBase
+
+      const revoke1 = bridge.patchHandler({})
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} patchHandler #1 must not change token`)
+      const revoke2 = bridge.patchHandler({})
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} patchHandler #2 must not change token`)
+
+      revoke1()
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} revoke #1 must not change token`)
+      revoke1()
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} idempotent revoke #1 must not change token`)
+      revoke2()
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} revoke #2 must not change token`)
+
+      bridge.clearBaseHandler()
+      const afterClearBase = bridge.getBaseHandlerToken()
+      assert.equal(afterClearBase > prev, true, `${name} clearBaseHandler should increment token`)
+      prev = afterClearBase
+
+      bridge.resetHandler()
+      const afterReset = bridge.getBaseHandlerToken()
+      assert.equal(afterReset > prev, true, `${name} resetHandler should increment token`)
+    }
+  } finally {
+    app.resetHandler()
+    war.resetHandler()
+  }
+})
+
+test('AppUiBridge unified Alert+Confirm FIFO queue enforces ordering, single settlement, re-entrancy safety, async callback return values, throw resilience, and handler lifecycle', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  const shown = []
+  const events = []
+
+  bridge.setHandler({
+    showAlert: opts => shown.push({ kind: 'alert', opts }),
+    showConfirm: opts => shown.push({ kind: 'confirm', opts }),
+  })
+
+  // 1. Alert -> Confirm -> Alert -> Confirm share one FIFO queue (never overwrite each other).
+  bridge.showAlert({
+    getTitle: () => 'A1',
+    getContent: () => 'a1',
+    callback: () => events.push('A1:ok'),
+    callbackOnClose: () => events.push('A1:close'),
+  })
+  bridge.showConfirm({
+    getContent: () => 'c1',
+    callback: () => events.push('C1:ok'),
+    callbackOnCancel: () => events.push('C1:cancel'),
+    callbackOnClose: () => events.push('C1:close'),
+  })
+  bridge.showAlert({
+    getTitle: () => 'A2',
+    getContent: () => 'a2',
+    callback: () => events.push('A2:ok'),
+  })
+  bridge.showConfirm({
+    getContent: () => 'c2',
+    callback: () => events.push('C2:ok'),
+  })
+
+  assert.equal(shown.length, 1)
+  assert.equal(shown[0].kind, 'alert')
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: 'alert',
+    pendingModalCount: 3,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+
+  // Duplicate settlement calls are ignored; closing A1 pumps C1.
+  shown[0].opts.callback()
+  shown[0].opts.callbackOnClose()
+  assert.equal(shown.length, 2)
+  assert.equal(shown[1].kind, 'confirm')
+  assert.deepEqual(events, ['A1:ok'])
+
+  // Nested synchronous re-entrant showAlert/showConfirm inside callback queues in FIFO order without recursion.
+  let nestedCalled = false
+  shown[1].opts.callback()
+  assert.equal(shown.length, 3)
+  assert.equal(shown[2].kind, 'alert')
+  assert.equal(shown[2].opts.getTitle(), 'A2')
+  shown[2].opts.callbackOnClose()
+  assert.equal(shown.length, 4)
+  assert.equal(shown[3].kind, 'confirm')
+  shown[3].opts.callback()
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: null,
+    pendingModalCount: 0,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+
+  // Async callback return value is preserved so `await opts.callback()` waits for returned promise.
+  let asyncFinished = false
+  bridge.showConfirm({
+    getContent: () => 'async-cb',
+    callback: async () => {
+      await Promise.resolve()
+      bridge.showAlert({
+        getTitle: () => 'nested-alert',
+        getContent: () => 'nested',
+        callback: () => { nestedCalled = true },
+      })
+      asyncFinished = true
+      return 'done'
+    },
+  })
+  const returned = await shown[4].opts.callback()
+  assert.equal(returned, 'done')
+  assert.equal(asyncFinished, true)
+  assert.equal(shown.length, 6)
+  assert.equal(shown[5].kind, 'alert')
+  shown[5].opts.callback()
+  assert.equal(nestedCalled, true)
+
+  // Synchronous re-entrancy inside callback queues behind already-queued modals and runs after outer finally.
+  const order = []
+  bridge.showConfirm({
+    getContent: () => 'outer',
+    callback: () => {
+      order.push('outer:start')
+      bridge.showAlert({
+        getTitle: () => 'reentrant',
+        getContent: () => 'r',
+        callback: () => order.push('reentrant:ok'),
+      })
+      order.push('outer:end')
+    },
+  })
+  bridge.showAlert({
+    getTitle: () => 'already-queued',
+    getContent: () => 'q',
+    callback: () => order.push('queued:ok'),
+  })
+  const outerEntry = shown.at(-1)
+  outerEntry.opts.callback()
+  assert.deepEqual(order, ['outer:start', 'outer:end'])
+  assert.equal(shown.at(-1).opts.getTitle(), 'already-queued')
+  shown.at(-1).opts.callback()
+  assert.equal(shown.at(-1).opts.getTitle(), 'reentrant')
+  shown.at(-1).opts.callback()
+  assert.deepEqual(order, ['outer:start', 'outer:end', 'queued:ok', 'reentrant:ok'])
+
+  // Synchronous throw inside modal callback still pumps the next queued dialog.
+  bridge.showAlert({
+    getTitle: () => 'throw-cb',
+    getContent: () => 'boom',
+    callback: () => { throw new Error('cb-boom') },
+  })
+  bridge.showAlert({
+    getTitle: () => 'after-throw-cb',
+    getContent: () => 'ok',
+    callback: () => order.push('after-throw-cb'),
+  })
+  assert.throws(() => shown.at(-1).opts.callback(), /cb-boom/)
+  assert.equal(shown.at(-1).opts.getTitle(), 'after-throw-cb')
+  shown.at(-1).opts.callback()
+  assert.equal(order.at(-1), 'after-throw-cb')
+
+  // Synchronous throw inside handler does not wedge queue.
+  let shouldThrowHandler = true
+  bridge.setHandler({
+    showAlert: opts => {
+      if (shouldThrowHandler) {
+        shouldThrowHandler = false
+        throw new Error('handler-boom')
+      }
+      shown.push({ kind: 'alert', opts })
+    },
+  })
+  assert.throws(() => bridge.showAlert({ getTitle: () => 'bad-handler', getContent: () => 'x' }), /handler-boom/)
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, null)
+  bridge.showAlert({ getTitle: () => 'recovered', getContent: () => 'ok' })
+  assert.equal(shown.at(-1).opts.getTitle(), 'recovered')
+
+  // setBaseHandler / clearBaseHandler / patchHandler / revoke preserve active & pending queues;
+  // setHandler / resetHandler silently clear them without invoking old callbacks.
+  let oldDroppedCalled = 0
+  const baseShown = []
+  const patchShown = []
+  bridge.setHandler({
+    showAlert: opts => baseShown.push(opts),
+    showConfirm: opts => baseShown.push(opts),
+  })
+  bridge.showAlert({
+    getTitle: () => 'kept-active',
+    getContent: () => '1',
+    callbackOnClose: () => { ++oldDroppedCalled },
+  })
+  bridge.showConfirm({
+    getContent: () => 'kept-pending',
+    callback: () => { ++oldDroppedCalled },
+    callbackOnCancel: () => { ++oldDroppedCalled },
+  })
+  const revokePatch = bridge.patchHandler({
+    showConfirm: opts => patchShown.push(opts),
+  })
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: 'alert',
+    pendingModalCount: 1,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+  bridge.setBaseHandler({
+    showAlert: opts => baseShown.push(opts),
+    showConfirm: opts => baseShown.push(opts),
+  })
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, 'alert')
+  assert.equal(bridge.getDialogQueueSnapshot().pendingModalCount, 1)
+  revokePatch()
+  bridge.clearBaseHandler()
+  // Active alert survives clearBaseHandler.
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, 'alert')
+  // setHandler silently clears active & pending without firing old callbacks.
+  bridge.setHandler({ showAlert: () => {} })
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: null,
+    pendingModalCount: 0,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+  assert.equal(oldDroppedCalled, 0)
+  bridge.resetHandler()
+})
+
+test('AppUiBridge clearPendingDialogs preserves preserveOnLoginReset modals, settles dropped async promises without invoking confirm callback, and handles clearActive', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  const shown = []
+  bridge.setHandler({
+    showAlert: opts => shown.push({ kind: 'alert', opts }),
+    showConfirm: opts => shown.push({ kind: 'confirm', opts }),
+    showError: (content, onClose) => shown.push({ kind: 'error', content, onClose }),
+  })
+
+  const events = []
+  const confirmActivePromise = bridge.confirmAsync({ getContent: () => 'active-war-confirm' })
+  const confirmDroppedPromise = bridge.confirmAsync({ getContent: () => 'queued-war-confirm' })
+  const confirmChoiceDroppedPromise = bridge.confirmChoiceAsync({ getContent: () => 'queued-choice' })
+  const alertDroppedPromise = bridge.alertAsync({ getTitle: () => 'queued-alert', getContent: () => 'a' })
+  let directConfirmOk = 0
+  let directConfirmCancel = 0
+  bridge.showConfirm({
+    getContent: () => 'direct-drop',
+    callback: () => { ++directConfirmOk },
+    callbackOnCancel: () => { ++directConfirmCancel },
+  })
+  bridge.showConfirm({
+    getContent: () => 'sys-keep',
+    preserveOnLoginReset: true,
+    callback: () => events.push('sys-keep:ok'),
+  })
+  bridge.showError('err-keep-on-pending-clear', () => events.push('err-closed'))
+
+  // Default: preserveLoginReset=true, clearActive=false, settleDropped=true.
+  bridge.clearPendingDialogs()
+  assert.equal(await confirmDroppedPromise, false)
+  assert.equal(await confirmChoiceDroppedPromise, 'dismiss')
+  assert.equal(await alertDroppedPromise, undefined)
+  assert.equal(directConfirmOk, 0)
+  assert.equal(directConfirmCancel, 1)
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: 'confirm',
+    pendingModalCount: 1,
+    hasActiveError: true,
+    pendingErrorCount: 0,
+  })
+
+  // Closing active modal pumps preserved sys-keep confirm.
+  shown[0].opts.callbackOnCancel()
+  assert.equal(await confirmActivePromise, false)
+  assert.equal(shown.length, 3) // active-war-confirm, err-keep-on-pending-clear, sys-keep
+  assert.equal(shown[2].opts.getContent(), 'sys-keep')
+  shown[2].opts.callback()
+  assert.deepEqual(events, ['sys-keep:ok'])
+
+  // clearActive=true with preserveLoginReset=true drops active non-preserved modal & errors and immediately pumps preserved queued modal.
+  const activeDropped = bridge.confirmAsync({ getContent: () => 'non-preserved-active' })
+  bridge.showConfirm({
+    getContent: () => 'preserved-behind-active',
+    preserveOnLoginReset: true,
+    callback: () => events.push('preserved-pumped'),
+  })
+  bridge.clearPendingDialogs({ clearActive: true, preserveLoginReset: true, settleDropped: true })
+  assert.equal(await activeDropped, false)
+  assert.deepEqual(events, ['sys-keep:ok', 'err-closed'])
+  assert.equal(shown.at(-1).opts.getContent(), 'preserved-behind-active')
+  shown.at(-1).opts.callback()
+  assert.deepEqual(events, ['sys-keep:ok', 'err-closed', 'preserved-pumped'])
+
+  // clearActive=true, preserveLoginReset=false, settleDropped=false clears silently.
+  let silentSkipped = 0
+  bridge.showConfirm({
+    getContent: () => 'silent-active',
+    preserveOnLoginReset: true,
+    callbackOnClose: () => { ++silentSkipped },
+  })
+  bridge.showError('silent-err', () => { ++silentSkipped })
+  bridge.clearPendingDialogs({ clearActive: true, preserveLoginReset: false, settleDropped: false })
+  assert.equal(silentSkipped, 0)
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: null,
+    pendingModalCount: 0,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+})
+
+test('AppUiBridge Error FIFO queue deduplicates, merges extraOnCloseCallbacks with throw isolation, caps pending at 5, and stays independent from Alert/Confirm', () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  const shownErrors = []
+  const shownModals = []
+  const closed = []
+
+  bridge.setHandler({
+    showAlert: opts => shownModals.push(opts),
+    showError: (content, onClose) => shownErrors.push({ content, onClose }),
+  })
+
+  // Active Alert must NOT block Error queue.
+  bridge.showAlert({ getTitle: () => 'A', getContent: () => 'modal' })
+  bridge.showError('E0', () => closed.push('E0:primary'))
+  assert.equal(shownModals.length, 1)
+  assert.equal(shownErrors.length, 1)
+
+  // Duplicate active error merges callback (including throwing callback isolation).
+  bridge.showError('E0', () => {
+    closed.push('E0:extra-throw')
+    throw new Error('extra-boom')
+  })
+  bridge.showError('E0', () => closed.push('E0:extra2'))
+  assert.equal(shownErrors.length, 1)
+
+  // Queue 5 distinct pending errors (E1..E5). Duplicate pending E2 merges callback.
+  for (let i = 1; i <= 5; ++i) {
+    bridge.showError(`E${i}`, () => closed.push(`E${i}:primary`))
+  }
+  bridge.showError('E2', () => closed.push('E2:extra'))
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: 'alert',
+    pendingModalCount: 0,
+    hasActiveError: true,
+    pendingErrorCount: 5,
+  })
+
+  // 7th distinct error (E6) exceeds pending cap 5: dropped, root causes kept, onClose invoked safely.
+  bridge.showError('E6', () => closed.push('E6:dropped'))
+  assert.equal(bridge.getDialogQueueSnapshot().pendingErrorCount, 5)
+  assert.deepEqual(closed, ['E6:dropped'])
+
+  // Closing E0 runs primary + merged callbacks despite throw, then pumps E1..E5 in strict FIFO order.
+  shownErrors[0].onClose()
+  assert.deepEqual(closed, ['E6:dropped', 'E0:primary', 'E0:extra-throw', 'E0:extra2'])
+  assert.equal(shownErrors.length, 2)
+  assert.equal(shownErrors[1].content, 'E1')
+
+  shownErrors[1].onClose()
+  assert.equal(shownErrors[2].content, 'E2')
+  shownErrors[2].onClose()
+  assert.ok(closed.includes('E2:primary'))
+  assert.ok(closed.includes('E2:extra'))
+
+  // Drain E3..E5.
+  shownErrors[3].onClose()
+  shownErrors[4].onClose()
+  shownErrors[5].onClose()
+  assert.deepEqual(shownErrors.map(e => e.content), ['E0', 'E1', 'E2', 'E3', 'E4', 'E5'])
+  assert.equal(bridge.getDialogQueueSnapshot().hasActiveError, false)
+  assert.equal(bridge.getDialogQueueSnapshot().pendingErrorCount, 0)
+  // Alert remained untouched while Error queue drained.
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, 'alert')
+
+  // Sync throw inside showError handler clears active slot so next error can still display.
+  let shouldThrow = true
+  bridge.setHandler({
+    showError: (content, onClose) => {
+      if (shouldThrow) {
+        shouldThrow = false
+        throw new Error('err-handler-boom')
+      }
+      shownErrors.push({ content, onClose })
+    },
+  })
+  assert.throws(() => bridge.showError('E-throw'), /err-handler-boom/)
+  assert.equal(bridge.getDialogQueueSnapshot().hasActiveError, false)
+  bridge.showError('E-after-throw')
+  assert.equal(shownErrors.at(-1).content, 'E-after-throw')
+})
+
+test('CommonErrorPanel settlement latch handles close button, mask/Escape _onClosed, and openViaRunningPanel replacement', async () => {
+  const { panel, events } = createPanelHarness('common/view/CommonErrorPanel')
+
+  // 1. Close button settles once and suppresses duplicate _onClosed call.
+  let cbCount = 0
+  panel.setOpenData({ content: 'err-1', callback: () => { ++cbCount } })
+  await panel._doApplyOpenData()
+  panel._onTouchedBtnClose()
+  panel._onTouchedBtnClose()
+  await panel._onClosed()
+  assert.equal(cbCount, 1)
+  assert.equal(events.filter(e => e === 'closePanel').length, 1)
+
+  // 2. Mask touch / Escape / programmatic close fires callback once in _onClosed.
+  cbCount = 0
+  panel.setOpenData({ content: 'err-2', callback: () => { ++cbCount } })
+  await panel._doApplyOpenData()
+  await panel._onClosed()
+  await panel._onClosed()
+  assert.equal(cbCount, 1)
+
+  // 3. openViaRunningPanel replacement settles previous callback once before new openData.
+  let cb1 = 0
+  let cb2 = 0
+  panel.setOpenData({ content: 'err-a', callback: () => { ++cb1 } })
+  await panel._doApplyOpenData()
+  panel.setOpenData({ content: 'err-b', callback: () => { ++cb2 } })
+  await panel._doApplyOpenData()
+  assert.equal(cb1, 1)
+  assert.equal(cb2, 0)
+  await panel._onClosed()
+  assert.equal(cb1, 1)
+  assert.equal(cb2, 1)
+})
+
+test('LegacyUiBridgeAdapter.showError forwards onClose callback to CommonErrorPanel and advances queued errors', () => {
+  const openedErrors = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    UiBridges_LegacyFloatText: { show: () => {}, showLang: () => {} },
+    GamePanels_Dict: { getDict: () => panelDict },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => {
+        if (panel === 'CommonErrorPanel') {
+          openedErrors.push(data)
+        }
+      },
+      closePanel: () => {},
+      checkIsPanelOpen: () => false,
+    },
+  }
+  internal.UiBridges_AppUiBridge = loadTranspiledModule('uiBridges/AppUiBridge', internal)
+  internal.UiBridges_WarUiBridge = loadTranspiledModule('uiBridges/WarUiBridge', internal)
+  internal.UiBridges_LegacyUiBridgeAdapter = loadTranspiledModule('uiBridges/LegacyUiBridgeAdapter', internal)
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+
+  const closed = []
+  internal.UiBridges_AppUiBridge.showError('first-err', () => closed.push('first'))
+  internal.UiBridges_AppUiBridge.showError('second-err', () => closed.push('second'))
+  assert.equal(openedErrors.length, 1)
+  assert.equal(openedErrors[0].content, 'first-err')
+  openedErrors[0].callback()
+  assert.deepEqual(closed, ['first'])
+  assert.equal(openedErrors.length, 2)
+  assert.equal(openedErrors[1].content, 'second-err')
+  openedErrors[1].callback()
+  assert.deepEqual(closed, ['first', 'second'])
+})
+
+test('AppUiBridge headless dialog calls never enqueue, and clearBaseHandler drains pending modals and errors safely', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+
+  // 1. Headless mode: no queueing, async helpers resolve immediately to defaults.
+  bridge.resetHandler()
+  bridge.showAlert({ getTitle: () => 'A', getContent: () => 'a' })
+  bridge.showConfirm({ getContent: () => 'c', callback: () => { throw new Error('must not run') } })
+  bridge.showError('err', () => { throw new Error('must not run') })
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: null,
+    pendingModalCount: 0,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+  assert.equal(await bridge.alertAsync({ getTitle: () => 'A', getContent: () => 'a' }), undefined)
+  assert.equal(await bridge.confirmAsync({ getContent: () => 'c' }), false)
+  assert.equal(await bridge.confirmChoiceAsync({ getContent: () => 'c' }), 'dismiss')
+
+  // 2. Removing base handler while items are queued drains pending items using drop/onClose callbacks on close.
+  const shownModals = []
+  const shownErrors = []
+  const events = []
+  bridge.setBaseHandler({
+    showAlert: opts => shownModals.push({ kind: 'alert', opts }),
+    showConfirm: opts => shownModals.push({ kind: 'confirm', opts }),
+    showError: (content, onClose) => shownErrors.push({ content, onClose }),
+  })
+  bridge.showAlert({
+    getTitle: () => 'A1',
+    getContent: () => 'a1',
+    callbackOnClose: () => events.push('A1:close'),
+  })
+  const pendingConfirmPromise = bridge.confirmAsync({ getContent: () => 'queued-c' })
+  bridge.showConfirm({
+    getContent: () => 'direct-c',
+    callback: () => events.push('BAD-OK'),
+    callbackOnCancel: () => events.push('direct-c:cancel'),
+  })
+  bridge.showError('E1', () => events.push('E1:close'))
+  bridge.showError('E2', () => events.push('E2:primary'))
+  bridge.showError('E2', () => events.push('E2:extra'))
+
+  bridge.clearBaseHandler()
+  shownModals[0].opts.callbackOnClose()
+  assert.equal(await pendingConfirmPromise, false)
+  shownErrors[0].onClose()
+
+  assert.deepEqual(events, ['A1:close', 'direct-c:cancel', 'E1:close', 'E2:primary', 'E2:extra'])
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: null,
+    pendingModalCount: 0,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+})
+
+test('AppUiBridge clearPendingDialogs keeps active preserved modal and error queue enforces re-entrancy, dedup-at-cap, idempotency, and throw isolation', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  const shownModals = []
+  const shownErrors = []
+  const events = []
+
+  bridge.setHandler({
+    showConfirm: opts => shownModals.push(opts),
+    showError: (content, onClose) => shownErrors.push({ content, onClose }),
+  })
+
+  // 1. clearActive + preserveLoginReset keeps an active preserved modal and preserved queued modal while clearing non-preserved & errors.
+  bridge.showConfirm({
+    getContent: () => 'active-sys',
+    preserveOnLoginReset: true,
+    callback: () => events.push('active-sys:ok'),
+  })
+  const droppedQueuedPromise = bridge.confirmAsync({ getContent: () => 'queued-war' })
+  bridge.showConfirm({
+    getContent: () => 'queued-sys',
+    preserveOnLoginReset: true,
+    callback: () => events.push('queued-sys:ok'),
+  })
+  bridge.showError('err-active', () => events.push('err-active:close'))
+  bridge.showError('err-pending', () => events.push('err-pending:close'))
+
+  bridge.clearPendingDialogs({ clearActive: true, preserveLoginReset: true, settleDropped: true })
+  assert.equal(await droppedQueuedPromise, false)
+  assert.deepEqual(events, ['err-active:close', 'err-pending:close'])
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: 'confirm',
+    pendingModalCount: 1,
+    hasActiveError: false,
+    pendingErrorCount: 0,
+  })
+
+  shownModals[0].callback()
+  assert.equal(shownModals.length, 2)
+  assert.equal(shownModals[1].getContent(), 'queued-sys')
+  shownModals[1].callback()
+  assert.deepEqual(events, ['err-active:close', 'err-pending:close', 'active-sys:ok', 'queued-sys:ok'])
+
+  // 2. Error synchronous re-entrancy queues behind already-queued error and runs after outer finally; duplicate close is idempotent.
+  const errOrder = []
+  shownErrors.length = 0
+  bridge.showError('outer-err', () => {
+    errOrder.push('outer:start')
+    bridge.showError('reentrant-err', () => errOrder.push('reentrant:close'))
+    errOrder.push('outer:end')
+  })
+  bridge.showError('already-queued-err', () => errOrder.push('queued:close'))
+  shownErrors[0].onClose()
+  shownErrors[0].onClose()
+  assert.deepEqual(errOrder, ['outer:start', 'outer:end'])
+  assert.equal(shownErrors.length, 2)
+  assert.equal(shownErrors[1].content, 'already-queued-err')
+  shownErrors[1].onClose()
+  assert.equal(shownErrors.length, 3)
+  assert.equal(shownErrors[2].content, 'reentrant-err')
+  shownErrors[2].onClose()
+  assert.deepEqual(errOrder, ['outer:start', 'outer:end', 'queued:close', 'reentrant:close'])
+
+  // 3. At full cap (1 active + 5 pending), duplicate active error still merges onClose and throwing 7th distinct onClose is isolated.
+  const capEvents = []
+  shownErrors.length = 0
+  bridge.showError('C0', () => capEvents.push('C0:primary'))
+  for (let i = 1; i <= 5; ++i) {
+    bridge.showError(`C${i}`, () => capEvents.push(`C${i}:primary`))
+  }
+  bridge.showError('C0', () => capEvents.push('C0:merged-at-cap'))
+  assert.doesNotThrow(() => bridge.showError('C6', () => {
+    capEvents.push('C6:dropped-throw')
+    throw new Error('dropped-boom')
+  }))
+  assert.deepEqual(normalize(bridge.getDialogQueueSnapshot()), {
+    activeModalKind: null,
+    pendingModalCount: 0,
+    hasActiveError: true,
+    pendingErrorCount: 5,
+  })
+  assert.deepEqual(capEvents, ['C6:dropped-throw'])
+
+  shownErrors[0].onClose()
+  assert.deepEqual(capEvents, ['C6:dropped-throw', 'C0:primary', 'C0:merged-at-cap'])
+  for (let i = 1; i <= 5; ++i) {
+    shownErrors[i].onClose()
+  }
+  assert.deepEqual(shownErrors.map(e => e.content), ['C0', 'C1', 'C2', 'C3', 'C4', 'C5'])
+})
+
+test('AppUiBridge replayActive* and settleActive*Fallback enforce match guards, missing-handler fallback, handler throws, and callback sync/async error forwarding', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  const modals = []
+  const errors = []
+  const cbErrors = []
+  const events = []
+
+  bridge.setBaseHandler({
+    showAlert: opts => modals.push({ kind: 'alert', opts }),
+    showConfirm: opts => modals.push({ kind: 'confirm', opts }),
+    showError: (content, onClose) => errors.push({ content, onClose }),
+  })
+
+  bridge.showAlert({
+    getTitle: () => 'A1',
+    getContent: () => 'a1',
+    callback: () => events.push('A1:ok'),
+    callbackOnClose: () => {
+      events.push('A1:close-throw')
+      throw new Error('modal-sync-boom')
+    },
+  })
+  bridge.showAlert({
+    getTitle: () => 'A2',
+    getContent: () => 'a2',
+    callbackOnClose: () => events.push('A2:close'),
+  })
+  bridge.showError('E1', () => {
+    events.push('E1:async-reject')
+    return Promise.reject(new Error('err-async-boom'))
+  })
+  bridge.showError('E2', () => events.push('E2:close'))
+
+  // Mismatched kind / options / onClose are safe no-ops returning false.
+  assert.equal(bridge.replayActiveModal('confirm', modals[0].opts), false)
+  assert.equal(bridge.replayActiveModal('alert', { getTitle: () => 'other', getContent: () => 'x' }), false)
+  assert.equal(bridge.replayActiveError(() => {}), false)
+  bridge.settleActiveModalFallback('confirm', modals[0].opts, err => cbErrors.push(err))
+  bridge.settleActiveErrorFallback(() => {}, err => cbErrors.push(err))
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, 'alert')
+  assert.equal(bridge.getDialogQueueSnapshot().hasActiveError, true)
+
+  // Replaying after handler removal settles via fallback, pumps queued entry, and returns false.
+  bridge.clearBaseHandler()
+  assert.equal(bridge.replayActiveModal('alert', modals[0].opts), false)
+  assert.equal(bridge.replayActiveError(errors[0].onClose), false)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(events, ['A1:close-throw', 'A2:close', 'E1:async-reject', 'E2:close'])
+
+  // settleActiveModalFallback forwards sync throw and async rejection to onCallbackError and still pumps queued modal.
+  events.length = 0
+  cbErrors.length = 0
+  modals.length = 0
+  errors.length = 0
+  bridge.setBaseHandler({
+    showAlert: opts => modals.push({ kind: 'alert', opts }),
+    showConfirm: opts => modals.push({ kind: 'confirm', opts }),
+    showError: (content, onClose) => errors.push({ content, onClose }),
+  })
+  bridge.showAlert({
+    getTitle: () => 'SyncThrow',
+    getContent: () => 's',
+    callbackOnClose: () => { throw new Error('sync-fb-boom') },
+  })
+  bridge.showAlert({
+    getTitle: () => 'NextAfterSync',
+    getContent: () => 'n',
+    callback: () => events.push('next-after-sync'),
+  })
+  bridge.settleActiveModalFallback('alert', modals[0].opts, err => cbErrors.push(err.message))
+  assert.equal(modals.length, 2)
+  assert.equal(modals[1].opts.getTitle(), 'NextAfterSync')
+  modals[1].opts.callback()
+
+  bridge.showAlert({
+    getTitle: () => 'AsyncReject',
+    getContent: () => 'r',
+    callbackOnClose: () => Promise.reject(new Error('async-fb-boom')),
+  })
+  bridge.showAlert({
+    getTitle: () => 'NextAfterAsync',
+    getContent: () => 'n2',
+    callback: () => events.push('next-after-async'),
+  })
+  bridge.settleActiveModalFallback('alert', modals[2].opts, err => cbErrors.push(err.message))
+  assert.equal(modals.length, 4)
+  assert.equal(modals[3].opts.getTitle(), 'NextAfterAsync')
+  modals[3].opts.callback()
+
+  bridge.showError('ErrReject', () => Promise.reject(new Error('err-fb-reject')))
+  bridge.showError('ErrNext', () => events.push('err-next'))
+  bridge.settleActiveErrorFallback(errors[0].onClose, err => cbErrors.push(err.message))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(errors.length, 2)
+  assert.equal(errors[1].content, 'ErrNext')
+  errors[1].onClose()
+  assert.deepEqual(events, ['next-after-sync', 'next-after-async', 'err-next'])
+  assert.deepEqual(cbErrors.sort(), ['async-fb-boom', 'err-fb-reject', 'sync-fb-boom'])
+
+  // Synchronous throw inside replay handler clears active slot and rethrows so subsequent calls recover.
+  let throwModalReplay = true
+  let throwErrorReplay = true
+  const capturedAfter = []
+  bridge.setBaseHandler({
+    showConfirm: opts => {
+      if (capturedAfter.length === 0) {
+        capturedAfter.push(opts)
+        return
+      }
+      if (throwModalReplay) {
+        throwModalReplay = false
+        throw new Error('replay-modal-boom')
+      }
+      capturedAfter.push(opts)
+    },
+    showError: (content, onClose) => {
+      if (capturedAfter.length === 1) {
+        capturedAfter.push({ content, onClose })
+        return
+      }
+      if (throwErrorReplay) {
+        throwErrorReplay = false
+        throw new Error('replay-error-boom')
+      }
+      capturedAfter.push({ content, onClose })
+    },
+  })
+  bridge.showConfirm({ getContent: () => 'm1', callback: () => {} })
+  bridge.showError('e1', () => {})
+  assert.throws(() => bridge.replayActiveModal('confirm', capturedAfter[0]), /replay-modal-boom/)
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, null)
+  assert.throws(() => bridge.replayActiveError(capturedAfter[1].onClose), /replay-error-boom/)
+  assert.equal(bridge.getDialogQueueSnapshot().hasActiveError, false)
+  bridge.showConfirm({ getContent: () => 'm2', callback: () => {} })
+  bridge.showError('e2', () => {})
+  assert.equal(bridge.getDialogQueueSnapshot().activeModalKind, 'confirm')
+  assert.equal(bridge.getDialogQueueSnapshot().hasActiveError, true)
+})
+
+test('CommonErrorPanel registers touch-mask, Escape close, and close button wiring, and handles omitted callback safely', async () => {
+  const { panel, events } = createPanelHarness('common/view/CommonErrorPanel')
+  const wiring = []
+  panel._setIsTouchMaskEnabled = () => wiring.push('touchMask')
+  panel._setIsCloseOnTouchedMask = () => wiring.push('closeOnMask')
+  panel._enableKeyEscapeToClosePanel = () => wiring.push('escape')
+  panel._setUiListenerArray = arr => wiring.push(`listeners:${arr.length}`)
+  panel.updateOnLoadedSkin()
+  assert.deepEqual(wiring, ['listeners:1', 'touchMask', 'closeOnMask', 'escape'])
+
+  panel.setOpenData({ content: 'no-cb-1' })
+  await panel._doApplyOpenData()
+  assert.doesNotThrow(() => panel._onTouchedBtnClose())
+  await panel._onClosed()
+
+  panel.setOpenData({ content: 'no-cb-2' })
+  await panel._doApplyOpenData()
+  await panel._onClosed()
+
+  panel.setOpenData({ content: 'no-cb-a' })
+  await panel._doApplyOpenData()
+  panel.setOpenData({ content: 'no-cb-b' })
+  await panel._doApplyOpenData()
+  await panel._onClosed()
+  assert.equal(events.filter(e => e === 'closePanel').length, 1)
+})
+
+test('AST guard: AppUiBridge.ts runtime imports from ../internal.ts stay restricted to AppSessions_BlockStore', () => {
+  const source = readFileSync(new URL('../src/uiBridges/AppUiBridge.ts', import.meta.url), 'utf8')
+  const sf = ts.createSourceFile('AppUiBridge.ts', source, ts.ScriptTarget.Latest, true)
+  const runtimeImports = []
+
+  for (const stmt of sf.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) {
+      continue
+    }
+    if (stmt.moduleSpecifier.text !== '../internal.ts') {
+      continue
+    }
+    const clause = stmt.importClause
+    if (!clause || clause.isTypeOnly) {
+      continue
+    }
+    if (clause.name) {
+      runtimeImports.push(clause.name.text)
+    }
+    if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+      runtimeImports.push(clause.namedBindings.name.text)
+    }
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      for (const el of clause.namedBindings.elements) {
+        if (!el.isTypeOnly) {
+          runtimeImports.push(el.propertyName ? el.propertyName.text : el.name.text)
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(runtimeImports, ['AppSessions_BlockStore'])
 })

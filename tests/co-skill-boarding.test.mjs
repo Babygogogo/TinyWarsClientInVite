@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
@@ -219,7 +220,7 @@ test('unit boarding uses destination, weather and ordered first-match flags befo
 test('all migrated versions retain global boarding even before a CO is deployed', async () => {
   const { FullConfig, GridIndex, board } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const skills = raw.getCoSkill()
     const byId = new Map(skills.map(s => [s.getSkillId(), s]))
     const effects = skills.map(s => s.getPersistent()?.getSelfUnitCommonAttributes()).filter(s => s?.getCoBoardingPermissions())

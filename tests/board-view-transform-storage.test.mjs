@@ -40,7 +40,7 @@ function loadSource(filename, internal, { windowObj = {}, protoStub = {} } = {})
         exports: {},
         window: windowObj,
         require(specifier) {
-            if (/\/internal(?:\.ts)?$/.test(specifier)) {
+            if (/\/internal(?:Board)?(?:\.ts)?$/.test(specifier)) {
                 return internal;
             }
             if (/\/proto\//.test(specifier)) {
@@ -141,6 +141,10 @@ function createRuntime({ failLocalStorage = false } = {}) {
         Lang_Utils: {},
         Lang_TextType: {},
         Stages_Constants: {},
+        Stages_BoardRuntime: {
+            asConcreteFieldView: v => v,
+            asConcreteWeatherView: v => v,
+        },
         Stages_StageManager: {
             getStage: () => ({ stageWidth: 960, stageHeight: 540 }),
         },
@@ -201,6 +205,7 @@ function createRuntime({ failLocalStorage = false } = {}) {
 
     internal.Geometries_Constants = loadSource("geometries/Constants.ts", internal, { windowObj, protoStub });
     internal.Geometries_Utils_BoardViewTransform = loadSource("geometries/utils/BoardViewTransform.ts", internal, { windowObj, protoStub });
+    internal.Helpers_AppEnv = loadSource("helpers/AppEnv.ts", internal, { windowObj, protoStub });
     internal.LocalData_Utils = loadSource("localData/Utils.ts", internal, { windowObj, protoStub });
     internal.Egret_LocalStorage = loadSource("egret/LocalStorage.ts", internal, { windowObj, protoStub });
     internal.LocalData_Storage = loadSource("localData/Storage.ts", internal, { windowObj, protoStub });
@@ -420,20 +425,34 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
             if (data == null) slotStore.delete(key);
             else slotStore.set(key, data);
         },
+        setDataBatch: async () => {},
     };
     internal.AppSessions_DomainReadModelRegistry = {
         registerReadResource: () => () => {},
-        registerBarrierAccessor: () => () => {},
     };
     internal.AuxiliaryTypes_CachedDataAccessor = {
         CachedDataAccessor: class {
             setData() {}
             getData() { return Promise.resolve(new Map()); }
-            updateOnRequestFailed() {}
             invalidate() {}
             invalidateAll() {}
             abortPending() {}
         },
+    };
+    internal.AuxiliaryTypes_ChunkSync = {
+        createChunkSyncRunner: () => ({
+            progressStore: Object.freeze({
+                getSnapshot: () => ({ status: "idle", totalCount: 0, completedCount: 0, currentBatch: 0, totalBatches: 0, retryCount: 0, lastErrorCode: null, generation: 0 }),
+                subscribe: () => () => {},
+            }),
+            beginGeneration: () => ({ generation: 1, isCurrent: () => true }),
+            run: async (params) => {
+                params.onComplete?.();
+                return { ok: true };
+            },
+            abort: () => {},
+            reset: () => {},
+        }),
     };
     internal.AuxiliaryTypes_ReadResource = {
         createMemoryReadResource: () => ({
@@ -447,7 +466,6 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
                 invalidateAll: () => {},
             },
             setData: () => {},
-            updateOnRequestFailed: () => {},
             abortPending: () => {},
             clearMemory: () => {},
             hasKey: () => false,
@@ -465,7 +483,6 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
             },
             setData: () => {},
             setDataAndPersist: (key, data) => options.writeLocal(key, data),
-            updateOnRequestFailed: () => {},
             abortPending: () => {},
             clearMemory: () => {},
             hasKey: () => false,

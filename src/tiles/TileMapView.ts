@@ -25,12 +25,13 @@ import {
     ReplayWar_Model_RwWar,
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
+    Stages_BoardRuntime,
     Tween_Executor,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
     Users_Model,
     Visibilities_Utils,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 import type { GridIdAndMarkTypeId } from "../proto/schema/CommonProto/Structure/GridIdAndMarkTypeId.ts";
 
@@ -105,7 +106,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
             highlightLayer.removeUiChildren();
 
             for (const tile of tileMap.getAllTiles()) {
-                const view  = Helpers_Misc.getExisted(tile.getView());
+                const view  = Stages_BoardRuntime.asConcreteTileView(Helpers_Misc.getExisted(tile.getView()));
                 const x     = getGridWidth() * tile.getGridX();
                 const y     = getGridHeight() * (tile.getGridY() + 1);
                 tileViewArray.push(view);

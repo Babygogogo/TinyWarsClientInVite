@@ -11,7 +11,7 @@ import {
     type Lang_TextType,
     type Ui_Interfaces_IUiLabel,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 // const textField = new egret.TextField();
 // textField.text;

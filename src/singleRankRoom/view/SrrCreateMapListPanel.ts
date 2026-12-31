@@ -16,6 +16,7 @@ import {
     Tween_Executor,
     SinglePlayerMode_Model_SpmModel,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Helpers_Misc,
     Lang_Utils,
     GameConfigs_Provider,
@@ -96,10 +97,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",    callback : this._onNotifyLanguageChanged },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listMap.setItemRendererClass(MapNameRenderer);
@@ -149,7 +146,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonMapFilterPanel, {
             mapFilter         : this._mapFilter,
             callbackOnConfirm : mapFilter => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateMapListPanel, {
+                Helpers_GameFlow.replaceCreateMapList("Srr", {
                     mapFilter            : mapFilter,
                     mapSorter            : _mapSorter,
                     usePreviousFilter    : false,
@@ -163,7 +160,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseMapSorterPanel, {
             currentSorter     : _mapSorter,
             callbackOnConfirm : (mapSorter: AuxiliaryTypes_AuxiliaryTypes.MapSorter) => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateMapListPanel, {
+                Helpers_GameFlow.replaceCreateMapList("Srr", {
                     mapFilter            : null,
                     mapSorter            : mapSorter,
                     usePreviousFilter    : true,
@@ -174,25 +171,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {
         const selectedNormalMapId = this._listMap.getFirstSelectedData()?.normalMapId;
         if (selectedNormalMapId != null) {
-            this.closePanel();
-
             const warCreator = new SingleRankRoom_Model_SrrWarCreator.SrrWarCreator(
                 await GameConfigs_Provider.getLatestGameConfig(),
                 Helpers_Misc.getExisted(await NormalMap_Model_NormalMapModel.getRawData(selectedNormalMapId)),
                 await SinglePlayerMode_Model_SpmModel.getAvailableSlotIndex(),
             );
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateSettingsPanel, {
-                warCreator : warCreator,
-            });
+            Helpers_GameFlow.openCreateSettings("Srr", warCreator);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateQuickSettingsPanel, {
                 warCreator : warCreator,
             });
@@ -209,13 +199,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _onTouchedBtnSwitch(): Promise<void> {
         FloatText.showLang(Lang_TextType.TextType.A0939);
 
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ScrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.replaceCreateMapList("Scr");
     }
 
     private async _onTouchedBtnPrevPage(): Promise<void> {

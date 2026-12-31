@@ -15,6 +15,7 @@ import {
     type Notifications_Mapping,
     type Notifications_Types,
     ReplayWar_Model_RwWarBase,
+    Stages_BoardRuntime,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
     type Ui_Interfaces_IUiContainer,
@@ -23,7 +24,7 @@ import {
     type Units_Unit,
     Units_UnitView,
     Units_UnitViewPool,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 const getGridWidth                          = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
 const getGridHeight                         = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
@@ -991,7 +992,10 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _getVisualGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): AuxiliaryTypes_GridIndex.GridIndex {
         const actionPlanner = this._getActionPlanner();
-        return actionPlanner?.getWar().getView()?.getVisualGridIndex(gridIndex, actionPlanner.getMapSize()) ?? gridIndex;
+        const warView       = actionPlanner?.getWar().getView();
+        return (actionPlanner && warView)
+            ? Stages_BoardRuntime.asConcreteWarView(warView).getVisualGridIndex(gridIndex, actionPlanner.getMapSize())
+            : gridIndex;
     }
     private _repositionOverlayGrid(images: Ui_Interfaces_IUiImage.IUiImage[][] | undefined): void {
         if (images == null) {

@@ -20,6 +20,7 @@ import {
     Tween_Executor,
     NormalMap_Model_NormalMapModel,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Helpers_Misc,
     Lang_Utils,
     GameConfigs_Provider,
@@ -91,10 +92,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnNextStep,    callback : this._onTouchedBtnNextStep },
             { ui : this._btnSearch,      callback : this._onTouchedBtnSearch },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listRoom.setItemRendererClass(RoomRenderer);
@@ -148,8 +145,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgMcrJoinRoom(payload: Notifications_Mapping.Mapping["MsgMcrJoinRoom"]): void {
         const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrRoomInfoPanel, { roomId });
+        Helpers_GameFlow.gotoRoomInfo("Mcr", roomId);
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
     private _onNotifyMsgMcrGetRoomStaticInfo(data: Notifications_Mapping.Mapping["MsgMcrGetRoomStaticInfo"]): void {
@@ -166,8 +162,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgCcrJoinRoom(payload: Notifications_Mapping.Mapping["MsgCcrJoinRoom"]): void {
         const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrRoomInfoPanel, { roomId });
+        Helpers_GameFlow.gotoRoomInfo("Ccr", roomId);
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
     private _onNotifyMsgCcrGetRoomStaticInfo(data: Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]): void {
@@ -184,8 +179,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgMfrJoinRoom(payload: Notifications_Mapping.Mapping["MsgMfrJoinRoom"]): void {
         const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrRoomInfoPanel, { roomId });
+        Helpers_GameFlow.gotoRoomInfo("Mfr", roomId);
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
     private _onNotifyMsgMfrGetRoomStaticInfo(data: Notifications_Mapping.Mapping["MsgMfrGetRoomStaticInfo"]): void {
@@ -200,18 +194,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        const roomType = this.getOpenData()?.preferredRoomType;
-        this.closePanel();
-        if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrMainMenuPanel, void 0);
-        } else if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrMainMenuPanel, void 0);
-        } else {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
-        }
-
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {
@@ -327,10 +310,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             roomFilter        : openData.filter,
             isMapNameEnabled  : true,
             callbackOnConfirm : roomFilter => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwJoinRoomListPanel, {
-                    preferredRoomType : openData.preferredRoomType,
-                    filter            : roomFilter,
-                });
+                const preferredRoomType = openData.preferredRoomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr
+                    ? "Ccr"
+                    : (openData.preferredRoomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr ? "Mfr" : "Mcr");
+                Helpers_GameFlow.replaceMpwJoinRoomList(preferredRoomType, roomFilter);
             },
         });
     }

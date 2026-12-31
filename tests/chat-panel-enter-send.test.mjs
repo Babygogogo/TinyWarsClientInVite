@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import ts from 'typescript'
 
 const panelSourcePath = new URL('../src/chat/view/ChatPanel.ts', import.meta.url)
+const chatUtilsSourcePath = new URL('../src/chat/Utils.ts', import.meta.url)
 
 function createHarness() {
   const source = readFileSync(panelSourcePath, 'utf8')
@@ -16,11 +17,14 @@ function createHarness() {
   }).outputText
 
   const sentMessages = []
+  const getAllMessagesCalls = []
   const floatTexts = []
   let registeredInputListeners = null
   let registeredKeyboardListener = null
   let isShowingCloseAnimation = false
   let isKeyboardBlocked = false
+  let serverTimestamp = 100
+  let nextReqAllMessagesTimestamp = 0
 
   const KeyCode = {
     Enter: 'Enter',
@@ -61,7 +65,14 @@ function createHarness() {
 
   const internal = {
     AuxiliaryTypes_ChatToTarget: { ChatToTarget: FakeChatToTarget },
-    Chat_Provider: {},
+    Chat_Provider: {
+      getTimestampForNextReqAllMessages() {
+        return nextReqAllMessagesTimestamp
+      },
+      setTimestampForNextReqAllMessages(timestamp) {
+        nextReqAllMessagesTimestamp = timestamp
+      },
+    },
     Chat_Constants: {
       Common: { MaxMessageLength: 200 },
       MainCategoryId: { PublicChannel: 1 },
@@ -72,6 +83,9 @@ function createHarness() {
     Chat_Gateway: {
       reqChatAddMessage(content, toCategory, toTarget) {
         sentMessages.push({ content, toCategory, toTarget })
+      },
+      reqGetAllMessages(options) {
+        getAllMessagesCalls.push(options)
       },
     },
     FloatText: {
@@ -86,7 +100,14 @@ function createHarness() {
       },
     },
     Keyboard_KbTypes: { KeyCode },
-    Lang_Utils: {},
+    Lang_Utils: {
+      getText(textType) {
+        return String(textType)
+      },
+      getFormattedText(textType, ...args) {
+        return `${textType}:${args.join(',')}`
+      },
+    },
     GamePanels_Dict: {},
     Helpers_Misc: {},
     Helpers_ImageSource: {},
@@ -95,7 +116,11 @@ function createHarness() {
     MultiCustomRoom_Model_McrModel: {},
     MultiFreeRoom_Model_MfrModel: {},
     Helpers_GameFlow: {},
-    Timer_TimerModel: {},
+    Timer_TimerModel: {
+      getServerTimestamp() {
+        return serverTimestamp
+      },
+    },
     Lang_Constants: {},
     Lang_TextType: {
       TextType: {
@@ -104,6 +129,7 @@ function createHarness() {
         B0375: 'B0375',
         B0381: 'B0381',
         B0383: 'B0383',
+        F0026: 'F0026',
       },
     },
     GamePanels_Manager: {},
@@ -126,6 +152,24 @@ function createHarness() {
     },
     WarTypes_Constants: {},
   }
+
+  const chatUtilsCompiled = ts.transpileModule(readFileSync(chatUtilsSourcePath, 'utf8'), {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.CommonJS,
+    },
+  }).outputText
+  const chatUtilsCtx = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) {
+        return internal
+      }
+      throw new Error(`Unexpected require in Chat_Utils: ${specifier}`)
+    },
+  }
+  vm.runInNewContext(chatUtilsCompiled, chatUtilsCtx)
+  internal.Chat_Utils = chatUtilsCtx.exports
 
   const ctx = {
     exports: {},
@@ -198,6 +242,7 @@ function createHarness() {
     panel,
     KeyCode,
     sentMessages,
+    getAllMessagesCalls,
     floatTexts,
     inputState,
     getRegisteredInputListeners: () => registeredInputListeners,
@@ -205,6 +250,7 @@ function createHarness() {
     setIsShowingCloseAnimation(v) { isShowingCloseAnimation = v },
     setIsKeyboardBlocked(v) { isKeyboardBlocked = v },
     setSelectedTarget(target) { selectedTarget = target },
+    setServerTimestamp(timestamp) { serverTimestamp = timestamp },
     dispatchInputKeyDown,
   }
 }
@@ -311,4 +357,42 @@ test('Non-focused _onKeyboard still sends on Enter without modifiers and skips S
   assert.deepEqual(harness.sentMessages, [
     { content: 'via keyboard', toCategory: 1, toTarget: 100 },
   ])
+})
+
+test('ChatPanel._onTouchedBtnRefresh calls reqGetAllMessages({ forceFull: true }) with 30s cooldown', () => {
+  const harness = createHarness()
+  harness.setServerTimestamp(100)
+
+  const plainCalls = () => harness.getAllMessagesCalls.map(v => ({ ...v }))
+  harness.panel._onTouchedBtnRefresh()
+  assert.deepEqual(plainCalls(), [{ forceFull: true }])
+  assert.deepEqual(harness.floatTexts, [])
+
+  // Within 30s cooldown -> shows F0026 warning and does not fire another request.
+  harness.setServerTimestamp(112)
+  harness.panel._onTouchedBtnRefresh()
+  assert.equal(harness.getAllMessagesCalls.length, 1)
+  assert.deepEqual(harness.floatTexts, ['F0026:18'])
+
+  // Once cooldown expires -> sends forceFull again.
+  harness.setServerTimestamp(130)
+  harness.panel._onTouchedBtnRefresh()
+  assert.deepEqual(plainCalls(), [{ forceFull: true }, { forceFull: true }])
+})
+
+test('ChatPanel._onTouchedBtnSend normalizes CRLF/LF newlines via Chat_Utils and shows B0375 when over MaxMessageLength', () => {
+  const harness = createHarness()
+  harness.setSelectedTarget({ toCategory: 1, toTarget: 77 })
+
+  harness.inputState.text = '  hello\r\nworld\n!  '
+  harness.panel._onTouchedBtnSend()
+  assert.deepEqual(harness.sentMessages, [
+    { content: 'hello world !', toCategory: 1, toTarget: 77 },
+  ])
+  assert.deepEqual(harness.floatTexts, [])
+
+  harness.inputState.text = 'x'.repeat(201)
+  harness.panel._onTouchedBtnSend()
+  assert.equal(harness.sentMessages.length, 1)
+  assert.deepEqual(harness.floatTexts, ['B0375'])
 })

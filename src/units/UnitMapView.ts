@@ -6,15 +6,17 @@ import {
     type Notifications_Types,
     ReplayWar_Model_RwWar,
     ReplayWar_Model_RwWarBase,
+    Stages_BoardRuntime,
     Ui_Components_UiContainer,
     type Ui_Interfaces_IUiContainer,
+    type UiBridges_BoardViewFactory,
     Units_Constants,
     type Units_UnitMap,
     type Units_UnitView,
     Users_Model,
     Utils_ClientErrorCode,
     Visibilities_Utils,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     private readonly _layerForNaval     = new Ui_Components_UiContainer.UiContainer();
@@ -77,22 +79,24 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Other public functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    public addUnitView(view: Units_UnitView.UnitView, needResetZOrder: boolean): void {
-        const viewData = view.getViewData();
+    public addUnitView(view: UiBridges_BoardViewFactory.IBoardUnitView, needResetZOrder: boolean): void {
+        const concreteView  = Stages_BoardRuntime.asConcreteUnitView(view);
+        const viewData      = concreteView.getViewData();
         if (viewData.isLoadedByUnit) {
-            view.setIsVisible(false);
+            concreteView.setIsVisible(false);
         }
 
         const layer = this._getLayerByUnitType(viewData.unitTypeId);
-        layer.addUiChild(view);
+        layer.addUiChild(concreteView);
 
         if (needResetZOrder) {
             this._resetZOrderForLayer(layer);
         }
     }
 
-    public deleteUnitView(view: Units_UnitView.UnitView): void {
-        view.getParent()?.removeChild(view);
+    public deleteUnitView(view: UiBridges_BoardViewFactory.IBoardUnitView): void {
+        const concreteView = Stages_BoardRuntime.asConcreteUnitView(view);
+        concreteView.getParent()?.removeChild(concreteView);
     }
 
     public resetZOrder(unitType: number): void {

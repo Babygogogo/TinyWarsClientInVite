@@ -21,6 +21,7 @@ import { MsgAtSetRegistrationDuration as $Message$CommonProto$NetMessage$MsgAtSe
 import { MsgAtrDeleteRoomByServer as $Message$CommonProto$NetMessage$MsgAtrDeleteRoomByServer, type MsgAtrDeleteRoomByServerJson as $Json$CommonProto$NetMessage$MsgAtrDeleteRoomByServer } from "./MsgAtrDeleteRoomByServer.js";
 import { MsgAtrGetJoinedRoomIdArray as $Message$CommonProto$NetMessage$MsgAtrGetJoinedRoomIdArray, type MsgAtrGetJoinedRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgAtrGetJoinedRoomIdArray } from "./MsgAtrGetJoinedRoomIdArray.js";
 import { MsgAtrGetRoomPublicInfo as $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfo, type MsgAtrGetRoomPublicInfoJson as $Json$CommonProto$NetMessage$MsgAtrGetRoomPublicInfo } from "./MsgAtrGetRoomPublicInfo.js";
+import { MsgAtrGetRoomPublicInfoArray as $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray, type MsgAtrGetRoomPublicInfoArrayJson as $Json$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray } from "./MsgAtrGetRoomPublicInfoArray.js";
 import { MsgAtrSetBannedCoIdArray as $Message$CommonProto$NetMessage$MsgAtrSetBannedCoIdArray, type MsgAtrSetBannedCoIdArrayJson as $Json$CommonProto$NetMessage$MsgAtrSetBannedCoIdArray } from "./MsgAtrSetBannedCoIdArray.js";
 import { MsgAtrSetSelfSettings as $Message$CommonProto$NetMessage$MsgAtrSetSelfSettings, type MsgAtrSetSelfSettingsJson as $Json$CommonProto$NetMessage$MsgAtrSetSelfSettings } from "./MsgAtrSetSelfSettings.js";
 import { MsgBroadcastAddMessage as $Message$CommonProto$NetMessage$MsgBroadcastAddMessage, type MsgBroadcastAddMessageJson as $Json$CommonProto$NetMessage$MsgBroadcastAddMessage } from "./MsgBroadcastAddMessage.js";
@@ -28,9 +29,11 @@ import { MsgBroadcastDeleteMessage as $Message$CommonProto$NetMessage$MsgBroadca
 import { MsgBroadcastDoBroadcast as $Message$CommonProto$NetMessage$MsgBroadcastDoBroadcast, type MsgBroadcastDoBroadcastJson as $Json$CommonProto$NetMessage$MsgBroadcastDoBroadcast } from "./MsgBroadcastDoBroadcast.js";
 import { MsgBroadcastGetAllMessageIdArray as $Message$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray, type MsgBroadcastGetAllMessageIdArrayJson as $Json$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray } from "./MsgBroadcastGetAllMessageIdArray.js";
 import { MsgBroadcastGetMessageData as $Message$CommonProto$NetMessage$MsgBroadcastGetMessageData, type MsgBroadcastGetMessageDataJson as $Json$CommonProto$NetMessage$MsgBroadcastGetMessageData } from "./MsgBroadcastGetMessageData.js";
+import { MsgBroadcastGetMessageDataArray as $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray, type MsgBroadcastGetMessageDataArrayJson as $Json$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray } from "./MsgBroadcastGetMessageDataArray.js";
 import { MsgCampaignCreateWar as $Message$CommonProto$NetMessage$MsgCampaignCreateWar, type MsgCampaignCreateWarJson as $Json$CommonProto$NetMessage$MsgCampaignCreateWar } from "./MsgCampaignCreateWar.js";
 import { MsgCampaignGetAllMapTimestampArray as $Message$CommonProto$NetMessage$MsgCampaignGetAllMapTimestampArray, type MsgCampaignGetAllMapTimestampArrayJson as $Json$CommonProto$NetMessage$MsgCampaignGetAllMapTimestampArray } from "./MsgCampaignGetAllMapTimestampArray.js";
 import { MsgCampaignGetCampaignInfo as $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfo, type MsgCampaignGetCampaignInfoJson as $Json$CommonProto$NetMessage$MsgCampaignGetCampaignInfo } from "./MsgCampaignGetCampaignInfo.js";
+import { MsgCampaignGetCampaignInfoArray as $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray, type MsgCampaignGetCampaignInfoArrayJson as $Json$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray } from "./MsgCampaignGetCampaignInfoArray.js";
 import { MsgCampaignGetCampaignLeaderboard as $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard, type MsgCampaignGetCampaignLeaderboardJson as $Json$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard } from "./MsgCampaignGetCampaignLeaderboard.js";
 import { MsgCampaignGetCampaignMapLeaderboard as $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard, type MsgCampaignGetCampaignMapLeaderboardJson as $Json$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard } from "./MsgCampaignGetCampaignMapLeaderboard.js";
 import { MsgCampaignGetEnabledCampaignIdArray as $Message$CommonProto$NetMessage$MsgCampaignGetEnabledCampaignIdArray, type MsgCampaignGetEnabledCampaignIdArrayJson as $Json$CommonProto$NetMessage$MsgCampaignGetEnabledCampaignIdArray } from "./MsgCampaignGetEnabledCampaignIdArray.js";
@@ -48,7 +51,9 @@ import { MsgCcrExitRoom as $Message$CommonProto$NetMessage$MsgCcrExitRoom, type 
 import { MsgCcrGetJoinableRoomIdArray as $Message$CommonProto$NetMessage$MsgCcrGetJoinableRoomIdArray, type MsgCcrGetJoinableRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgCcrGetJoinableRoomIdArray } from "./MsgCcrGetJoinableRoomIdArray.js";
 import { MsgCcrGetJoinedRoomIdArray as $Message$CommonProto$NetMessage$MsgCcrGetJoinedRoomIdArray, type MsgCcrGetJoinedRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgCcrGetJoinedRoomIdArray } from "./MsgCcrGetJoinedRoomIdArray.js";
 import { MsgCcrGetRoomPlayerInfo as $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfo, type MsgCcrGetRoomPlayerInfoJson as $Json$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfo } from "./MsgCcrGetRoomPlayerInfo.js";
+import { MsgCcrGetRoomPlayerInfoArray as $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray, type MsgCcrGetRoomPlayerInfoArrayJson as $Json$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray } from "./MsgCcrGetRoomPlayerInfoArray.js";
 import { MsgCcrGetRoomStaticInfo as $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfo, type MsgCcrGetRoomStaticInfoJson as $Json$CommonProto$NetMessage$MsgCcrGetRoomStaticInfo } from "./MsgCcrGetRoomStaticInfo.js";
+import { MsgCcrGetRoomStaticInfoArray as $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray, type MsgCcrGetRoomStaticInfoArrayJson as $Json$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray } from "./MsgCcrGetRoomStaticInfoArray.js";
 import { MsgCcrInvite as $Message$CommonProto$NetMessage$MsgCcrInvite, type MsgCcrInviteJson as $Json$CommonProto$NetMessage$MsgCcrInvite } from "./MsgCcrInvite.js";
 import { MsgCcrJoinRoom as $Message$CommonProto$NetMessage$MsgCcrJoinRoom, type MsgCcrJoinRoomJson as $Json$CommonProto$NetMessage$MsgCcrJoinRoom } from "./MsgCcrJoinRoom.js";
 import { MsgCcrSetDummySettings as $Message$CommonProto$NetMessage$MsgCcrSetDummySettings, type MsgCcrSetDummySettingsJson as $Json$CommonProto$NetMessage$MsgCcrSetDummySettings } from "./MsgCcrSetDummySettings.js";
@@ -90,14 +95,16 @@ import { MsgGmDeleteMcrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMcrRoo
 import { MsgGmDeleteMfrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMfrRoom, type MsgGmDeleteMfrRoomJson as $Json$CommonProto$NetMessage$MsgGmDeleteMfrRoom } from "./MsgGmDeleteMfrRoom.js";
 import { MsgGmDeleteMmrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom, type MsgGmDeleteMmrRoomJson as $Json$CommonProto$NetMessage$MsgGmDeleteMmrRoom } from "./MsgGmDeleteMmrRoom.js";
 import { MsgGmDeleteMrrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom, type MsgGmDeleteMrrRoomJson as $Json$CommonProto$NetMessage$MsgGmDeleteMrrRoom } from "./MsgGmDeleteMrrRoom.js";
-import { MsgGmDeleteSpmAllScoreAndReplay as $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay, type MsgGmDeleteSpmAllScoreAndReplayJson as $Json$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay } from "./MsgGmDeleteSpmAllScoreAndReplay.js";
 import { MsgGmGenerateReplayStatistics as $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics, type MsgGmGenerateReplayStatisticsJson as $Json$CommonProto$NetMessage$MsgGmGenerateReplayStatistics } from "./MsgGmGenerateReplayStatistics.js";
 import { MsgGmSetUserPassword as $Message$CommonProto$NetMessage$MsgGmSetUserPassword, type MsgGmSetUserPasswordJson as $Json$CommonProto$NetMessage$MsgGmSetUserPassword } from "./MsgGmSetUserPassword.js";
 import { MsgGmSetUserPrivilege as $Message$CommonProto$NetMessage$MsgGmSetUserPrivilege, type MsgGmSetUserPrivilegeJson as $Json$CommonProto$NetMessage$MsgGmSetUserPrivilege } from "./MsgGmSetUserPrivilege.js";
 import { MsgGmUpdateReplayInfo as $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo, type MsgGmUpdateReplayInfoJson as $Json$CommonProto$NetMessage$MsgGmUpdateReplayInfo } from "./MsgGmUpdateReplayInfo.js";
 import { MsgLbMrwGetRankIndex as $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex, type MsgLbMrwGetRankIndexJson as $Json$CommonProto$NetMessage$MsgLbMrwGetRankIndex } from "./MsgLbMrwGetRankIndex.js";
+import { MsgLbMrwGetRankIndexArray as $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray, type MsgLbMrwGetRankIndexArrayJson as $Json$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray } from "./MsgLbMrwGetRankIndexArray.js";
 import { MsgLbSpmOverallGetRankInfo as $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo, type MsgLbSpmOverallGetRankInfoJson as $Json$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo } from "./MsgLbSpmOverallGetRankInfo.js";
+import { MsgLbSpmOverallGetRankInfoArray as $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray, type MsgLbSpmOverallGetRankInfoArrayJson as $Json$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray } from "./MsgLbSpmOverallGetRankInfoArray.js";
 import { MsgLbSpmOverallGetTopDataArray as $Message$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray, type MsgLbSpmOverallGetTopDataArrayJson as $Json$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray } from "./MsgLbSpmOverallGetTopDataArray.js";
+import { MsgLobbyGetBadgeSummary as $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary, type MsgLobbyGetBadgeSummaryJson as $Json$CommonProto$NetMessage$MsgLobbyGetBadgeSummary } from "./MsgLobbyGetBadgeSummary.js";
 import { MsgMailDeleteMail as $Message$CommonProto$NetMessage$MsgMailDeleteMail, type MsgMailDeleteMailJson as $Json$CommonProto$NetMessage$MsgMailDeleteMail } from "./MsgMailDeleteMail.js";
 import { MsgMailGetAllMailArray as $Message$CommonProto$NetMessage$MsgMailGetAllMailArray, type MsgMailGetAllMailArrayJson as $Json$CommonProto$NetMessage$MsgMailGetAllMailArray } from "./MsgMailGetAllMailArray.js";
 import { MsgMailGetMail as $Message$CommonProto$NetMessage$MsgMailGetMail, type MsgMailGetMailJson as $Json$CommonProto$NetMessage$MsgMailGetMail } from "./MsgMailGetMail.js";
@@ -112,7 +119,9 @@ import { MsgMcrExitRoom as $Message$CommonProto$NetMessage$MsgMcrExitRoom, type 
 import { MsgMcrGetJoinableRoomIdArray as $Message$CommonProto$NetMessage$MsgMcrGetJoinableRoomIdArray, type MsgMcrGetJoinableRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgMcrGetJoinableRoomIdArray } from "./MsgMcrGetJoinableRoomIdArray.js";
 import { MsgMcrGetJoinedRoomIdArray as $Message$CommonProto$NetMessage$MsgMcrGetJoinedRoomIdArray, type MsgMcrGetJoinedRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgMcrGetJoinedRoomIdArray } from "./MsgMcrGetJoinedRoomIdArray.js";
 import { MsgMcrGetRoomPlayerInfo as $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfo, type MsgMcrGetRoomPlayerInfoJson as $Json$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfo } from "./MsgMcrGetRoomPlayerInfo.js";
+import { MsgMcrGetRoomPlayerInfoArray as $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray, type MsgMcrGetRoomPlayerInfoArrayJson as $Json$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray } from "./MsgMcrGetRoomPlayerInfoArray.js";
 import { MsgMcrGetRoomStaticInfo as $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfo, type MsgMcrGetRoomStaticInfoJson as $Json$CommonProto$NetMessage$MsgMcrGetRoomStaticInfo } from "./MsgMcrGetRoomStaticInfo.js";
+import { MsgMcrGetRoomStaticInfoArray as $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray, type MsgMcrGetRoomStaticInfoArrayJson as $Json$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray } from "./MsgMcrGetRoomStaticInfoArray.js";
 import { MsgMcrInvite as $Message$CommonProto$NetMessage$MsgMcrInvite, type MsgMcrInviteJson as $Json$CommonProto$NetMessage$MsgMcrInvite } from "./MsgMcrInvite.js";
 import { MsgMcrJoinRoom as $Message$CommonProto$NetMessage$MsgMcrJoinRoom, type MsgMcrJoinRoomJson as $Json$CommonProto$NetMessage$MsgMcrJoinRoom } from "./MsgMcrJoinRoom.js";
 import { MsgMcrSetDummySettings as $Message$CommonProto$NetMessage$MsgMcrSetDummySettings, type MsgMcrSetDummySettingsJson as $Json$CommonProto$NetMessage$MsgMcrSetDummySettings } from "./MsgMcrSetDummySettings.js";
@@ -133,7 +142,9 @@ import { MsgMfrExitRoom as $Message$CommonProto$NetMessage$MsgMfrExitRoom, type 
 import { MsgMfrGetJoinableRoomIdArray as $Message$CommonProto$NetMessage$MsgMfrGetJoinableRoomIdArray, type MsgMfrGetJoinableRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgMfrGetJoinableRoomIdArray } from "./MsgMfrGetJoinableRoomIdArray.js";
 import { MsgMfrGetJoinedRoomIdArray as $Message$CommonProto$NetMessage$MsgMfrGetJoinedRoomIdArray, type MsgMfrGetJoinedRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgMfrGetJoinedRoomIdArray } from "./MsgMfrGetJoinedRoomIdArray.js";
 import { MsgMfrGetRoomPlayerInfo as $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfo, type MsgMfrGetRoomPlayerInfoJson as $Json$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfo } from "./MsgMfrGetRoomPlayerInfo.js";
+import { MsgMfrGetRoomPlayerInfoArray as $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray, type MsgMfrGetRoomPlayerInfoArrayJson as $Json$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray } from "./MsgMfrGetRoomPlayerInfoArray.js";
 import { MsgMfrGetRoomStaticInfo as $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfo, type MsgMfrGetRoomStaticInfoJson as $Json$CommonProto$NetMessage$MsgMfrGetRoomStaticInfo } from "./MsgMfrGetRoomStaticInfo.js";
+import { MsgMfrGetRoomStaticInfoArray as $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray, type MsgMfrGetRoomStaticInfoArrayJson as $Json$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray } from "./MsgMfrGetRoomStaticInfoArray.js";
 import { MsgMfrInvite as $Message$CommonProto$NetMessage$MsgMfrInvite, type MsgMfrInviteJson as $Json$CommonProto$NetMessage$MsgMfrInvite } from "./MsgMfrInvite.js";
 import { MsgMfrJoinRoom as $Message$CommonProto$NetMessage$MsgMfrJoinRoom, type MsgMfrJoinRoomJson as $Json$CommonProto$NetMessage$MsgMfrJoinRoom } from "./MsgMfrJoinRoom.js";
 import { MsgMfrSetDummySettings as $Message$CommonProto$NetMessage$MsgMfrSetDummySettings, type MsgMfrSetDummySettingsJson as $Json$CommonProto$NetMessage$MsgMfrSetDummySettings } from "./MsgMfrSetDummySettings.js";
@@ -161,6 +172,7 @@ import { MsgMmrGetBootTimerDaysRange as $Message$CommonProto$NetMessage$MsgMmrGe
 import { MsgMmrGetJoinedRoomIdArray as $Message$CommonProto$NetMessage$MsgMmrGetJoinedRoomIdArray, type MsgMmrGetJoinedRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgMmrGetJoinedRoomIdArray } from "./MsgMmrGetJoinedRoomIdArray.js";
 import { MsgMmrGetMaxConcurrentCount as $Message$CommonProto$NetMessage$MsgMmrGetMaxConcurrentCount, type MsgMmrGetMaxConcurrentCountJson as $Json$CommonProto$NetMessage$MsgMmrGetMaxConcurrentCount } from "./MsgMmrGetMaxConcurrentCount.js";
 import { MsgMmrGetRoomPublicInfo as $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfo, type MsgMmrGetRoomPublicInfoJson as $Json$CommonProto$NetMessage$MsgMmrGetRoomPublicInfo } from "./MsgMmrGetRoomPublicInfo.js";
+import { MsgMmrGetRoomPublicInfoArray as $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray, type MsgMmrGetRoomPublicInfoArrayJson as $Json$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray } from "./MsgMmrGetRoomPublicInfoArray.js";
 import { MsgMmrSetBannedCoIdArray as $Message$CommonProto$NetMessage$MsgMmrSetBannedCoIdArray, type MsgMmrSetBannedCoIdArrayJson as $Json$CommonProto$NetMessage$MsgMmrSetBannedCoIdArray } from "./MsgMmrSetBannedCoIdArray.js";
 import { MsgMmrSetBannedNormalMapIdArray as $Message$CommonProto$NetMessage$MsgMmrSetBannedNormalMapIdArray, type MsgMmrSetBannedNormalMapIdArrayJson as $Json$CommonProto$NetMessage$MsgMmrSetBannedNormalMapIdArray } from "./MsgMmrSetBannedNormalMapIdArray.js";
 import { MsgMmrSetBootTimerDaysRange as $Message$CommonProto$NetMessage$MsgMmrSetBootTimerDaysRange, type MsgMmrSetBootTimerDaysRangeJson as $Json$CommonProto$NetMessage$MsgMmrSetBootTimerDaysRange } from "./MsgMmrSetBootTimerDaysRange.js";
@@ -172,8 +184,11 @@ import { MsgMpwCommonGetHalfwayReplayData as $Message$CommonProto$NetMessage$Msg
 import { MsgMpwCommonGetJoinedMpwIdArray as $Message$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray, type MsgMpwCommonGetJoinedMpwIdArrayJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray } from "./MsgMpwCommonGetJoinedMpwIdArray.js";
 import { MsgMpwCommonGetUnitStatistics as $Message$CommonProto$NetMessage$MsgMpwCommonGetUnitStatistics, type MsgMpwCommonGetUnitStatisticsJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetUnitStatistics } from "./MsgMpwCommonGetUnitStatistics.js";
 import { MsgMpwCommonGetWarProgressInfo as $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfo, type MsgMpwCommonGetWarProgressInfoJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfo } from "./MsgMpwCommonGetWarProgressInfo.js";
+import { MsgMpwCommonGetWarProgressInfoArray as $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray, type MsgMpwCommonGetWarProgressInfoArrayJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray } from "./MsgMpwCommonGetWarProgressInfoArray.js";
 import { MsgMpwCommonGetWarSettings as $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettings, type MsgMpwCommonGetWarSettingsJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetWarSettings } from "./MsgMpwCommonGetWarSettings.js";
+import { MsgMpwCommonGetWarSettingsArray as $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray, type MsgMpwCommonGetWarSettingsArrayJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray } from "./MsgMpwCommonGetWarSettingsArray.js";
 import { MsgMpwCommonGetWarTimestamp as $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestamp, type MsgMpwCommonGetWarTimestampJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetWarTimestamp } from "./MsgMpwCommonGetWarTimestamp.js";
+import { MsgMpwCommonGetWarTimestampArray as $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray, type MsgMpwCommonGetWarTimestampArrayJson as $Json$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray } from "./MsgMpwCommonGetWarTimestampArray.js";
 import { MsgMpwCommonHandleBoot as $Message$CommonProto$NetMessage$MsgMpwCommonHandleBoot, type MsgMpwCommonHandleBootJson as $Json$CommonProto$NetMessage$MsgMpwCommonHandleBoot } from "./MsgMpwCommonHandleBoot.js";
 import { MsgMpwCommonMarkGrid as $Message$CommonProto$NetMessage$MsgMpwCommonMarkGrid, type MsgMpwCommonMarkGridJson as $Json$CommonProto$NetMessage$MsgMpwCommonMarkGrid } from "./MsgMpwCommonMarkGrid.js";
 import { MsgMpwCommonSetGridMarkList as $Message$CommonProto$NetMessage$MsgMpwCommonSetGridMarkList, type MsgMpwCommonSetGridMarkListJson as $Json$CommonProto$NetMessage$MsgMpwCommonSetGridMarkList } from "./MsgMpwCommonSetGridMarkList.js";
@@ -183,8 +198,10 @@ import { MsgMpwExecuteWarOperation as $Message$CommonProto$NetMessage$MsgMpwExec
 import { MsgMpwWatchContinueWar as $Message$CommonProto$NetMessage$MsgMpwWatchContinueWar, type MsgMpwWatchContinueWarJson as $Json$CommonProto$NetMessage$MsgMpwWatchContinueWar } from "./MsgMpwWatchContinueWar.js";
 import { MsgMpwWatchDeleteWatcher as $Message$CommonProto$NetMessage$MsgMpwWatchDeleteWatcher, type MsgMpwWatchDeleteWatcherJson as $Json$CommonProto$NetMessage$MsgMpwWatchDeleteWatcher } from "./MsgMpwWatchDeleteWatcher.js";
 import { MsgMpwWatchGetIncomingInfo as $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfo, type MsgMpwWatchGetIncomingInfoJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfo } from "./MsgMpwWatchGetIncomingInfo.js";
+import { MsgMpwWatchGetIncomingInfoArray as $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray, type MsgMpwWatchGetIncomingInfoArrayJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray } from "./MsgMpwWatchGetIncomingInfoArray.js";
 import { MsgMpwWatchGetOngoingWarIdArray as $Message$CommonProto$NetMessage$MsgMpwWatchGetOngoingWarIdArray, type MsgMpwWatchGetOngoingWarIdArrayJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetOngoingWarIdArray } from "./MsgMpwWatchGetOngoingWarIdArray.js";
 import { MsgMpwWatchGetOutgoingInfo as $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo, type MsgMpwWatchGetOutgoingInfoJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo } from "./MsgMpwWatchGetOutgoingInfo.js";
+import { MsgMpwWatchGetOutgoingInfoArray as $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray, type MsgMpwWatchGetOutgoingInfoArrayJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray } from "./MsgMpwWatchGetOutgoingInfoArray.js";
 import { MsgMpwWatchGetRequestableWarIdArray as $Message$CommonProto$NetMessage$MsgMpwWatchGetRequestableWarIdArray, type MsgMpwWatchGetRequestableWarIdArrayJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetRequestableWarIdArray } from "./MsgMpwWatchGetRequestableWarIdArray.js";
 import { MsgMpwWatchGetRequestedWarIdArray as $Message$CommonProto$NetMessage$MsgMpwWatchGetRequestedWarIdArray, type MsgMpwWatchGetRequestedWarIdArrayJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetRequestedWarIdArray } from "./MsgMpwWatchGetRequestedWarIdArray.js";
 import { MsgMpwWatchGetWatchedWarIdArray as $Message$CommonProto$NetMessage$MsgMpwWatchGetWatchedWarIdArray, type MsgMpwWatchGetWatchedWarIdArrayJson as $Json$CommonProto$NetMessage$MsgMpwWatchGetWatchedWarIdArray } from "./MsgMpwWatchGetWatchedWarIdArray.js";
@@ -196,6 +213,7 @@ import { MsgMrrGetBootTimerDaysRange as $Message$CommonProto$NetMessage$MsgMrrGe
 import { MsgMrrGetJoinedRoomIdArray as $Message$CommonProto$NetMessage$MsgMrrGetJoinedRoomIdArray, type MsgMrrGetJoinedRoomIdArrayJson as $Json$CommonProto$NetMessage$MsgMrrGetJoinedRoomIdArray } from "./MsgMrrGetJoinedRoomIdArray.js";
 import { MsgMrrGetMaxConcurrentCount as $Message$CommonProto$NetMessage$MsgMrrGetMaxConcurrentCount, type MsgMrrGetMaxConcurrentCountJson as $Json$CommonProto$NetMessage$MsgMrrGetMaxConcurrentCount } from "./MsgMrrGetMaxConcurrentCount.js";
 import { MsgMrrGetRoomPublicInfo as $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfo, type MsgMrrGetRoomPublicInfoJson as $Json$CommonProto$NetMessage$MsgMrrGetRoomPublicInfo } from "./MsgMrrGetRoomPublicInfo.js";
+import { MsgMrrGetRoomPublicInfoArray as $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray, type MsgMrrGetRoomPublicInfoArrayJson as $Json$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray } from "./MsgMrrGetRoomPublicInfoArray.js";
 import { MsgMrrSetBannedCoIdArray as $Message$CommonProto$NetMessage$MsgMrrSetBannedCoIdArray, type MsgMrrSetBannedCoIdArrayJson as $Json$CommonProto$NetMessage$MsgMrrSetBannedCoIdArray } from "./MsgMrrSetBannedCoIdArray.js";
 import { MsgMrrSetBannedNormalMapIdArray as $Message$CommonProto$NetMessage$MsgMrrSetBannedNormalMapIdArray, type MsgMrrSetBannedNormalMapIdArrayJson as $Json$CommonProto$NetMessage$MsgMrrSetBannedNormalMapIdArray } from "./MsgMrrSetBannedNormalMapIdArray.js";
 import { MsgMrrSetBootTimerDaysRange as $Message$CommonProto$NetMessage$MsgMrrSetBootTimerDaysRange, type MsgMrrSetBootTimerDaysRangeJson as $Json$CommonProto$NetMessage$MsgMrrSetBootTimerDaysRange } from "./MsgMrrSetBootTimerDaysRange.js";
@@ -211,6 +229,7 @@ import { MsgReplayGetInfoVersion as $Message$CommonProto$NetMessage$MsgReplayGet
 import { MsgReplayGetReplayInfo as $Message$CommonProto$NetMessage$MsgReplayGetReplayInfo, type MsgReplayGetReplayInfoJson as $Json$CommonProto$NetMessage$MsgReplayGetReplayInfo } from "./MsgReplayGetReplayInfo.js";
 import { MsgReplayGetReplayInfoArray as $Message$CommonProto$NetMessage$MsgReplayGetReplayInfoArray, type MsgReplayGetReplayInfoArrayJson as $Json$CommonProto$NetMessage$MsgReplayGetReplayInfoArray } from "./MsgReplayGetReplayInfoArray.js";
 import { MsgReplayGetSelfRating as $Message$CommonProto$NetMessage$MsgReplayGetSelfRating, type MsgReplayGetSelfRatingJson as $Json$CommonProto$NetMessage$MsgReplayGetSelfRating } from "./MsgReplayGetSelfRating.js";
+import { MsgReplayGetSelfRatingArray as $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray, type MsgReplayGetSelfRatingArrayJson as $Json$CommonProto$NetMessage$MsgReplayGetSelfRatingArray } from "./MsgReplayGetSelfRatingArray.js";
 import { MsgReplaySetSelfRating as $Message$CommonProto$NetMessage$MsgReplaySetSelfRating, type MsgReplaySetSelfRatingJson as $Json$CommonProto$NetMessage$MsgReplaySetSelfRating } from "./MsgReplaySetSelfRating.js";
 import { MsgRlwAbandonRun as $Message$CommonProto$NetMessage$MsgRlwAbandonRun, type MsgRlwAbandonRunJson as $Json$CommonProto$NetMessage$MsgRlwAbandonRun } from "./MsgRlwAbandonRun.js";
 import { MsgRlwClaimTalentReward as $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward, type MsgRlwClaimTalentRewardJson as $Json$CommonProto$NetMessage$MsgRlwClaimTalentReward } from "./MsgRlwClaimTalentReward.js";
@@ -218,6 +237,7 @@ import { MsgRlwConfirmLevelClear as $Message$CommonProto$NetMessage$MsgRlwConfir
 import { MsgRlwDiscardPendingLevelClear as $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear, type MsgRlwDiscardPendingLevelClearJson as $Json$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear } from "./MsgRlwDiscardPendingLevelClear.js";
 import { MsgRlwGetAllMapTimestampArray as $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray, type MsgRlwGetAllMapTimestampArrayJson as $Json$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray } from "./MsgRlwGetAllMapTimestampArray.js";
 import { MsgRlwGetCampaignInfo as $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo, type MsgRlwGetCampaignInfoJson as $Json$CommonProto$NetMessage$MsgRlwGetCampaignInfo } from "./MsgRlwGetCampaignInfo.js";
+import { MsgRlwGetCampaignInfoArray as $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray, type MsgRlwGetCampaignInfoArrayJson as $Json$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray } from "./MsgRlwGetCampaignInfoArray.js";
 import { MsgRlwGetEnabledCampaignIdArray as $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray, type MsgRlwGetEnabledCampaignIdArrayJson as $Json$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray } from "./MsgRlwGetEnabledCampaignIdArray.js";
 import { MsgRlwGetLeaderboard as $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard, type MsgRlwGetLeaderboardJson as $Json$CommonProto$NetMessage$MsgRlwGetLeaderboard } from "./MsgRlwGetLeaderboard.js";
 import { MsgRlwGetMapRawData as $Message$CommonProto$NetMessage$MsgRlwGetMapRawData, type MsgRlwGetMapRawDataJson as $Json$CommonProto$NetMessage$MsgRlwGetMapRawData } from "./MsgRlwGetMapRawData.js";
@@ -266,12 +286,15 @@ import { MsgSpmSaveSrw as $Message$CommonProto$NetMessage$MsgSpmSaveSrw, type Ms
 import { MsgSpmValidateSrw as $Message$CommonProto$NetMessage$MsgSpmValidateSrw, type MsgSpmValidateSrwJson as $Json$CommonProto$NetMessage$MsgSpmValidateSrw } from "./MsgSpmValidateSrw.js";
 import { MsgUserCompleteAccount as $Message$CommonProto$NetMessage$MsgUserCompleteAccount, type MsgUserCompleteAccountJson as $Json$CommonProto$NetMessage$MsgUserCompleteAccount } from "./MsgUserCompleteAccount.js";
 import { MsgUserGetBriefInfo as $Message$CommonProto$NetMessage$MsgUserGetBriefInfo, type MsgUserGetBriefInfoJson as $Json$CommonProto$NetMessage$MsgUserGetBriefInfo } from "./MsgUserGetBriefInfo.js";
+import { MsgUserGetBriefInfoArray as $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray, type MsgUserGetBriefInfoArrayJson as $Json$CommonProto$NetMessage$MsgUserGetBriefInfoArray } from "./MsgUserGetBriefInfoArray.js";
 import { MsgUserGetOnlineState as $Message$CommonProto$NetMessage$MsgUserGetOnlineState, type MsgUserGetOnlineStateJson as $Json$CommonProto$NetMessage$MsgUserGetOnlineState } from "./MsgUserGetOnlineState.js";
+import { MsgUserGetOnlineStateArray as $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray, type MsgUserGetOnlineStateArrayJson as $Json$CommonProto$NetMessage$MsgUserGetOnlineStateArray } from "./MsgUserGetOnlineStateArray.js";
 import { MsgUserGetOnlineUserIdArray as $Message$CommonProto$NetMessage$MsgUserGetOnlineUserIdArray, type MsgUserGetOnlineUserIdArrayJson as $Json$CommonProto$NetMessage$MsgUserGetOnlineUserIdArray } from "./MsgUserGetOnlineUserIdArray.js";
 import { MsgUserGetPublicInfo as $Message$CommonProto$NetMessage$MsgUserGetPublicInfo, type MsgUserGetPublicInfoJson as $Json$CommonProto$NetMessage$MsgUserGetPublicInfo } from "./MsgUserGetPublicInfo.js";
 import { MsgUserGetPublicInfoArray as $Message$CommonProto$NetMessage$MsgUserGetPublicInfoArray, type MsgUserGetPublicInfoArrayJson as $Json$CommonProto$NetMessage$MsgUserGetPublicInfoArray } from "./MsgUserGetPublicInfoArray.js";
 import { MsgUserGetUsersByNickname as $Message$CommonProto$NetMessage$MsgUserGetUsersByNickname, type MsgUserGetUsersByNicknameJson as $Json$CommonProto$NetMessage$MsgUserGetUsersByNickname } from "./MsgUserGetUsersByNickname.js";
 import { MsgUserLogin as $Message$CommonProto$NetMessage$MsgUserLogin, type MsgUserLoginJson as $Json$CommonProto$NetMessage$MsgUserLogin } from "./MsgUserLogin.js";
+import { MsgUserLoginBySessionToken as $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken, type MsgUserLoginBySessionTokenJson as $Json$CommonProto$NetMessage$MsgUserLoginBySessionToken } from "./MsgUserLoginBySessionToken.js";
 import { MsgUserLogout as $Message$CommonProto$NetMessage$MsgUserLogout, type MsgUserLogoutJson as $Json$CommonProto$NetMessage$MsgUserLogout } from "./MsgUserLogout.js";
 import { MsgUserModifyFavoriteReplayIdArray as $Message$CommonProto$NetMessage$MsgUserModifyFavoriteReplayIdArray, type MsgUserModifyFavoriteReplayIdArrayJson as $Json$CommonProto$NetMessage$MsgUserModifyFavoriteReplayIdArray } from "./MsgUserModifyFavoriteReplayIdArray.js";
 import { MsgUserRegister as $Message$CommonProto$NetMessage$MsgUserRegister, type MsgUserRegisterJson as $Json$CommonProto$NetMessage$MsgUserRegister } from "./MsgUserRegister.js";
@@ -300,6 +323,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgCommonGetServerStatus?: $Json$CommonProto$NetMessage$MsgCommonGetServerStatus | null | undefined;
     MsgCommonGetRankList?: $Json$CommonProto$NetMessage$MsgCommonGetRankList | null | undefined;
     MsgCommonGetCoStatistics?: $Json$CommonProto$NetMessage$MsgCommonGetCoStatistics | null | undefined;
+    MsgLobbyGetBadgeSummary?: $Json$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined;
     MsgUserRegister?: $Json$CommonProto$NetMessage$MsgUserRegister | null | undefined;
     MsgUserLogin?: $Json$CommonProto$NetMessage$MsgUserLogin | null | undefined;
     MsgUserLogout?: $Json$CommonProto$NetMessage$MsgUserLogout | null | undefined;
@@ -327,6 +351,9 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgUserResetPasswordWithEmail?: $Json$CommonProto$NetMessage$MsgUserResetPasswordWithEmail | null | undefined;
     MsgUserSilentLogin?: $Json$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined;
     MsgUserCompleteAccount?: $Json$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined;
+    MsgUserLoginBySessionToken?: $Json$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined;
+    MsgUserGetBriefInfoArray?: $Json$CommonProto$NetMessage$MsgUserGetBriefInfoArray | null | undefined;
+    MsgUserGetOnlineStateArray?: $Json$CommonProto$NetMessage$MsgUserGetOnlineStateArray | null | undefined;
     MsgMeGetAllMapDataTimestamps?: $Json$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps | null | undefined;
     MsgMeGetMapDataTimestamp?: $Json$CommonProto$NetMessage$MsgMeGetMapDataTimestamp | null | undefined;
     MsgMeGetMapDataArray?: $Json$CommonProto$NetMessage$MsgMeGetMapDataArray | null | undefined;
@@ -360,6 +387,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgReplayGetReplayInfoArray?: $Json$CommonProto$NetMessage$MsgReplayGetReplayInfoArray | null | undefined;
     MsgReplayGetAllInfoVersions?: $Json$CommonProto$NetMessage$MsgReplayGetAllInfoVersions | null | undefined;
     MsgReplayGetInfoVersion?: $Json$CommonProto$NetMessage$MsgReplayGetInfoVersion | null | undefined;
+    MsgReplayGetSelfRatingArray?: $Json$CommonProto$NetMessage$MsgReplayGetSelfRatingArray | null | undefined;
     MsgMcrCreateRoom?: $Json$CommonProto$NetMessage$MsgMcrCreateRoom | null | undefined;
     MsgMcrExitRoom?: $Json$CommonProto$NetMessage$MsgMcrExitRoom | null | undefined;
     MsgMcrJoinRoom?: $Json$CommonProto$NetMessage$MsgMcrJoinRoom | null | undefined;
@@ -375,6 +403,8 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgMcrInvite?: $Json$CommonProto$NetMessage$MsgMcrInvite | null | undefined;
     MsgMcrAddDummy?: $Json$CommonProto$NetMessage$MsgMcrAddDummy | null | undefined;
     MsgMcrSetDummySettings?: $Json$CommonProto$NetMessage$MsgMcrSetDummySettings | null | undefined;
+    MsgMcrGetRoomStaticInfoArray?: $Json$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray | null | undefined;
+    MsgMcrGetRoomPlayerInfoArray?: $Json$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray | null | undefined;
     MsgMpwCommonGetJoinedMpwIdArray?: $Json$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray | null | undefined;
     MsgMpwCommonGetWarTimestamp?: $Json$CommonProto$NetMessage$MsgMpwCommonGetWarTimestamp | null | undefined;
     MsgMpwCommonGetUnitStatistics?: $Json$CommonProto$NetMessage$MsgMpwCommonGetUnitStatistics | null | undefined;
@@ -388,6 +418,9 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgMpwCommonSetHiddenGridMarkTypeIdList?: $Json$CommonProto$NetMessage$MsgMpwCommonSetHiddenGridMarkTypeIdList | null | undefined;
     MsgMpwCommonSetGridMarkList?: $Json$CommonProto$NetMessage$MsgMpwCommonSetGridMarkList | null | undefined;
     MsgMpwCommonGetHalfwayReplayData?: $Json$CommonProto$NetMessage$MsgMpwCommonGetHalfwayReplayData | null | undefined;
+    MsgMpwCommonGetWarTimestampArray?: $Json$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray | null | undefined;
+    MsgMpwCommonGetWarSettingsArray?: $Json$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray | null | undefined;
+    MsgMpwCommonGetWarProgressInfoArray?: $Json$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray | null | undefined;
     MsgMpwWatchMakeRequest?: $Json$CommonProto$NetMessage$MsgMpwWatchMakeRequest | null | undefined;
     MsgMpwWatchHandleRequest?: $Json$CommonProto$NetMessage$MsgMpwWatchHandleRequest | null | undefined;
     MsgMpwWatchDeleteWatcher?: $Json$CommonProto$NetMessage$MsgMpwWatchDeleteWatcher | null | undefined;
@@ -398,6 +431,8 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgMpwWatchContinueWar?: $Json$CommonProto$NetMessage$MsgMpwWatchContinueWar | null | undefined;
     MsgMpwWatchGetIncomingInfo?: $Json$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfo | null | undefined;
     MsgMpwWatchGetOutgoingInfo?: $Json$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo | null | undefined;
+    MsgMpwWatchGetIncomingInfoArray?: $Json$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray | null | undefined;
+    MsgMpwWatchGetOutgoingInfoArray?: $Json$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray | null | undefined;
     MsgMpwExecuteWarOperation?: $Json$CommonProto$NetMessage$MsgMpwExecuteWarOperation | null | undefined;
     MsgSpmCreateScw?: $Json$CommonProto$NetMessage$MsgSpmCreateScw | null | undefined;
     MsgSpmCreateSfw?: $Json$CommonProto$NetMessage$MsgSpmCreateSfw | null | undefined;
@@ -423,11 +458,13 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgMrrDeleteRoomByServer?: $Json$CommonProto$NetMessage$MsgMrrDeleteRoomByServer | null | undefined;
     MsgMrrSetBannedCoIdArray?: $Json$CommonProto$NetMessage$MsgMrrSetBannedCoIdArray | null | undefined;
     MsgMrrSetSelfSettings?: $Json$CommonProto$NetMessage$MsgMrrSetSelfSettings | null | undefined;
+    MsgMrrGetRoomPublicInfoArray?: $Json$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray | null | undefined;
     MsgBroadcastGetAllMessageIdArray?: $Json$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray | null | undefined;
     MsgBroadcastAddMessage?: $Json$CommonProto$NetMessage$MsgBroadcastAddMessage | null | undefined;
     MsgBroadcastDeleteMessage?: $Json$CommonProto$NetMessage$MsgBroadcastDeleteMessage | null | undefined;
     MsgBroadcastDoBroadcast?: $Json$CommonProto$NetMessage$MsgBroadcastDoBroadcast | null | undefined;
     MsgBroadcastGetMessageData?: $Json$CommonProto$NetMessage$MsgBroadcastGetMessageData | null | undefined;
+    MsgBroadcastGetMessageDataArray?: $Json$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray | null | undefined;
     MsgChangeLogGetMessageList?: $Json$CommonProto$NetMessage$MsgChangeLogGetMessageList | null | undefined;
     MsgChangeLogAddMessage?: $Json$CommonProto$NetMessage$MsgChangeLogAddMessage | null | undefined;
     MsgChangeLogModifyMessage?: $Json$CommonProto$NetMessage$MsgChangeLogModifyMessage | null | undefined;
@@ -446,6 +483,8 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgMfrInvite?: $Json$CommonProto$NetMessage$MsgMfrInvite | null | undefined;
     MsgMfrAddDummy?: $Json$CommonProto$NetMessage$MsgMfrAddDummy | null | undefined;
     MsgMfrSetDummySettings?: $Json$CommonProto$NetMessage$MsgMfrSetDummySettings | null | undefined;
+    MsgMfrGetRoomStaticInfoArray?: $Json$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray | null | undefined;
+    MsgMfrGetRoomPlayerInfoArray?: $Json$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray | null | undefined;
     MsgCcrCreateRoom?: $Json$CommonProto$NetMessage$MsgCcrCreateRoom | null | undefined;
     MsgCcrExitRoom?: $Json$CommonProto$NetMessage$MsgCcrExitRoom | null | undefined;
     MsgCcrJoinRoom?: $Json$CommonProto$NetMessage$MsgCcrJoinRoom | null | undefined;
@@ -461,9 +500,13 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgCcrInvite?: $Json$CommonProto$NetMessage$MsgCcrInvite | null | undefined;
     MsgCcrAddDummy?: $Json$CommonProto$NetMessage$MsgCcrAddDummy | null | undefined;
     MsgCcrSetDummySettings?: $Json$CommonProto$NetMessage$MsgCcrSetDummySettings | null | undefined;
+    MsgCcrGetRoomStaticInfoArray?: $Json$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray | null | undefined;
+    MsgCcrGetRoomPlayerInfoArray?: $Json$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray | null | undefined;
     MsgLbSpmOverallGetTopDataArray?: $Json$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray | null | undefined;
     MsgLbSpmOverallGetRankInfo?: $Json$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo | null | undefined;
     MsgLbMrwGetRankIndex?: $Json$CommonProto$NetMessage$MsgLbMrwGetRankIndex | null | undefined;
+    MsgLbSpmOverallGetRankInfoArray?: $Json$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray | null | undefined;
+    MsgLbMrwGetRankIndexArray?: $Json$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray | null | undefined;
     MsgMmrSetMaxConcurrentCount?: $Json$CommonProto$NetMessage$MsgMmrSetMaxConcurrentCount | null | undefined;
     MsgMmrGetMaxConcurrentCount?: $Json$CommonProto$NetMessage$MsgMmrGetMaxConcurrentCount | null | undefined;
     MsgMmrSetBannedNormalMapIdArray?: $Json$CommonProto$NetMessage$MsgMmrSetBannedNormalMapIdArray | null | undefined;
@@ -475,6 +518,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgMmrDeleteRoomByServer?: $Json$CommonProto$NetMessage$MsgMmrDeleteRoomByServer | null | undefined;
     MsgMmrSetBannedCoIdArray?: $Json$CommonProto$NetMessage$MsgMmrSetBannedCoIdArray | null | undefined;
     MsgMmrSetSelfSettings?: $Json$CommonProto$NetMessage$MsgMmrSetSelfSettings | null | undefined;
+    MsgMmrGetRoomPublicInfoArray?: $Json$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray | null | undefined;
     MsgNormalMapGetAllEnabledBriefDataVersions?: $Json$CommonProto$NetMessage$MsgNormalMapGetAllEnabledBriefDataVersions | null | undefined;
     MsgNormalMapGetBriefDataVersion?: $Json$CommonProto$NetMessage$MsgNormalMapGetBriefDataVersion | null | undefined;
     MsgNormalMapGetBriefData?: $Json$CommonProto$NetMessage$MsgNormalMapGetBriefData | null | undefined;
@@ -508,6 +552,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgAtrDeleteRoomByServer?: $Json$CommonProto$NetMessage$MsgAtrDeleteRoomByServer | null | undefined;
     MsgAtrSetBannedCoIdArray?: $Json$CommonProto$NetMessage$MsgAtrSetBannedCoIdArray | null | undefined;
     MsgAtrSetSelfSettings?: $Json$CommonProto$NetMessage$MsgAtrSetSelfSettings | null | undefined;
+    MsgAtrGetRoomPublicInfoArray?: $Json$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray | null | undefined;
     MsgGmSetUserPrivilege?: $Json$CommonProto$NetMessage$MsgGmSetUserPrivilege | null | undefined;
     MsgGmSetUserPassword?: $Json$CommonProto$NetMessage$MsgGmSetUserPassword | null | undefined;
     MsgGmDeleteMcrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteMcrRoom | null | undefined;
@@ -515,7 +560,6 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgGmDeleteCcrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteCcrRoom | null | undefined;
     MsgGmDeleteMrrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteMrrRoom | null | undefined;
     MsgGmDeleteMmrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteMmrRoom | null | undefined;
-    MsgGmDeleteSpmAllScoreAndReplay?: $Json$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined;
     MsgGmAddUserMedal?: $Json$CommonProto$NetMessage$MsgGmAddUserMedal | null | undefined;
     MsgGmGenerateReplayStatistics?: $Json$CommonProto$NetMessage$MsgGmGenerateReplayStatistics | null | undefined;
     MsgGmUpdateReplayInfo?: $Json$CommonProto$NetMessage$MsgGmUpdateReplayInfo | null | undefined;
@@ -545,6 +589,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgCampaignGetCampaignLeaderboard?: $Json$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard | null | undefined;
     MsgCampaignGetCampaignMapLeaderboard?: $Json$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard | null | undefined;
     MsgCampaignGetScore?: $Json$CommonProto$NetMessage$MsgCampaignGetScore | null | undefined;
+    MsgCampaignGetCampaignInfoArray?: $Json$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray | null | undefined;
     MsgRmGetAllCampaignIdArray?: $Json$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray | null | undefined;
     MsgRmGetDesigningCampaignIdArray?: $Json$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray | null | undefined;
     MsgRmCreateCampaign?: $Json$CommonProto$NetMessage$MsgRmCreateCampaign | null | undefined;
@@ -584,6 +629,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgRlwLevelClearValidated?: $Json$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
     MsgRlwShopBuyOwnedTalent?: $Json$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent | null | undefined;
     MsgRlwShopBuyUnitAltTalent?: $Json$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent | null | undefined;
+    MsgRlwGetCampaignInfoArray?: $Json$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray | null | undefined;
 }
 
 export class MessageContainer extends $ProtoSchemaBase {
@@ -594,6 +640,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgCommonGetServerStatus?: $Message$CommonProto$NetMessage$MsgCommonGetServerStatus | null | undefined;
     private _MsgCommonGetRankList?: $Message$CommonProto$NetMessage$MsgCommonGetRankList | null | undefined;
     private _MsgCommonGetCoStatistics?: $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics | null | undefined;
+    private _MsgLobbyGetBadgeSummary?: $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined;
     private _MsgUserRegister?: $Message$CommonProto$NetMessage$MsgUserRegister | null | undefined;
     private _MsgUserLogin?: $Message$CommonProto$NetMessage$MsgUserLogin | null | undefined;
     private _MsgUserLogout?: $Message$CommonProto$NetMessage$MsgUserLogout | null | undefined;
@@ -621,6 +668,9 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgUserResetPasswordWithEmail?: $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail | null | undefined;
     private _MsgUserSilentLogin?: $Message$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined;
     private _MsgUserCompleteAccount?: $Message$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined;
+    private _MsgUserLoginBySessionToken?: $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined;
+    private _MsgUserGetBriefInfoArray?: $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray | null | undefined;
+    private _MsgUserGetOnlineStateArray?: $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray | null | undefined;
     private _MsgMeGetAllMapDataTimestamps?: $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps | null | undefined;
     private _MsgMeGetMapDataTimestamp?: $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp | null | undefined;
     private _MsgMeGetMapDataArray?: $Message$CommonProto$NetMessage$MsgMeGetMapDataArray | null | undefined;
@@ -654,6 +704,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgReplayGetReplayInfoArray?: $Message$CommonProto$NetMessage$MsgReplayGetReplayInfoArray | null | undefined;
     private _MsgReplayGetAllInfoVersions?: $Message$CommonProto$NetMessage$MsgReplayGetAllInfoVersions | null | undefined;
     private _MsgReplayGetInfoVersion?: $Message$CommonProto$NetMessage$MsgReplayGetInfoVersion | null | undefined;
+    private _MsgReplayGetSelfRatingArray?: $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray | null | undefined;
     private _MsgMcrCreateRoom?: $Message$CommonProto$NetMessage$MsgMcrCreateRoom | null | undefined;
     private _MsgMcrExitRoom?: $Message$CommonProto$NetMessage$MsgMcrExitRoom | null | undefined;
     private _MsgMcrJoinRoom?: $Message$CommonProto$NetMessage$MsgMcrJoinRoom | null | undefined;
@@ -669,6 +720,8 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgMcrInvite?: $Message$CommonProto$NetMessage$MsgMcrInvite | null | undefined;
     private _MsgMcrAddDummy?: $Message$CommonProto$NetMessage$MsgMcrAddDummy | null | undefined;
     private _MsgMcrSetDummySettings?: $Message$CommonProto$NetMessage$MsgMcrSetDummySettings | null | undefined;
+    private _MsgMcrGetRoomStaticInfoArray?: $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray | null | undefined;
+    private _MsgMcrGetRoomPlayerInfoArray?: $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray | null | undefined;
     private _MsgMpwCommonGetJoinedMpwIdArray?: $Message$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray | null | undefined;
     private _MsgMpwCommonGetWarTimestamp?: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestamp | null | undefined;
     private _MsgMpwCommonGetUnitStatistics?: $Message$CommonProto$NetMessage$MsgMpwCommonGetUnitStatistics | null | undefined;
@@ -682,6 +735,9 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgMpwCommonSetHiddenGridMarkTypeIdList?: $Message$CommonProto$NetMessage$MsgMpwCommonSetHiddenGridMarkTypeIdList | null | undefined;
     private _MsgMpwCommonSetGridMarkList?: $Message$CommonProto$NetMessage$MsgMpwCommonSetGridMarkList | null | undefined;
     private _MsgMpwCommonGetHalfwayReplayData?: $Message$CommonProto$NetMessage$MsgMpwCommonGetHalfwayReplayData | null | undefined;
+    private _MsgMpwCommonGetWarTimestampArray?: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray | null | undefined;
+    private _MsgMpwCommonGetWarSettingsArray?: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray | null | undefined;
+    private _MsgMpwCommonGetWarProgressInfoArray?: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray | null | undefined;
     private _MsgMpwWatchMakeRequest?: $Message$CommonProto$NetMessage$MsgMpwWatchMakeRequest | null | undefined;
     private _MsgMpwWatchHandleRequest?: $Message$CommonProto$NetMessage$MsgMpwWatchHandleRequest | null | undefined;
     private _MsgMpwWatchDeleteWatcher?: $Message$CommonProto$NetMessage$MsgMpwWatchDeleteWatcher | null | undefined;
@@ -692,6 +748,8 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgMpwWatchContinueWar?: $Message$CommonProto$NetMessage$MsgMpwWatchContinueWar | null | undefined;
     private _MsgMpwWatchGetIncomingInfo?: $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfo | null | undefined;
     private _MsgMpwWatchGetOutgoingInfo?: $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo | null | undefined;
+    private _MsgMpwWatchGetIncomingInfoArray?: $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray | null | undefined;
+    private _MsgMpwWatchGetOutgoingInfoArray?: $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray | null | undefined;
     private _MsgMpwExecuteWarOperation?: $Message$CommonProto$NetMessage$MsgMpwExecuteWarOperation | null | undefined;
     private _MsgSpmCreateScw?: $Message$CommonProto$NetMessage$MsgSpmCreateScw | null | undefined;
     private _MsgSpmCreateSfw?: $Message$CommonProto$NetMessage$MsgSpmCreateSfw | null | undefined;
@@ -717,11 +775,13 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgMrrDeleteRoomByServer?: $Message$CommonProto$NetMessage$MsgMrrDeleteRoomByServer | null | undefined;
     private _MsgMrrSetBannedCoIdArray?: $Message$CommonProto$NetMessage$MsgMrrSetBannedCoIdArray | null | undefined;
     private _MsgMrrSetSelfSettings?: $Message$CommonProto$NetMessage$MsgMrrSetSelfSettings | null | undefined;
+    private _MsgMrrGetRoomPublicInfoArray?: $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray | null | undefined;
     private _MsgBroadcastGetAllMessageIdArray?: $Message$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray | null | undefined;
     private _MsgBroadcastAddMessage?: $Message$CommonProto$NetMessage$MsgBroadcastAddMessage | null | undefined;
     private _MsgBroadcastDeleteMessage?: $Message$CommonProto$NetMessage$MsgBroadcastDeleteMessage | null | undefined;
     private _MsgBroadcastDoBroadcast?: $Message$CommonProto$NetMessage$MsgBroadcastDoBroadcast | null | undefined;
     private _MsgBroadcastGetMessageData?: $Message$CommonProto$NetMessage$MsgBroadcastGetMessageData | null | undefined;
+    private _MsgBroadcastGetMessageDataArray?: $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray | null | undefined;
     private _MsgChangeLogGetMessageList?: $Message$CommonProto$NetMessage$MsgChangeLogGetMessageList | null | undefined;
     private _MsgChangeLogAddMessage?: $Message$CommonProto$NetMessage$MsgChangeLogAddMessage | null | undefined;
     private _MsgChangeLogModifyMessage?: $Message$CommonProto$NetMessage$MsgChangeLogModifyMessage | null | undefined;
@@ -740,6 +800,8 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgMfrInvite?: $Message$CommonProto$NetMessage$MsgMfrInvite | null | undefined;
     private _MsgMfrAddDummy?: $Message$CommonProto$NetMessage$MsgMfrAddDummy | null | undefined;
     private _MsgMfrSetDummySettings?: $Message$CommonProto$NetMessage$MsgMfrSetDummySettings | null | undefined;
+    private _MsgMfrGetRoomStaticInfoArray?: $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray | null | undefined;
+    private _MsgMfrGetRoomPlayerInfoArray?: $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray | null | undefined;
     private _MsgCcrCreateRoom?: $Message$CommonProto$NetMessage$MsgCcrCreateRoom | null | undefined;
     private _MsgCcrExitRoom?: $Message$CommonProto$NetMessage$MsgCcrExitRoom | null | undefined;
     private _MsgCcrJoinRoom?: $Message$CommonProto$NetMessage$MsgCcrJoinRoom | null | undefined;
@@ -755,9 +817,13 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgCcrInvite?: $Message$CommonProto$NetMessage$MsgCcrInvite | null | undefined;
     private _MsgCcrAddDummy?: $Message$CommonProto$NetMessage$MsgCcrAddDummy | null | undefined;
     private _MsgCcrSetDummySettings?: $Message$CommonProto$NetMessage$MsgCcrSetDummySettings | null | undefined;
+    private _MsgCcrGetRoomStaticInfoArray?: $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray | null | undefined;
+    private _MsgCcrGetRoomPlayerInfoArray?: $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray | null | undefined;
     private _MsgLbSpmOverallGetTopDataArray?: $Message$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray | null | undefined;
     private _MsgLbSpmOverallGetRankInfo?: $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo | null | undefined;
     private _MsgLbMrwGetRankIndex?: $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex | null | undefined;
+    private _MsgLbSpmOverallGetRankInfoArray?: $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray | null | undefined;
+    private _MsgLbMrwGetRankIndexArray?: $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray | null | undefined;
     private _MsgMmrSetMaxConcurrentCount?: $Message$CommonProto$NetMessage$MsgMmrSetMaxConcurrentCount | null | undefined;
     private _MsgMmrGetMaxConcurrentCount?: $Message$CommonProto$NetMessage$MsgMmrGetMaxConcurrentCount | null | undefined;
     private _MsgMmrSetBannedNormalMapIdArray?: $Message$CommonProto$NetMessage$MsgMmrSetBannedNormalMapIdArray | null | undefined;
@@ -769,6 +835,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgMmrDeleteRoomByServer?: $Message$CommonProto$NetMessage$MsgMmrDeleteRoomByServer | null | undefined;
     private _MsgMmrSetBannedCoIdArray?: $Message$CommonProto$NetMessage$MsgMmrSetBannedCoIdArray | null | undefined;
     private _MsgMmrSetSelfSettings?: $Message$CommonProto$NetMessage$MsgMmrSetSelfSettings | null | undefined;
+    private _MsgMmrGetRoomPublicInfoArray?: $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray | null | undefined;
     private _MsgNormalMapGetAllEnabledBriefDataVersions?: $Message$CommonProto$NetMessage$MsgNormalMapGetAllEnabledBriefDataVersions | null | undefined;
     private _MsgNormalMapGetBriefDataVersion?: $Message$CommonProto$NetMessage$MsgNormalMapGetBriefDataVersion | null | undefined;
     private _MsgNormalMapGetBriefData?: $Message$CommonProto$NetMessage$MsgNormalMapGetBriefData | null | undefined;
@@ -802,6 +869,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgAtrDeleteRoomByServer?: $Message$CommonProto$NetMessage$MsgAtrDeleteRoomByServer | null | undefined;
     private _MsgAtrSetBannedCoIdArray?: $Message$CommonProto$NetMessage$MsgAtrSetBannedCoIdArray | null | undefined;
     private _MsgAtrSetSelfSettings?: $Message$CommonProto$NetMessage$MsgAtrSetSelfSettings | null | undefined;
+    private _MsgAtrGetRoomPublicInfoArray?: $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray | null | undefined;
     private _MsgGmSetUserPrivilege?: $Message$CommonProto$NetMessage$MsgGmSetUserPrivilege | null | undefined;
     private _MsgGmSetUserPassword?: $Message$CommonProto$NetMessage$MsgGmSetUserPassword | null | undefined;
     private _MsgGmDeleteMcrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteMcrRoom | null | undefined;
@@ -809,7 +877,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgGmDeleteCcrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteCcrRoom | null | undefined;
     private _MsgGmDeleteMrrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom | null | undefined;
     private _MsgGmDeleteMmrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom | null | undefined;
-    private _MsgGmDeleteSpmAllScoreAndReplay?: $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined;
     private _MsgGmAddUserMedal?: $Message$CommonProto$NetMessage$MsgGmAddUserMedal | null | undefined;
     private _MsgGmGenerateReplayStatistics?: $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics | null | undefined;
     private _MsgGmUpdateReplayInfo?: $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo | null | undefined;
@@ -839,6 +906,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgCampaignGetCampaignLeaderboard?: $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard | null | undefined;
     private _MsgCampaignGetCampaignMapLeaderboard?: $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard | null | undefined;
     private _MsgCampaignGetScore?: $Message$CommonProto$NetMessage$MsgCampaignGetScore | null | undefined;
+    private _MsgCampaignGetCampaignInfoArray?: $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray | null | undefined;
     private _MsgRmGetAllCampaignIdArray?: $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray | null | undefined;
     private _MsgRmGetDesigningCampaignIdArray?: $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray | null | undefined;
     private _MsgRmCreateCampaign?: $Message$CommonProto$NetMessage$MsgRmCreateCampaign | null | undefined;
@@ -878,6 +946,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgRlwLevelClearValidated?: $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
     private _MsgRlwShopBuyOwnedTalent?: $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent | null | undefined;
     private _MsgRlwShopBuyUnitAltTalent?: $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent | null | undefined;
+    private _MsgRlwGetCampaignInfoArray?: $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray | null | undefined;
 
     public static fromJson(obj: MessageContainerJson): MessageContainer {
         return new MessageContainer().loadJson(obj);
@@ -890,6 +959,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgCommonGetServerStatus(obj.MsgCommonGetServerStatus != null ? $Message$CommonProto$NetMessage$MsgCommonGetServerStatus.fromJson(obj.MsgCommonGetServerStatus) : null);
         this.setMsgCommonGetRankList(obj.MsgCommonGetRankList != null ? $Message$CommonProto$NetMessage$MsgCommonGetRankList.fromJson(obj.MsgCommonGetRankList) : null);
         this.setMsgCommonGetCoStatistics(obj.MsgCommonGetCoStatistics != null ? $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics.fromJson(obj.MsgCommonGetCoStatistics) : null);
+        this.setMsgLobbyGetBadgeSummary(obj.MsgLobbyGetBadgeSummary != null ? $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary.fromJson(obj.MsgLobbyGetBadgeSummary) : null);
         this.setMsgUserRegister(obj.MsgUserRegister != null ? $Message$CommonProto$NetMessage$MsgUserRegister.fromJson(obj.MsgUserRegister) : null);
         this.setMsgUserLogin(obj.MsgUserLogin != null ? $Message$CommonProto$NetMessage$MsgUserLogin.fromJson(obj.MsgUserLogin) : null);
         this.setMsgUserLogout(obj.MsgUserLogout != null ? $Message$CommonProto$NetMessage$MsgUserLogout.fromJson(obj.MsgUserLogout) : null);
@@ -917,6 +987,9 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgUserResetPasswordWithEmail(obj.MsgUserResetPasswordWithEmail != null ? $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail.fromJson(obj.MsgUserResetPasswordWithEmail) : null);
         this.setMsgUserSilentLogin(obj.MsgUserSilentLogin != null ? $Message$CommonProto$NetMessage$MsgUserSilentLogin.fromJson(obj.MsgUserSilentLogin) : null);
         this.setMsgUserCompleteAccount(obj.MsgUserCompleteAccount != null ? $Message$CommonProto$NetMessage$MsgUserCompleteAccount.fromJson(obj.MsgUserCompleteAccount) : null);
+        this.setMsgUserLoginBySessionToken(obj.MsgUserLoginBySessionToken != null ? $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken.fromJson(obj.MsgUserLoginBySessionToken) : null);
+        this.setMsgUserGetBriefInfoArray(obj.MsgUserGetBriefInfoArray != null ? $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray.fromJson(obj.MsgUserGetBriefInfoArray) : null);
+        this.setMsgUserGetOnlineStateArray(obj.MsgUserGetOnlineStateArray != null ? $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray.fromJson(obj.MsgUserGetOnlineStateArray) : null);
         this.setMsgMeGetAllMapDataTimestamps(obj.MsgMeGetAllMapDataTimestamps != null ? $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps.fromJson(obj.MsgMeGetAllMapDataTimestamps) : null);
         this.setMsgMeGetMapDataTimestamp(obj.MsgMeGetMapDataTimestamp != null ? $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp.fromJson(obj.MsgMeGetMapDataTimestamp) : null);
         this.setMsgMeGetMapDataArray(obj.MsgMeGetMapDataArray != null ? $Message$CommonProto$NetMessage$MsgMeGetMapDataArray.fromJson(obj.MsgMeGetMapDataArray) : null);
@@ -950,6 +1023,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgReplayGetReplayInfoArray(obj.MsgReplayGetReplayInfoArray != null ? $Message$CommonProto$NetMessage$MsgReplayGetReplayInfoArray.fromJson(obj.MsgReplayGetReplayInfoArray) : null);
         this.setMsgReplayGetAllInfoVersions(obj.MsgReplayGetAllInfoVersions != null ? $Message$CommonProto$NetMessage$MsgReplayGetAllInfoVersions.fromJson(obj.MsgReplayGetAllInfoVersions) : null);
         this.setMsgReplayGetInfoVersion(obj.MsgReplayGetInfoVersion != null ? $Message$CommonProto$NetMessage$MsgReplayGetInfoVersion.fromJson(obj.MsgReplayGetInfoVersion) : null);
+        this.setMsgReplayGetSelfRatingArray(obj.MsgReplayGetSelfRatingArray != null ? $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray.fromJson(obj.MsgReplayGetSelfRatingArray) : null);
         this.setMsgMcrCreateRoom(obj.MsgMcrCreateRoom != null ? $Message$CommonProto$NetMessage$MsgMcrCreateRoom.fromJson(obj.MsgMcrCreateRoom) : null);
         this.setMsgMcrExitRoom(obj.MsgMcrExitRoom != null ? $Message$CommonProto$NetMessage$MsgMcrExitRoom.fromJson(obj.MsgMcrExitRoom) : null);
         this.setMsgMcrJoinRoom(obj.MsgMcrJoinRoom != null ? $Message$CommonProto$NetMessage$MsgMcrJoinRoom.fromJson(obj.MsgMcrJoinRoom) : null);
@@ -965,6 +1039,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgMcrInvite(obj.MsgMcrInvite != null ? $Message$CommonProto$NetMessage$MsgMcrInvite.fromJson(obj.MsgMcrInvite) : null);
         this.setMsgMcrAddDummy(obj.MsgMcrAddDummy != null ? $Message$CommonProto$NetMessage$MsgMcrAddDummy.fromJson(obj.MsgMcrAddDummy) : null);
         this.setMsgMcrSetDummySettings(obj.MsgMcrSetDummySettings != null ? $Message$CommonProto$NetMessage$MsgMcrSetDummySettings.fromJson(obj.MsgMcrSetDummySettings) : null);
+        this.setMsgMcrGetRoomStaticInfoArray(obj.MsgMcrGetRoomStaticInfoArray != null ? $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray.fromJson(obj.MsgMcrGetRoomStaticInfoArray) : null);
+        this.setMsgMcrGetRoomPlayerInfoArray(obj.MsgMcrGetRoomPlayerInfoArray != null ? $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray.fromJson(obj.MsgMcrGetRoomPlayerInfoArray) : null);
         this.setMsgMpwCommonGetJoinedMpwIdArray(obj.MsgMpwCommonGetJoinedMpwIdArray != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray.fromJson(obj.MsgMpwCommonGetJoinedMpwIdArray) : null);
         this.setMsgMpwCommonGetWarTimestamp(obj.MsgMpwCommonGetWarTimestamp != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestamp.fromJson(obj.MsgMpwCommonGetWarTimestamp) : null);
         this.setMsgMpwCommonGetUnitStatistics(obj.MsgMpwCommonGetUnitStatistics != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetUnitStatistics.fromJson(obj.MsgMpwCommonGetUnitStatistics) : null);
@@ -978,6 +1054,9 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgMpwCommonSetHiddenGridMarkTypeIdList(obj.MsgMpwCommonSetHiddenGridMarkTypeIdList != null ? $Message$CommonProto$NetMessage$MsgMpwCommonSetHiddenGridMarkTypeIdList.fromJson(obj.MsgMpwCommonSetHiddenGridMarkTypeIdList) : null);
         this.setMsgMpwCommonSetGridMarkList(obj.MsgMpwCommonSetGridMarkList != null ? $Message$CommonProto$NetMessage$MsgMpwCommonSetGridMarkList.fromJson(obj.MsgMpwCommonSetGridMarkList) : null);
         this.setMsgMpwCommonGetHalfwayReplayData(obj.MsgMpwCommonGetHalfwayReplayData != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetHalfwayReplayData.fromJson(obj.MsgMpwCommonGetHalfwayReplayData) : null);
+        this.setMsgMpwCommonGetWarTimestampArray(obj.MsgMpwCommonGetWarTimestampArray != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray.fromJson(obj.MsgMpwCommonGetWarTimestampArray) : null);
+        this.setMsgMpwCommonGetWarSettingsArray(obj.MsgMpwCommonGetWarSettingsArray != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray.fromJson(obj.MsgMpwCommonGetWarSettingsArray) : null);
+        this.setMsgMpwCommonGetWarProgressInfoArray(obj.MsgMpwCommonGetWarProgressInfoArray != null ? $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray.fromJson(obj.MsgMpwCommonGetWarProgressInfoArray) : null);
         this.setMsgMpwWatchMakeRequest(obj.MsgMpwWatchMakeRequest != null ? $Message$CommonProto$NetMessage$MsgMpwWatchMakeRequest.fromJson(obj.MsgMpwWatchMakeRequest) : null);
         this.setMsgMpwWatchHandleRequest(obj.MsgMpwWatchHandleRequest != null ? $Message$CommonProto$NetMessage$MsgMpwWatchHandleRequest.fromJson(obj.MsgMpwWatchHandleRequest) : null);
         this.setMsgMpwWatchDeleteWatcher(obj.MsgMpwWatchDeleteWatcher != null ? $Message$CommonProto$NetMessage$MsgMpwWatchDeleteWatcher.fromJson(obj.MsgMpwWatchDeleteWatcher) : null);
@@ -988,6 +1067,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgMpwWatchContinueWar(obj.MsgMpwWatchContinueWar != null ? $Message$CommonProto$NetMessage$MsgMpwWatchContinueWar.fromJson(obj.MsgMpwWatchContinueWar) : null);
         this.setMsgMpwWatchGetIncomingInfo(obj.MsgMpwWatchGetIncomingInfo != null ? $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfo.fromJson(obj.MsgMpwWatchGetIncomingInfo) : null);
         this.setMsgMpwWatchGetOutgoingInfo(obj.MsgMpwWatchGetOutgoingInfo != null ? $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo.fromJson(obj.MsgMpwWatchGetOutgoingInfo) : null);
+        this.setMsgMpwWatchGetIncomingInfoArray(obj.MsgMpwWatchGetIncomingInfoArray != null ? $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray.fromJson(obj.MsgMpwWatchGetIncomingInfoArray) : null);
+        this.setMsgMpwWatchGetOutgoingInfoArray(obj.MsgMpwWatchGetOutgoingInfoArray != null ? $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray.fromJson(obj.MsgMpwWatchGetOutgoingInfoArray) : null);
         this.setMsgMpwExecuteWarOperation(obj.MsgMpwExecuteWarOperation != null ? $Message$CommonProto$NetMessage$MsgMpwExecuteWarOperation.fromJson(obj.MsgMpwExecuteWarOperation) : null);
         this.setMsgSpmCreateScw(obj.MsgSpmCreateScw != null ? $Message$CommonProto$NetMessage$MsgSpmCreateScw.fromJson(obj.MsgSpmCreateScw) : null);
         this.setMsgSpmCreateSfw(obj.MsgSpmCreateSfw != null ? $Message$CommonProto$NetMessage$MsgSpmCreateSfw.fromJson(obj.MsgSpmCreateSfw) : null);
@@ -1013,11 +1094,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgMrrDeleteRoomByServer(obj.MsgMrrDeleteRoomByServer != null ? $Message$CommonProto$NetMessage$MsgMrrDeleteRoomByServer.fromJson(obj.MsgMrrDeleteRoomByServer) : null);
         this.setMsgMrrSetBannedCoIdArray(obj.MsgMrrSetBannedCoIdArray != null ? $Message$CommonProto$NetMessage$MsgMrrSetBannedCoIdArray.fromJson(obj.MsgMrrSetBannedCoIdArray) : null);
         this.setMsgMrrSetSelfSettings(obj.MsgMrrSetSelfSettings != null ? $Message$CommonProto$NetMessage$MsgMrrSetSelfSettings.fromJson(obj.MsgMrrSetSelfSettings) : null);
+        this.setMsgMrrGetRoomPublicInfoArray(obj.MsgMrrGetRoomPublicInfoArray != null ? $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray.fromJson(obj.MsgMrrGetRoomPublicInfoArray) : null);
         this.setMsgBroadcastGetAllMessageIdArray(obj.MsgBroadcastGetAllMessageIdArray != null ? $Message$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray.fromJson(obj.MsgBroadcastGetAllMessageIdArray) : null);
         this.setMsgBroadcastAddMessage(obj.MsgBroadcastAddMessage != null ? $Message$CommonProto$NetMessage$MsgBroadcastAddMessage.fromJson(obj.MsgBroadcastAddMessage) : null);
         this.setMsgBroadcastDeleteMessage(obj.MsgBroadcastDeleteMessage != null ? $Message$CommonProto$NetMessage$MsgBroadcastDeleteMessage.fromJson(obj.MsgBroadcastDeleteMessage) : null);
         this.setMsgBroadcastDoBroadcast(obj.MsgBroadcastDoBroadcast != null ? $Message$CommonProto$NetMessage$MsgBroadcastDoBroadcast.fromJson(obj.MsgBroadcastDoBroadcast) : null);
         this.setMsgBroadcastGetMessageData(obj.MsgBroadcastGetMessageData != null ? $Message$CommonProto$NetMessage$MsgBroadcastGetMessageData.fromJson(obj.MsgBroadcastGetMessageData) : null);
+        this.setMsgBroadcastGetMessageDataArray(obj.MsgBroadcastGetMessageDataArray != null ? $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray.fromJson(obj.MsgBroadcastGetMessageDataArray) : null);
         this.setMsgChangeLogGetMessageList(obj.MsgChangeLogGetMessageList != null ? $Message$CommonProto$NetMessage$MsgChangeLogGetMessageList.fromJson(obj.MsgChangeLogGetMessageList) : null);
         this.setMsgChangeLogAddMessage(obj.MsgChangeLogAddMessage != null ? $Message$CommonProto$NetMessage$MsgChangeLogAddMessage.fromJson(obj.MsgChangeLogAddMessage) : null);
         this.setMsgChangeLogModifyMessage(obj.MsgChangeLogModifyMessage != null ? $Message$CommonProto$NetMessage$MsgChangeLogModifyMessage.fromJson(obj.MsgChangeLogModifyMessage) : null);
@@ -1036,6 +1119,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgMfrInvite(obj.MsgMfrInvite != null ? $Message$CommonProto$NetMessage$MsgMfrInvite.fromJson(obj.MsgMfrInvite) : null);
         this.setMsgMfrAddDummy(obj.MsgMfrAddDummy != null ? $Message$CommonProto$NetMessage$MsgMfrAddDummy.fromJson(obj.MsgMfrAddDummy) : null);
         this.setMsgMfrSetDummySettings(obj.MsgMfrSetDummySettings != null ? $Message$CommonProto$NetMessage$MsgMfrSetDummySettings.fromJson(obj.MsgMfrSetDummySettings) : null);
+        this.setMsgMfrGetRoomStaticInfoArray(obj.MsgMfrGetRoomStaticInfoArray != null ? $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray.fromJson(obj.MsgMfrGetRoomStaticInfoArray) : null);
+        this.setMsgMfrGetRoomPlayerInfoArray(obj.MsgMfrGetRoomPlayerInfoArray != null ? $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray.fromJson(obj.MsgMfrGetRoomPlayerInfoArray) : null);
         this.setMsgCcrCreateRoom(obj.MsgCcrCreateRoom != null ? $Message$CommonProto$NetMessage$MsgCcrCreateRoom.fromJson(obj.MsgCcrCreateRoom) : null);
         this.setMsgCcrExitRoom(obj.MsgCcrExitRoom != null ? $Message$CommonProto$NetMessage$MsgCcrExitRoom.fromJson(obj.MsgCcrExitRoom) : null);
         this.setMsgCcrJoinRoom(obj.MsgCcrJoinRoom != null ? $Message$CommonProto$NetMessage$MsgCcrJoinRoom.fromJson(obj.MsgCcrJoinRoom) : null);
@@ -1051,9 +1136,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgCcrInvite(obj.MsgCcrInvite != null ? $Message$CommonProto$NetMessage$MsgCcrInvite.fromJson(obj.MsgCcrInvite) : null);
         this.setMsgCcrAddDummy(obj.MsgCcrAddDummy != null ? $Message$CommonProto$NetMessage$MsgCcrAddDummy.fromJson(obj.MsgCcrAddDummy) : null);
         this.setMsgCcrSetDummySettings(obj.MsgCcrSetDummySettings != null ? $Message$CommonProto$NetMessage$MsgCcrSetDummySettings.fromJson(obj.MsgCcrSetDummySettings) : null);
+        this.setMsgCcrGetRoomStaticInfoArray(obj.MsgCcrGetRoomStaticInfoArray != null ? $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray.fromJson(obj.MsgCcrGetRoomStaticInfoArray) : null);
+        this.setMsgCcrGetRoomPlayerInfoArray(obj.MsgCcrGetRoomPlayerInfoArray != null ? $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray.fromJson(obj.MsgCcrGetRoomPlayerInfoArray) : null);
         this.setMsgLbSpmOverallGetTopDataArray(obj.MsgLbSpmOverallGetTopDataArray != null ? $Message$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray.fromJson(obj.MsgLbSpmOverallGetTopDataArray) : null);
         this.setMsgLbSpmOverallGetRankInfo(obj.MsgLbSpmOverallGetRankInfo != null ? $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo.fromJson(obj.MsgLbSpmOverallGetRankInfo) : null);
         this.setMsgLbMrwGetRankIndex(obj.MsgLbMrwGetRankIndex != null ? $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex.fromJson(obj.MsgLbMrwGetRankIndex) : null);
+        this.setMsgLbSpmOverallGetRankInfoArray(obj.MsgLbSpmOverallGetRankInfoArray != null ? $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray.fromJson(obj.MsgLbSpmOverallGetRankInfoArray) : null);
+        this.setMsgLbMrwGetRankIndexArray(obj.MsgLbMrwGetRankIndexArray != null ? $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray.fromJson(obj.MsgLbMrwGetRankIndexArray) : null);
         this.setMsgMmrSetMaxConcurrentCount(obj.MsgMmrSetMaxConcurrentCount != null ? $Message$CommonProto$NetMessage$MsgMmrSetMaxConcurrentCount.fromJson(obj.MsgMmrSetMaxConcurrentCount) : null);
         this.setMsgMmrGetMaxConcurrentCount(obj.MsgMmrGetMaxConcurrentCount != null ? $Message$CommonProto$NetMessage$MsgMmrGetMaxConcurrentCount.fromJson(obj.MsgMmrGetMaxConcurrentCount) : null);
         this.setMsgMmrSetBannedNormalMapIdArray(obj.MsgMmrSetBannedNormalMapIdArray != null ? $Message$CommonProto$NetMessage$MsgMmrSetBannedNormalMapIdArray.fromJson(obj.MsgMmrSetBannedNormalMapIdArray) : null);
@@ -1065,6 +1154,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgMmrDeleteRoomByServer(obj.MsgMmrDeleteRoomByServer != null ? $Message$CommonProto$NetMessage$MsgMmrDeleteRoomByServer.fromJson(obj.MsgMmrDeleteRoomByServer) : null);
         this.setMsgMmrSetBannedCoIdArray(obj.MsgMmrSetBannedCoIdArray != null ? $Message$CommonProto$NetMessage$MsgMmrSetBannedCoIdArray.fromJson(obj.MsgMmrSetBannedCoIdArray) : null);
         this.setMsgMmrSetSelfSettings(obj.MsgMmrSetSelfSettings != null ? $Message$CommonProto$NetMessage$MsgMmrSetSelfSettings.fromJson(obj.MsgMmrSetSelfSettings) : null);
+        this.setMsgMmrGetRoomPublicInfoArray(obj.MsgMmrGetRoomPublicInfoArray != null ? $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray.fromJson(obj.MsgMmrGetRoomPublicInfoArray) : null);
         this.setMsgNormalMapGetAllEnabledBriefDataVersions(obj.MsgNormalMapGetAllEnabledBriefDataVersions != null ? $Message$CommonProto$NetMessage$MsgNormalMapGetAllEnabledBriefDataVersions.fromJson(obj.MsgNormalMapGetAllEnabledBriefDataVersions) : null);
         this.setMsgNormalMapGetBriefDataVersion(obj.MsgNormalMapGetBriefDataVersion != null ? $Message$CommonProto$NetMessage$MsgNormalMapGetBriefDataVersion.fromJson(obj.MsgNormalMapGetBriefDataVersion) : null);
         this.setMsgNormalMapGetBriefData(obj.MsgNormalMapGetBriefData != null ? $Message$CommonProto$NetMessage$MsgNormalMapGetBriefData.fromJson(obj.MsgNormalMapGetBriefData) : null);
@@ -1098,6 +1188,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgAtrDeleteRoomByServer(obj.MsgAtrDeleteRoomByServer != null ? $Message$CommonProto$NetMessage$MsgAtrDeleteRoomByServer.fromJson(obj.MsgAtrDeleteRoomByServer) : null);
         this.setMsgAtrSetBannedCoIdArray(obj.MsgAtrSetBannedCoIdArray != null ? $Message$CommonProto$NetMessage$MsgAtrSetBannedCoIdArray.fromJson(obj.MsgAtrSetBannedCoIdArray) : null);
         this.setMsgAtrSetSelfSettings(obj.MsgAtrSetSelfSettings != null ? $Message$CommonProto$NetMessage$MsgAtrSetSelfSettings.fromJson(obj.MsgAtrSetSelfSettings) : null);
+        this.setMsgAtrGetRoomPublicInfoArray(obj.MsgAtrGetRoomPublicInfoArray != null ? $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray.fromJson(obj.MsgAtrGetRoomPublicInfoArray) : null);
         this.setMsgGmSetUserPrivilege(obj.MsgGmSetUserPrivilege != null ? $Message$CommonProto$NetMessage$MsgGmSetUserPrivilege.fromJson(obj.MsgGmSetUserPrivilege) : null);
         this.setMsgGmSetUserPassword(obj.MsgGmSetUserPassword != null ? $Message$CommonProto$NetMessage$MsgGmSetUserPassword.fromJson(obj.MsgGmSetUserPassword) : null);
         this.setMsgGmDeleteMcrRoom(obj.MsgGmDeleteMcrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteMcrRoom.fromJson(obj.MsgGmDeleteMcrRoom) : null);
@@ -1105,7 +1196,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgGmDeleteCcrRoom(obj.MsgGmDeleteCcrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteCcrRoom.fromJson(obj.MsgGmDeleteCcrRoom) : null);
         this.setMsgGmDeleteMrrRoom(obj.MsgGmDeleteMrrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom.fromJson(obj.MsgGmDeleteMrrRoom) : null);
         this.setMsgGmDeleteMmrRoom(obj.MsgGmDeleteMmrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom.fromJson(obj.MsgGmDeleteMmrRoom) : null);
-        this.setMsgGmDeleteSpmAllScoreAndReplay(obj.MsgGmDeleteSpmAllScoreAndReplay != null ? $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay.fromJson(obj.MsgGmDeleteSpmAllScoreAndReplay) : null);
         this.setMsgGmAddUserMedal(obj.MsgGmAddUserMedal != null ? $Message$CommonProto$NetMessage$MsgGmAddUserMedal.fromJson(obj.MsgGmAddUserMedal) : null);
         this.setMsgGmGenerateReplayStatistics(obj.MsgGmGenerateReplayStatistics != null ? $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics.fromJson(obj.MsgGmGenerateReplayStatistics) : null);
         this.setMsgGmUpdateReplayInfo(obj.MsgGmUpdateReplayInfo != null ? $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo.fromJson(obj.MsgGmUpdateReplayInfo) : null);
@@ -1135,6 +1225,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgCampaignGetCampaignLeaderboard(obj.MsgCampaignGetCampaignLeaderboard != null ? $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard.fromJson(obj.MsgCampaignGetCampaignLeaderboard) : null);
         this.setMsgCampaignGetCampaignMapLeaderboard(obj.MsgCampaignGetCampaignMapLeaderboard != null ? $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard.fromJson(obj.MsgCampaignGetCampaignMapLeaderboard) : null);
         this.setMsgCampaignGetScore(obj.MsgCampaignGetScore != null ? $Message$CommonProto$NetMessage$MsgCampaignGetScore.fromJson(obj.MsgCampaignGetScore) : null);
+        this.setMsgCampaignGetCampaignInfoArray(obj.MsgCampaignGetCampaignInfoArray != null ? $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray.fromJson(obj.MsgCampaignGetCampaignInfoArray) : null);
         this.setMsgRmGetAllCampaignIdArray(obj.MsgRmGetAllCampaignIdArray != null ? $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray.fromJson(obj.MsgRmGetAllCampaignIdArray) : null);
         this.setMsgRmGetDesigningCampaignIdArray(obj.MsgRmGetDesigningCampaignIdArray != null ? $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray.fromJson(obj.MsgRmGetDesigningCampaignIdArray) : null);
         this.setMsgRmCreateCampaign(obj.MsgRmCreateCampaign != null ? $Message$CommonProto$NetMessage$MsgRmCreateCampaign.fromJson(obj.MsgRmCreateCampaign) : null);
@@ -1174,6 +1265,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgRlwLevelClearValidated(obj.MsgRlwLevelClearValidated != null ? $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated.fromJson(obj.MsgRlwLevelClearValidated) : null);
         this.setMsgRlwShopBuyOwnedTalent(obj.MsgRlwShopBuyOwnedTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent.fromJson(obj.MsgRlwShopBuyOwnedTalent) : null);
         this.setMsgRlwShopBuyUnitAltTalent(obj.MsgRlwShopBuyUnitAltTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent.fromJson(obj.MsgRlwShopBuyUnitAltTalent) : null);
+        this.setMsgRlwGetCampaignInfoArray(obj.MsgRlwGetCampaignInfoArray != null ? $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray.fromJson(obj.MsgRlwGetCampaignInfoArray) : null);
         return this;
     }
     public override toJson(obj?: MessageContainerJson): MessageContainerJson {
@@ -1212,6 +1304,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgCommonGetCoStatistics();
             (value != null) && (obj.MsgCommonGetCoStatistics = value.toJson());
+        }
+
+        {
+            const value = this.getMsgLobbyGetBadgeSummary();
+            (value != null) && (obj.MsgLobbyGetBadgeSummary = value.toJson());
         }
 
         {
@@ -1347,6 +1444,21 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgUserCompleteAccount();
             (value != null) && (obj.MsgUserCompleteAccount = value.toJson());
+        }
+
+        {
+            const value = this.getMsgUserLoginBySessionToken();
+            (value != null) && (obj.MsgUserLoginBySessionToken = value.toJson());
+        }
+
+        {
+            const value = this.getMsgUserGetBriefInfoArray();
+            (value != null) && (obj.MsgUserGetBriefInfoArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgUserGetOnlineStateArray();
+            (value != null) && (obj.MsgUserGetOnlineStateArray = value.toJson());
         }
 
         {
@@ -1515,6 +1627,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgReplayGetSelfRatingArray();
+            (value != null) && (obj.MsgReplayGetSelfRatingArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgMcrCreateRoom();
             (value != null) && (obj.MsgMcrCreateRoom = value.toJson());
         }
@@ -1590,6 +1707,16 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMcrGetRoomStaticInfoArray();
+            (value != null) && (obj.MsgMcrGetRoomStaticInfoArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMcrGetRoomPlayerInfoArray();
+            (value != null) && (obj.MsgMcrGetRoomPlayerInfoArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgMpwCommonGetJoinedMpwIdArray();
             (value != null) && (obj.MsgMpwCommonGetJoinedMpwIdArray = value.toJson());
         }
@@ -1655,6 +1782,21 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMpwCommonGetWarTimestampArray();
+            (value != null) && (obj.MsgMpwCommonGetWarTimestampArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMpwCommonGetWarSettingsArray();
+            (value != null) && (obj.MsgMpwCommonGetWarSettingsArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMpwCommonGetWarProgressInfoArray();
+            (value != null) && (obj.MsgMpwCommonGetWarProgressInfoArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgMpwWatchMakeRequest();
             (value != null) && (obj.MsgMpwWatchMakeRequest = value.toJson());
         }
@@ -1702,6 +1844,16 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgMpwWatchGetOutgoingInfo();
             (value != null) && (obj.MsgMpwWatchGetOutgoingInfo = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMpwWatchGetIncomingInfoArray();
+            (value != null) && (obj.MsgMpwWatchGetIncomingInfoArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMpwWatchGetOutgoingInfoArray();
+            (value != null) && (obj.MsgMpwWatchGetOutgoingInfoArray = value.toJson());
         }
 
         {
@@ -1830,6 +1982,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMrrGetRoomPublicInfoArray();
+            (value != null) && (obj.MsgMrrGetRoomPublicInfoArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgBroadcastGetAllMessageIdArray();
             (value != null) && (obj.MsgBroadcastGetAllMessageIdArray = value.toJson());
         }
@@ -1852,6 +2009,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgBroadcastGetMessageData();
             (value != null) && (obj.MsgBroadcastGetMessageData = value.toJson());
+        }
+
+        {
+            const value = this.getMsgBroadcastGetMessageDataArray();
+            (value != null) && (obj.MsgBroadcastGetMessageDataArray = value.toJson());
         }
 
         {
@@ -1945,6 +2107,16 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMfrGetRoomStaticInfoArray();
+            (value != null) && (obj.MsgMfrGetRoomStaticInfoArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMfrGetRoomPlayerInfoArray();
+            (value != null) && (obj.MsgMfrGetRoomPlayerInfoArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgCcrCreateRoom();
             (value != null) && (obj.MsgCcrCreateRoom = value.toJson());
         }
@@ -2020,6 +2192,16 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgCcrGetRoomStaticInfoArray();
+            (value != null) && (obj.MsgCcrGetRoomStaticInfoArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgCcrGetRoomPlayerInfoArray();
+            (value != null) && (obj.MsgCcrGetRoomPlayerInfoArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgLbSpmOverallGetTopDataArray();
             (value != null) && (obj.MsgLbSpmOverallGetTopDataArray = value.toJson());
         }
@@ -2032,6 +2214,16 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgLbMrwGetRankIndex();
             (value != null) && (obj.MsgLbMrwGetRankIndex = value.toJson());
+        }
+
+        {
+            const value = this.getMsgLbSpmOverallGetRankInfoArray();
+            (value != null) && (obj.MsgLbSpmOverallGetRankInfoArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgLbMrwGetRankIndexArray();
+            (value != null) && (obj.MsgLbMrwGetRankIndexArray = value.toJson());
         }
 
         {
@@ -2087,6 +2279,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgMmrSetSelfSettings();
             (value != null) && (obj.MsgMmrSetSelfSettings = value.toJson());
+        }
+
+        {
+            const value = this.getMsgMmrGetRoomPublicInfoArray();
+            (value != null) && (obj.MsgMmrGetRoomPublicInfoArray = value.toJson());
         }
 
         {
@@ -2255,6 +2452,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgAtrGetRoomPublicInfoArray();
+            (value != null) && (obj.MsgAtrGetRoomPublicInfoArray = value.toJson());
+        }
+
+        {
             const value = this.getMsgGmSetUserPrivilege();
             (value != null) && (obj.MsgGmSetUserPrivilege = value.toJson());
         }
@@ -2287,11 +2489,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgGmDeleteMmrRoom();
             (value != null) && (obj.MsgGmDeleteMmrRoom = value.toJson());
-        }
-
-        {
-            const value = this.getMsgGmDeleteSpmAllScoreAndReplay();
-            (value != null) && (obj.MsgGmDeleteSpmAllScoreAndReplay = value.toJson());
         }
 
         {
@@ -2437,6 +2634,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgCampaignGetScore();
             (value != null) && (obj.MsgCampaignGetScore = value.toJson());
+        }
+
+        {
+            const value = this.getMsgCampaignGetCampaignInfoArray();
+            (value != null) && (obj.MsgCampaignGetCampaignInfoArray = value.toJson());
         }
 
         {
@@ -2633,6 +2835,11 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgRlwShopBuyUnitAltTalent();
             (value != null) && (obj.MsgRlwShopBuyUnitAltTalent = value.toJson());
         }
+
+        {
+            const value = this.getMsgRlwGetCampaignInfoArray();
+            (value != null) && (obj.MsgRlwGetCampaignInfoArray = value.toJson());
+        }
         return obj;
     }
 
@@ -2683,6 +2890,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgCommonGetCoStatistics();
             if (value != null) {
                 value.toWriter(writer.uint32(58).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgLobbyGetBadgeSummary();
+            if (value != null) {
+                value.toWriter(writer.uint32(66).fork()).ldelim();
             }
         }
 
@@ -2872,6 +3086,27 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgUserCompleteAccount();
             if (value != null) {
                 value.toWriter(writer.uint32(378).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgUserLoginBySessionToken();
+            if (value != null) {
+                value.toWriter(writer.uint32(386).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgUserGetBriefInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(394).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgUserGetOnlineStateArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(402).fork()).ldelim();
             }
         }
 
@@ -3107,6 +3342,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgReplayGetSelfRatingArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1026).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgMcrCreateRoom();
             if (value != null) {
                 value.toWriter(writer.uint32(1122).fork()).ldelim();
@@ -3212,6 +3454,20 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMcrGetRoomStaticInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1242).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMcrGetRoomPlayerInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1250).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgMpwCommonGetJoinedMpwIdArray();
             if (value != null) {
                 value.toWriter(writer.uint32(1282).fork()).ldelim();
@@ -3303,6 +3559,27 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMpwCommonGetWarTimestampArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1410).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMpwCommonGetWarSettingsArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1418).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMpwCommonGetWarProgressInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1426).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgMpwWatchMakeRequest();
             if (value != null) {
                 value.toWriter(writer.uint32(1442).fork()).ldelim();
@@ -3369,6 +3646,20 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgMpwWatchGetOutgoingInfo();
             if (value != null) {
                 value.toWriter(writer.uint32(1514).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMpwWatchGetIncomingInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1522).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMpwWatchGetOutgoingInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(1530).fork()).ldelim();
             }
         }
 
@@ -3548,6 +3839,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMrrGetRoomPublicInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2170).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgBroadcastGetAllMessageIdArray();
             if (value != null) {
                 value.toWriter(writer.uint32(2242).fork()).ldelim();
@@ -3579,6 +3877,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgBroadcastGetMessageData();
             if (value != null) {
                 value.toWriter(writer.uint32(2274).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgBroadcastGetMessageDataArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2282).fork()).ldelim();
             }
         }
 
@@ -3709,6 +4014,20 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgMfrGetRoomStaticInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2682).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMfrGetRoomPlayerInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2690).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgCcrCreateRoom();
             if (value != null) {
                 value.toWriter(writer.uint32(2722).fork()).ldelim();
@@ -3814,6 +4133,20 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgCcrGetRoomStaticInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2842).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgCcrGetRoomPlayerInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2850).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgLbSpmOverallGetTopDataArray();
             if (value != null) {
                 value.toWriter(writer.uint32(2882).fork()).ldelim();
@@ -3831,6 +4164,20 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgLbMrwGetRankIndex();
             if (value != null) {
                 value.toWriter(writer.uint32(2898).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgLbSpmOverallGetRankInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2906).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgLbMrwGetRankIndexArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(2914).fork()).ldelim();
             }
         }
 
@@ -3908,6 +4255,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgMmrSetSelfSettings();
             if (value != null) {
                 value.toWriter(writer.uint32(3122).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgMmrGetRoomPublicInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(3130).fork()).ldelim();
             }
         }
 
@@ -4143,6 +4497,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgAtrGetRoomPublicInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(3722).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgGmSetUserPrivilege();
             if (value != null) {
                 value.toWriter(writer.uint32(3842).fork()).ldelim();
@@ -4188,13 +4549,6 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgGmDeleteMmrRoom();
             if (value != null) {
                 value.toWriter(writer.uint32(3890).fork()).ldelim();
-            }
-        }
-
-        {
-            const value = this.getMsgGmDeleteSpmAllScoreAndReplay();
-            if (value != null) {
-                value.toWriter(writer.uint32(3898).fork()).ldelim();
             }
         }
 
@@ -4398,6 +4752,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgCampaignGetScore();
             if (value != null) {
                 value.toWriter(writer.uint32(4250).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgCampaignGetCampaignInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4258).fork()).ldelim();
             }
         }
 
@@ -4674,6 +5035,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getMsgRlwGetCampaignInfoArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4682).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -4713,6 +5081,10 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 7:
                     msg.setMsgCommonGetCoStatistics($Message$CommonProto$NetMessage$MsgCommonGetCoStatistics.decode(reader, reader.uint32()));
+                    break;
+
+                case 8:
+                    msg.setMsgLobbyGetBadgeSummary($Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary.decode(reader, reader.uint32()));
                     break;
 
                 case 20:
@@ -4821,6 +5193,18 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 47:
                     msg.setMsgUserCompleteAccount($Message$CommonProto$NetMessage$MsgUserCompleteAccount.decode(reader, reader.uint32()));
+                    break;
+
+                case 48:
+                    msg.setMsgUserLoginBySessionToken($Message$CommonProto$NetMessage$MsgUserLoginBySessionToken.decode(reader, reader.uint32()));
+                    break;
+
+                case 49:
+                    msg.setMsgUserGetBriefInfoArray($Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 50:
+                    msg.setMsgUserGetOnlineStateArray($Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray.decode(reader, reader.uint32()));
                     break;
 
                 case 60:
@@ -4955,6 +5339,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgReplayGetInfoVersion($Message$CommonProto$NetMessage$MsgReplayGetInfoVersion.decode(reader, reader.uint32()));
                     break;
 
+                case 128:
+                    msg.setMsgReplayGetSelfRatingArray($Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 140:
                     msg.setMsgMcrCreateRoom($Message$CommonProto$NetMessage$MsgMcrCreateRoom.decode(reader, reader.uint32()));
                     break;
@@ -5015,6 +5403,14 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgMcrSetDummySettings($Message$CommonProto$NetMessage$MsgMcrSetDummySettings.decode(reader, reader.uint32()));
                     break;
 
+                case 155:
+                    msg.setMsgMcrGetRoomStaticInfoArray($Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 156:
+                    msg.setMsgMcrGetRoomPlayerInfoArray($Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 160:
                     msg.setMsgMpwCommonGetJoinedMpwIdArray($Message$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray.decode(reader, reader.uint32()));
                     break;
@@ -5067,6 +5463,18 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgMpwCommonGetHalfwayReplayData($Message$CommonProto$NetMessage$MsgMpwCommonGetHalfwayReplayData.decode(reader, reader.uint32()));
                     break;
 
+                case 176:
+                    msg.setMsgMpwCommonGetWarTimestampArray($Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 177:
+                    msg.setMsgMpwCommonGetWarSettingsArray($Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 178:
+                    msg.setMsgMpwCommonGetWarProgressInfoArray($Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 180:
                     msg.setMsgMpwWatchMakeRequest($Message$CommonProto$NetMessage$MsgMpwWatchMakeRequest.decode(reader, reader.uint32()));
                     break;
@@ -5105,6 +5513,14 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 189:
                     msg.setMsgMpwWatchGetOutgoingInfo($Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo.decode(reader, reader.uint32()));
+                    break;
+
+                case 190:
+                    msg.setMsgMpwWatchGetIncomingInfoArray($Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 191:
+                    msg.setMsgMpwWatchGetOutgoingInfoArray($Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray.decode(reader, reader.uint32()));
                     break;
 
                 case 200:
@@ -5207,6 +5623,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgMrrSetSelfSettings($Message$CommonProto$NetMessage$MsgMrrSetSelfSettings.decode(reader, reader.uint32()));
                     break;
 
+                case 271:
+                    msg.setMsgMrrGetRoomPublicInfoArray($Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 280:
                     msg.setMsgBroadcastGetAllMessageIdArray($Message$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray.decode(reader, reader.uint32()));
                     break;
@@ -5225,6 +5645,10 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 284:
                     msg.setMsgBroadcastGetMessageData($Message$CommonProto$NetMessage$MsgBroadcastGetMessageData.decode(reader, reader.uint32()));
+                    break;
+
+                case 285:
+                    msg.setMsgBroadcastGetMessageDataArray($Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray.decode(reader, reader.uint32()));
                     break;
 
                 case 300:
@@ -5299,6 +5723,14 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgMfrSetDummySettings($Message$CommonProto$NetMessage$MsgMfrSetDummySettings.decode(reader, reader.uint32()));
                     break;
 
+                case 335:
+                    msg.setMsgMfrGetRoomStaticInfoArray($Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 336:
+                    msg.setMsgMfrGetRoomPlayerInfoArray($Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 340:
                     msg.setMsgCcrCreateRoom($Message$CommonProto$NetMessage$MsgCcrCreateRoom.decode(reader, reader.uint32()));
                     break;
@@ -5359,6 +5791,14 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgCcrSetDummySettings($Message$CommonProto$NetMessage$MsgCcrSetDummySettings.decode(reader, reader.uint32()));
                     break;
 
+                case 355:
+                    msg.setMsgCcrGetRoomStaticInfoArray($Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 356:
+                    msg.setMsgCcrGetRoomPlayerInfoArray($Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 360:
                     msg.setMsgLbSpmOverallGetTopDataArray($Message$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray.decode(reader, reader.uint32()));
                     break;
@@ -5369,6 +5809,14 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 362:
                     msg.setMsgLbMrwGetRankIndex($Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex.decode(reader, reader.uint32()));
+                    break;
+
+                case 363:
+                    msg.setMsgLbSpmOverallGetRankInfoArray($Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 364:
+                    msg.setMsgLbMrwGetRankIndexArray($Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray.decode(reader, reader.uint32()));
                     break;
 
                 case 380:
@@ -5413,6 +5861,10 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 390:
                     msg.setMsgMmrSetSelfSettings($Message$CommonProto$NetMessage$MsgMmrSetSelfSettings.decode(reader, reader.uint32()));
+                    break;
+
+                case 391:
+                    msg.setMsgMmrGetRoomPublicInfoArray($Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray.decode(reader, reader.uint32()));
                     break;
 
                 case 400:
@@ -5547,6 +5999,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgAtrSetSelfSettings($Message$CommonProto$NetMessage$MsgAtrSetSelfSettings.decode(reader, reader.uint32()));
                     break;
 
+                case 465:
+                    msg.setMsgAtrGetRoomPublicInfoArray($Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 case 480:
                     msg.setMsgGmSetUserPrivilege($Message$CommonProto$NetMessage$MsgGmSetUserPrivilege.decode(reader, reader.uint32()));
                     break;
@@ -5573,10 +6029,6 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 486:
                     msg.setMsgGmDeleteMmrRoom($Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom.decode(reader, reader.uint32()));
-                    break;
-
-                case 487:
-                    msg.setMsgGmDeleteSpmAllScoreAndReplay($Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay.decode(reader, reader.uint32()));
                     break;
 
                 case 488:
@@ -5693,6 +6145,10 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 531:
                     msg.setMsgCampaignGetScore($Message$CommonProto$NetMessage$MsgCampaignGetScore.decode(reader, reader.uint32()));
+                    break;
+
+                case 532:
+                    msg.setMsgCampaignGetCampaignInfoArray($Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray.decode(reader, reader.uint32()));
                     break;
 
                 case 540:
@@ -5851,6 +6307,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgRlwShopBuyUnitAltTalent($Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent.decode(reader, reader.uint32()));
                     break;
 
+                case 585:
+                    msg.setMsgRlwGetCampaignInfoArray($Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray.decode(reader, reader.uint32()));
+                    break;
+
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -5878,6 +6338,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgCommonGetServerStatus |
         $Message$CommonProto$NetMessage$MsgCommonGetRankList |
         $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics |
+        $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary |
         $Message$CommonProto$NetMessage$MsgUserRegister |
         $Message$CommonProto$NetMessage$MsgUserLogin |
         $Message$CommonProto$NetMessage$MsgUserLogout |
@@ -5905,6 +6366,9 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail |
         $Message$CommonProto$NetMessage$MsgUserSilentLogin |
         $Message$CommonProto$NetMessage$MsgUserCompleteAccount |
+        $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken |
+        $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray |
+        $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray |
         $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps |
         $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp |
         $Message$CommonProto$NetMessage$MsgMeGetMapDataArray |
@@ -5938,6 +6402,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgReplayGetReplayInfoArray |
         $Message$CommonProto$NetMessage$MsgReplayGetAllInfoVersions |
         $Message$CommonProto$NetMessage$MsgReplayGetInfoVersion |
+        $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray |
         $Message$CommonProto$NetMessage$MsgMcrCreateRoom |
         $Message$CommonProto$NetMessage$MsgMcrExitRoom |
         $Message$CommonProto$NetMessage$MsgMcrJoinRoom |
@@ -5953,6 +6418,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgMcrInvite |
         $Message$CommonProto$NetMessage$MsgMcrAddDummy |
         $Message$CommonProto$NetMessage$MsgMcrSetDummySettings |
+        $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray |
+        $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray |
         $Message$CommonProto$NetMessage$MsgMpwCommonGetJoinedMpwIdArray |
         $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestamp |
         $Message$CommonProto$NetMessage$MsgMpwCommonGetUnitStatistics |
@@ -5966,6 +6433,9 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgMpwCommonSetHiddenGridMarkTypeIdList |
         $Message$CommonProto$NetMessage$MsgMpwCommonSetGridMarkList |
         $Message$CommonProto$NetMessage$MsgMpwCommonGetHalfwayReplayData |
+        $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray |
+        $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray |
+        $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray |
         $Message$CommonProto$NetMessage$MsgMpwWatchMakeRequest |
         $Message$CommonProto$NetMessage$MsgMpwWatchHandleRequest |
         $Message$CommonProto$NetMessage$MsgMpwWatchDeleteWatcher |
@@ -5976,6 +6446,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgMpwWatchContinueWar |
         $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfo |
         $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo |
+        $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray |
+        $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray |
         $Message$CommonProto$NetMessage$MsgMpwExecuteWarOperation |
         $Message$CommonProto$NetMessage$MsgSpmCreateScw |
         $Message$CommonProto$NetMessage$MsgSpmCreateSfw |
@@ -6001,11 +6473,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgMrrDeleteRoomByServer |
         $Message$CommonProto$NetMessage$MsgMrrSetBannedCoIdArray |
         $Message$CommonProto$NetMessage$MsgMrrSetSelfSettings |
+        $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray |
         $Message$CommonProto$NetMessage$MsgBroadcastGetAllMessageIdArray |
         $Message$CommonProto$NetMessage$MsgBroadcastAddMessage |
         $Message$CommonProto$NetMessage$MsgBroadcastDeleteMessage |
         $Message$CommonProto$NetMessage$MsgBroadcastDoBroadcast |
         $Message$CommonProto$NetMessage$MsgBroadcastGetMessageData |
+        $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray |
         $Message$CommonProto$NetMessage$MsgChangeLogGetMessageList |
         $Message$CommonProto$NetMessage$MsgChangeLogAddMessage |
         $Message$CommonProto$NetMessage$MsgChangeLogModifyMessage |
@@ -6024,6 +6498,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgMfrInvite |
         $Message$CommonProto$NetMessage$MsgMfrAddDummy |
         $Message$CommonProto$NetMessage$MsgMfrSetDummySettings |
+        $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray |
+        $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray |
         $Message$CommonProto$NetMessage$MsgCcrCreateRoom |
         $Message$CommonProto$NetMessage$MsgCcrExitRoom |
         $Message$CommonProto$NetMessage$MsgCcrJoinRoom |
@@ -6039,9 +6515,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgCcrInvite |
         $Message$CommonProto$NetMessage$MsgCcrAddDummy |
         $Message$CommonProto$NetMessage$MsgCcrSetDummySettings |
+        $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray |
+        $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray |
         $Message$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray |
         $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo |
         $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex |
+        $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray |
+        $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray |
         $Message$CommonProto$NetMessage$MsgMmrSetMaxConcurrentCount |
         $Message$CommonProto$NetMessage$MsgMmrGetMaxConcurrentCount |
         $Message$CommonProto$NetMessage$MsgMmrSetBannedNormalMapIdArray |
@@ -6053,6 +6533,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgMmrDeleteRoomByServer |
         $Message$CommonProto$NetMessage$MsgMmrSetBannedCoIdArray |
         $Message$CommonProto$NetMessage$MsgMmrSetSelfSettings |
+        $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray |
         $Message$CommonProto$NetMessage$MsgNormalMapGetAllEnabledBriefDataVersions |
         $Message$CommonProto$NetMessage$MsgNormalMapGetBriefDataVersion |
         $Message$CommonProto$NetMessage$MsgNormalMapGetBriefData |
@@ -6086,6 +6567,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgAtrDeleteRoomByServer |
         $Message$CommonProto$NetMessage$MsgAtrSetBannedCoIdArray |
         $Message$CommonProto$NetMessage$MsgAtrSetSelfSettings |
+        $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray |
         $Message$CommonProto$NetMessage$MsgGmSetUserPrivilege |
         $Message$CommonProto$NetMessage$MsgGmSetUserPassword |
         $Message$CommonProto$NetMessage$MsgGmDeleteMcrRoom |
@@ -6093,7 +6575,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgGmDeleteCcrRoom |
         $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom |
         $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom |
-        $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay |
         $Message$CommonProto$NetMessage$MsgGmAddUserMedal |
         $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics |
         $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo |
@@ -6123,6 +6604,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard |
         $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard |
         $Message$CommonProto$NetMessage$MsgCampaignGetScore |
+        $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray |
         $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray |
         $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray |
         $Message$CommonProto$NetMessage$MsgRmCreateCampaign |
@@ -6161,7 +6643,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgRlwShopReroll |
         $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated |
         $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent |
-        $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent
+        $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent |
+        $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray
     {
         return this._MsgCommonHeartbeat
             ?? this._MsgCommonError
@@ -6170,6 +6653,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgCommonGetServerStatus
             ?? this._MsgCommonGetRankList
             ?? this._MsgCommonGetCoStatistics
+            ?? this._MsgLobbyGetBadgeSummary
             ?? this._MsgUserRegister
             ?? this._MsgUserLogin
             ?? this._MsgUserLogout
@@ -6197,6 +6681,9 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgUserResetPasswordWithEmail
             ?? this._MsgUserSilentLogin
             ?? this._MsgUserCompleteAccount
+            ?? this._MsgUserLoginBySessionToken
+            ?? this._MsgUserGetBriefInfoArray
+            ?? this._MsgUserGetOnlineStateArray
             ?? this._MsgMeGetAllMapDataTimestamps
             ?? this._MsgMeGetMapDataTimestamp
             ?? this._MsgMeGetMapDataArray
@@ -6230,6 +6717,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgReplayGetReplayInfoArray
             ?? this._MsgReplayGetAllInfoVersions
             ?? this._MsgReplayGetInfoVersion
+            ?? this._MsgReplayGetSelfRatingArray
             ?? this._MsgMcrCreateRoom
             ?? this._MsgMcrExitRoom
             ?? this._MsgMcrJoinRoom
@@ -6245,6 +6733,8 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgMcrInvite
             ?? this._MsgMcrAddDummy
             ?? this._MsgMcrSetDummySettings
+            ?? this._MsgMcrGetRoomStaticInfoArray
+            ?? this._MsgMcrGetRoomPlayerInfoArray
             ?? this._MsgMpwCommonGetJoinedMpwIdArray
             ?? this._MsgMpwCommonGetWarTimestamp
             ?? this._MsgMpwCommonGetUnitStatistics
@@ -6258,6 +6748,9 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgMpwCommonSetHiddenGridMarkTypeIdList
             ?? this._MsgMpwCommonSetGridMarkList
             ?? this._MsgMpwCommonGetHalfwayReplayData
+            ?? this._MsgMpwCommonGetWarTimestampArray
+            ?? this._MsgMpwCommonGetWarSettingsArray
+            ?? this._MsgMpwCommonGetWarProgressInfoArray
             ?? this._MsgMpwWatchMakeRequest
             ?? this._MsgMpwWatchHandleRequest
             ?? this._MsgMpwWatchDeleteWatcher
@@ -6268,6 +6761,8 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgMpwWatchContinueWar
             ?? this._MsgMpwWatchGetIncomingInfo
             ?? this._MsgMpwWatchGetOutgoingInfo
+            ?? this._MsgMpwWatchGetIncomingInfoArray
+            ?? this._MsgMpwWatchGetOutgoingInfoArray
             ?? this._MsgMpwExecuteWarOperation
             ?? this._MsgSpmCreateScw
             ?? this._MsgSpmCreateSfw
@@ -6293,11 +6788,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgMrrDeleteRoomByServer
             ?? this._MsgMrrSetBannedCoIdArray
             ?? this._MsgMrrSetSelfSettings
+            ?? this._MsgMrrGetRoomPublicInfoArray
             ?? this._MsgBroadcastGetAllMessageIdArray
             ?? this._MsgBroadcastAddMessage
             ?? this._MsgBroadcastDeleteMessage
             ?? this._MsgBroadcastDoBroadcast
             ?? this._MsgBroadcastGetMessageData
+            ?? this._MsgBroadcastGetMessageDataArray
             ?? this._MsgChangeLogGetMessageList
             ?? this._MsgChangeLogAddMessage
             ?? this._MsgChangeLogModifyMessage
@@ -6316,6 +6813,8 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgMfrInvite
             ?? this._MsgMfrAddDummy
             ?? this._MsgMfrSetDummySettings
+            ?? this._MsgMfrGetRoomStaticInfoArray
+            ?? this._MsgMfrGetRoomPlayerInfoArray
             ?? this._MsgCcrCreateRoom
             ?? this._MsgCcrExitRoom
             ?? this._MsgCcrJoinRoom
@@ -6331,9 +6830,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgCcrInvite
             ?? this._MsgCcrAddDummy
             ?? this._MsgCcrSetDummySettings
+            ?? this._MsgCcrGetRoomStaticInfoArray
+            ?? this._MsgCcrGetRoomPlayerInfoArray
             ?? this._MsgLbSpmOverallGetTopDataArray
             ?? this._MsgLbSpmOverallGetRankInfo
             ?? this._MsgLbMrwGetRankIndex
+            ?? this._MsgLbSpmOverallGetRankInfoArray
+            ?? this._MsgLbMrwGetRankIndexArray
             ?? this._MsgMmrSetMaxConcurrentCount
             ?? this._MsgMmrGetMaxConcurrentCount
             ?? this._MsgMmrSetBannedNormalMapIdArray
@@ -6345,6 +6848,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgMmrDeleteRoomByServer
             ?? this._MsgMmrSetBannedCoIdArray
             ?? this._MsgMmrSetSelfSettings
+            ?? this._MsgMmrGetRoomPublicInfoArray
             ?? this._MsgNormalMapGetAllEnabledBriefDataVersions
             ?? this._MsgNormalMapGetBriefDataVersion
             ?? this._MsgNormalMapGetBriefData
@@ -6378,6 +6882,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgAtrDeleteRoomByServer
             ?? this._MsgAtrSetBannedCoIdArray
             ?? this._MsgAtrSetSelfSettings
+            ?? this._MsgAtrGetRoomPublicInfoArray
             ?? this._MsgGmSetUserPrivilege
             ?? this._MsgGmSetUserPassword
             ?? this._MsgGmDeleteMcrRoom
@@ -6385,7 +6890,6 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgGmDeleteCcrRoom
             ?? this._MsgGmDeleteMrrRoom
             ?? this._MsgGmDeleteMmrRoom
-            ?? this._MsgGmDeleteSpmAllScoreAndReplay
             ?? this._MsgGmAddUserMedal
             ?? this._MsgGmGenerateReplayStatistics
             ?? this._MsgGmUpdateReplayInfo
@@ -6415,6 +6919,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgCampaignGetCampaignLeaderboard
             ?? this._MsgCampaignGetCampaignMapLeaderboard
             ?? this._MsgCampaignGetScore
+            ?? this._MsgCampaignGetCampaignInfoArray
             ?? this._MsgRmGetAllCampaignIdArray
             ?? this._MsgRmGetDesigningCampaignIdArray
             ?? this._MsgRmCreateCampaign
@@ -6453,7 +6958,8 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgRlwShopReroll
             ?? this._MsgRlwLevelClearValidated
             ?? this._MsgRlwShopBuyOwnedTalent
-            ?? this._MsgRlwShopBuyUnitAltTalent;
+            ?? this._MsgRlwShopBuyUnitAltTalent
+            ?? this._MsgRlwGetCampaignInfoArray;
     }
 
     public checkHasMsgCommonHeartbeat(): boolean {
@@ -6545,6 +7051,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgCommonGetCoStatistics(): $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics {
         return this._MsgCommonGetCoStatistics ??= new $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics();
+    }
+
+    public checkHasMsgLobbyGetBadgeSummary(): boolean {
+        return this._MsgLobbyGetBadgeSummary != null;
+    }
+    public getMsgLobbyGetBadgeSummary(): $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined {
+        return this._MsgLobbyGetBadgeSummary;
+    }
+    public setMsgLobbyGetBadgeSummary(value: $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined): void {
+        this._MsgLobbyGetBadgeSummary = value;
+    }
+    public createIfNotExistsMsgLobbyGetBadgeSummary(): $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary {
+        return this._MsgLobbyGetBadgeSummary ??= new $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary();
     }
 
     public checkHasMsgUserRegister(): boolean {
@@ -6896,6 +7415,45 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgUserCompleteAccount(): $Message$CommonProto$NetMessage$MsgUserCompleteAccount {
         return this._MsgUserCompleteAccount ??= new $Message$CommonProto$NetMessage$MsgUserCompleteAccount();
+    }
+
+    public checkHasMsgUserLoginBySessionToken(): boolean {
+        return this._MsgUserLoginBySessionToken != null;
+    }
+    public getMsgUserLoginBySessionToken(): $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined {
+        return this._MsgUserLoginBySessionToken;
+    }
+    public setMsgUserLoginBySessionToken(value: $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined): void {
+        this._MsgUserLoginBySessionToken = value;
+    }
+    public createIfNotExistsMsgUserLoginBySessionToken(): $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken {
+        return this._MsgUserLoginBySessionToken ??= new $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken();
+    }
+
+    public checkHasMsgUserGetBriefInfoArray(): boolean {
+        return this._MsgUserGetBriefInfoArray != null;
+    }
+    public getMsgUserGetBriefInfoArray(): $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray | null | undefined {
+        return this._MsgUserGetBriefInfoArray;
+    }
+    public setMsgUserGetBriefInfoArray(value: $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray | null | undefined): void {
+        this._MsgUserGetBriefInfoArray = value;
+    }
+    public createIfNotExistsMsgUserGetBriefInfoArray(): $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray {
+        return this._MsgUserGetBriefInfoArray ??= new $Message$CommonProto$NetMessage$MsgUserGetBriefInfoArray();
+    }
+
+    public checkHasMsgUserGetOnlineStateArray(): boolean {
+        return this._MsgUserGetOnlineStateArray != null;
+    }
+    public getMsgUserGetOnlineStateArray(): $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray | null | undefined {
+        return this._MsgUserGetOnlineStateArray;
+    }
+    public setMsgUserGetOnlineStateArray(value: $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray | null | undefined): void {
+        this._MsgUserGetOnlineStateArray = value;
+    }
+    public createIfNotExistsMsgUserGetOnlineStateArray(): $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray {
+        return this._MsgUserGetOnlineStateArray ??= new $Message$CommonProto$NetMessage$MsgUserGetOnlineStateArray();
     }
 
     public checkHasMsgMeGetAllMapDataTimestamps(): boolean {
@@ -7327,6 +7885,19 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgReplayGetInfoVersion ??= new $Message$CommonProto$NetMessage$MsgReplayGetInfoVersion();
     }
 
+    public checkHasMsgReplayGetSelfRatingArray(): boolean {
+        return this._MsgReplayGetSelfRatingArray != null;
+    }
+    public getMsgReplayGetSelfRatingArray(): $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray | null | undefined {
+        return this._MsgReplayGetSelfRatingArray;
+    }
+    public setMsgReplayGetSelfRatingArray(value: $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray | null | undefined): void {
+        this._MsgReplayGetSelfRatingArray = value;
+    }
+    public createIfNotExistsMsgReplayGetSelfRatingArray(): $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray {
+        return this._MsgReplayGetSelfRatingArray ??= new $Message$CommonProto$NetMessage$MsgReplayGetSelfRatingArray();
+    }
+
     public checkHasMsgMcrCreateRoom(): boolean {
         return this._MsgMcrCreateRoom != null;
     }
@@ -7522,6 +8093,32 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgMcrSetDummySettings ??= new $Message$CommonProto$NetMessage$MsgMcrSetDummySettings();
     }
 
+    public checkHasMsgMcrGetRoomStaticInfoArray(): boolean {
+        return this._MsgMcrGetRoomStaticInfoArray != null;
+    }
+    public getMsgMcrGetRoomStaticInfoArray(): $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray | null | undefined {
+        return this._MsgMcrGetRoomStaticInfoArray;
+    }
+    public setMsgMcrGetRoomStaticInfoArray(value: $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray | null | undefined): void {
+        this._MsgMcrGetRoomStaticInfoArray = value;
+    }
+    public createIfNotExistsMsgMcrGetRoomStaticInfoArray(): $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray {
+        return this._MsgMcrGetRoomStaticInfoArray ??= new $Message$CommonProto$NetMessage$MsgMcrGetRoomStaticInfoArray();
+    }
+
+    public checkHasMsgMcrGetRoomPlayerInfoArray(): boolean {
+        return this._MsgMcrGetRoomPlayerInfoArray != null;
+    }
+    public getMsgMcrGetRoomPlayerInfoArray(): $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray | null | undefined {
+        return this._MsgMcrGetRoomPlayerInfoArray;
+    }
+    public setMsgMcrGetRoomPlayerInfoArray(value: $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray | null | undefined): void {
+        this._MsgMcrGetRoomPlayerInfoArray = value;
+    }
+    public createIfNotExistsMsgMcrGetRoomPlayerInfoArray(): $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray {
+        return this._MsgMcrGetRoomPlayerInfoArray ??= new $Message$CommonProto$NetMessage$MsgMcrGetRoomPlayerInfoArray();
+    }
+
     public checkHasMsgMpwCommonGetJoinedMpwIdArray(): boolean {
         return this._MsgMpwCommonGetJoinedMpwIdArray != null;
     }
@@ -7691,6 +8288,45 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgMpwCommonGetHalfwayReplayData ??= new $Message$CommonProto$NetMessage$MsgMpwCommonGetHalfwayReplayData();
     }
 
+    public checkHasMsgMpwCommonGetWarTimestampArray(): boolean {
+        return this._MsgMpwCommonGetWarTimestampArray != null;
+    }
+    public getMsgMpwCommonGetWarTimestampArray(): $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray | null | undefined {
+        return this._MsgMpwCommonGetWarTimestampArray;
+    }
+    public setMsgMpwCommonGetWarTimestampArray(value: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray | null | undefined): void {
+        this._MsgMpwCommonGetWarTimestampArray = value;
+    }
+    public createIfNotExistsMsgMpwCommonGetWarTimestampArray(): $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray {
+        return this._MsgMpwCommonGetWarTimestampArray ??= new $Message$CommonProto$NetMessage$MsgMpwCommonGetWarTimestampArray();
+    }
+
+    public checkHasMsgMpwCommonGetWarSettingsArray(): boolean {
+        return this._MsgMpwCommonGetWarSettingsArray != null;
+    }
+    public getMsgMpwCommonGetWarSettingsArray(): $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray | null | undefined {
+        return this._MsgMpwCommonGetWarSettingsArray;
+    }
+    public setMsgMpwCommonGetWarSettingsArray(value: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray | null | undefined): void {
+        this._MsgMpwCommonGetWarSettingsArray = value;
+    }
+    public createIfNotExistsMsgMpwCommonGetWarSettingsArray(): $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray {
+        return this._MsgMpwCommonGetWarSettingsArray ??= new $Message$CommonProto$NetMessage$MsgMpwCommonGetWarSettingsArray();
+    }
+
+    public checkHasMsgMpwCommonGetWarProgressInfoArray(): boolean {
+        return this._MsgMpwCommonGetWarProgressInfoArray != null;
+    }
+    public getMsgMpwCommonGetWarProgressInfoArray(): $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray | null | undefined {
+        return this._MsgMpwCommonGetWarProgressInfoArray;
+    }
+    public setMsgMpwCommonGetWarProgressInfoArray(value: $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray | null | undefined): void {
+        this._MsgMpwCommonGetWarProgressInfoArray = value;
+    }
+    public createIfNotExistsMsgMpwCommonGetWarProgressInfoArray(): $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray {
+        return this._MsgMpwCommonGetWarProgressInfoArray ??= new $Message$CommonProto$NetMessage$MsgMpwCommonGetWarProgressInfoArray();
+    }
+
     public checkHasMsgMpwWatchMakeRequest(): boolean {
         return this._MsgMpwWatchMakeRequest != null;
     }
@@ -7819,6 +8455,32 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgMpwWatchGetOutgoingInfo(): $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo {
         return this._MsgMpwWatchGetOutgoingInfo ??= new $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfo();
+    }
+
+    public checkHasMsgMpwWatchGetIncomingInfoArray(): boolean {
+        return this._MsgMpwWatchGetIncomingInfoArray != null;
+    }
+    public getMsgMpwWatchGetIncomingInfoArray(): $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray | null | undefined {
+        return this._MsgMpwWatchGetIncomingInfoArray;
+    }
+    public setMsgMpwWatchGetIncomingInfoArray(value: $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray | null | undefined): void {
+        this._MsgMpwWatchGetIncomingInfoArray = value;
+    }
+    public createIfNotExistsMsgMpwWatchGetIncomingInfoArray(): $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray {
+        return this._MsgMpwWatchGetIncomingInfoArray ??= new $Message$CommonProto$NetMessage$MsgMpwWatchGetIncomingInfoArray();
+    }
+
+    public checkHasMsgMpwWatchGetOutgoingInfoArray(): boolean {
+        return this._MsgMpwWatchGetOutgoingInfoArray != null;
+    }
+    public getMsgMpwWatchGetOutgoingInfoArray(): $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray | null | undefined {
+        return this._MsgMpwWatchGetOutgoingInfoArray;
+    }
+    public setMsgMpwWatchGetOutgoingInfoArray(value: $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray | null | undefined): void {
+        this._MsgMpwWatchGetOutgoingInfoArray = value;
+    }
+    public createIfNotExistsMsgMpwWatchGetOutgoingInfoArray(): $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray {
+        return this._MsgMpwWatchGetOutgoingInfoArray ??= new $Message$CommonProto$NetMessage$MsgMpwWatchGetOutgoingInfoArray();
     }
 
     public checkHasMsgMpwExecuteWarOperation(): boolean {
@@ -8146,6 +8808,19 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgMrrSetSelfSettings ??= new $Message$CommonProto$NetMessage$MsgMrrSetSelfSettings();
     }
 
+    public checkHasMsgMrrGetRoomPublicInfoArray(): boolean {
+        return this._MsgMrrGetRoomPublicInfoArray != null;
+    }
+    public getMsgMrrGetRoomPublicInfoArray(): $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray | null | undefined {
+        return this._MsgMrrGetRoomPublicInfoArray;
+    }
+    public setMsgMrrGetRoomPublicInfoArray(value: $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray | null | undefined): void {
+        this._MsgMrrGetRoomPublicInfoArray = value;
+    }
+    public createIfNotExistsMsgMrrGetRoomPublicInfoArray(): $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray {
+        return this._MsgMrrGetRoomPublicInfoArray ??= new $Message$CommonProto$NetMessage$MsgMrrGetRoomPublicInfoArray();
+    }
+
     public checkHasMsgBroadcastGetAllMessageIdArray(): boolean {
         return this._MsgBroadcastGetAllMessageIdArray != null;
     }
@@ -8209,6 +8884,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgBroadcastGetMessageData(): $Message$CommonProto$NetMessage$MsgBroadcastGetMessageData {
         return this._MsgBroadcastGetMessageData ??= new $Message$CommonProto$NetMessage$MsgBroadcastGetMessageData();
+    }
+
+    public checkHasMsgBroadcastGetMessageDataArray(): boolean {
+        return this._MsgBroadcastGetMessageDataArray != null;
+    }
+    public getMsgBroadcastGetMessageDataArray(): $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray | null | undefined {
+        return this._MsgBroadcastGetMessageDataArray;
+    }
+    public setMsgBroadcastGetMessageDataArray(value: $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray | null | undefined): void {
+        this._MsgBroadcastGetMessageDataArray = value;
+    }
+    public createIfNotExistsMsgBroadcastGetMessageDataArray(): $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray {
+        return this._MsgBroadcastGetMessageDataArray ??= new $Message$CommonProto$NetMessage$MsgBroadcastGetMessageDataArray();
     }
 
     public checkHasMsgChangeLogGetMessageList(): boolean {
@@ -8445,6 +9133,32 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgMfrSetDummySettings ??= new $Message$CommonProto$NetMessage$MsgMfrSetDummySettings();
     }
 
+    public checkHasMsgMfrGetRoomStaticInfoArray(): boolean {
+        return this._MsgMfrGetRoomStaticInfoArray != null;
+    }
+    public getMsgMfrGetRoomStaticInfoArray(): $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray | null | undefined {
+        return this._MsgMfrGetRoomStaticInfoArray;
+    }
+    public setMsgMfrGetRoomStaticInfoArray(value: $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray | null | undefined): void {
+        this._MsgMfrGetRoomStaticInfoArray = value;
+    }
+    public createIfNotExistsMsgMfrGetRoomStaticInfoArray(): $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray {
+        return this._MsgMfrGetRoomStaticInfoArray ??= new $Message$CommonProto$NetMessage$MsgMfrGetRoomStaticInfoArray();
+    }
+
+    public checkHasMsgMfrGetRoomPlayerInfoArray(): boolean {
+        return this._MsgMfrGetRoomPlayerInfoArray != null;
+    }
+    public getMsgMfrGetRoomPlayerInfoArray(): $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray | null | undefined {
+        return this._MsgMfrGetRoomPlayerInfoArray;
+    }
+    public setMsgMfrGetRoomPlayerInfoArray(value: $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray | null | undefined): void {
+        this._MsgMfrGetRoomPlayerInfoArray = value;
+    }
+    public createIfNotExistsMsgMfrGetRoomPlayerInfoArray(): $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray {
+        return this._MsgMfrGetRoomPlayerInfoArray ??= new $Message$CommonProto$NetMessage$MsgMfrGetRoomPlayerInfoArray();
+    }
+
     public checkHasMsgCcrCreateRoom(): boolean {
         return this._MsgCcrCreateRoom != null;
     }
@@ -8640,6 +9354,32 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgCcrSetDummySettings ??= new $Message$CommonProto$NetMessage$MsgCcrSetDummySettings();
     }
 
+    public checkHasMsgCcrGetRoomStaticInfoArray(): boolean {
+        return this._MsgCcrGetRoomStaticInfoArray != null;
+    }
+    public getMsgCcrGetRoomStaticInfoArray(): $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray | null | undefined {
+        return this._MsgCcrGetRoomStaticInfoArray;
+    }
+    public setMsgCcrGetRoomStaticInfoArray(value: $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray | null | undefined): void {
+        this._MsgCcrGetRoomStaticInfoArray = value;
+    }
+    public createIfNotExistsMsgCcrGetRoomStaticInfoArray(): $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray {
+        return this._MsgCcrGetRoomStaticInfoArray ??= new $Message$CommonProto$NetMessage$MsgCcrGetRoomStaticInfoArray();
+    }
+
+    public checkHasMsgCcrGetRoomPlayerInfoArray(): boolean {
+        return this._MsgCcrGetRoomPlayerInfoArray != null;
+    }
+    public getMsgCcrGetRoomPlayerInfoArray(): $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray | null | undefined {
+        return this._MsgCcrGetRoomPlayerInfoArray;
+    }
+    public setMsgCcrGetRoomPlayerInfoArray(value: $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray | null | undefined): void {
+        this._MsgCcrGetRoomPlayerInfoArray = value;
+    }
+    public createIfNotExistsMsgCcrGetRoomPlayerInfoArray(): $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray {
+        return this._MsgCcrGetRoomPlayerInfoArray ??= new $Message$CommonProto$NetMessage$MsgCcrGetRoomPlayerInfoArray();
+    }
+
     public checkHasMsgLbSpmOverallGetTopDataArray(): boolean {
         return this._MsgLbSpmOverallGetTopDataArray != null;
     }
@@ -8677,6 +9417,32 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgLbMrwGetRankIndex(): $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex {
         return this._MsgLbMrwGetRankIndex ??= new $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex();
+    }
+
+    public checkHasMsgLbSpmOverallGetRankInfoArray(): boolean {
+        return this._MsgLbSpmOverallGetRankInfoArray != null;
+    }
+    public getMsgLbSpmOverallGetRankInfoArray(): $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray | null | undefined {
+        return this._MsgLbSpmOverallGetRankInfoArray;
+    }
+    public setMsgLbSpmOverallGetRankInfoArray(value: $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray | null | undefined): void {
+        this._MsgLbSpmOverallGetRankInfoArray = value;
+    }
+    public createIfNotExistsMsgLbSpmOverallGetRankInfoArray(): $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray {
+        return this._MsgLbSpmOverallGetRankInfoArray ??= new $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfoArray();
+    }
+
+    public checkHasMsgLbMrwGetRankIndexArray(): boolean {
+        return this._MsgLbMrwGetRankIndexArray != null;
+    }
+    public getMsgLbMrwGetRankIndexArray(): $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray | null | undefined {
+        return this._MsgLbMrwGetRankIndexArray;
+    }
+    public setMsgLbMrwGetRankIndexArray(value: $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray | null | undefined): void {
+        this._MsgLbMrwGetRankIndexArray = value;
+    }
+    public createIfNotExistsMsgLbMrwGetRankIndexArray(): $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray {
+        return this._MsgLbMrwGetRankIndexArray ??= new $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndexArray();
     }
 
     public checkHasMsgMmrSetMaxConcurrentCount(): boolean {
@@ -8820,6 +9586,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgMmrSetSelfSettings(): $Message$CommonProto$NetMessage$MsgMmrSetSelfSettings {
         return this._MsgMmrSetSelfSettings ??= new $Message$CommonProto$NetMessage$MsgMmrSetSelfSettings();
+    }
+
+    public checkHasMsgMmrGetRoomPublicInfoArray(): boolean {
+        return this._MsgMmrGetRoomPublicInfoArray != null;
+    }
+    public getMsgMmrGetRoomPublicInfoArray(): $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray | null | undefined {
+        return this._MsgMmrGetRoomPublicInfoArray;
+    }
+    public setMsgMmrGetRoomPublicInfoArray(value: $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray | null | undefined): void {
+        this._MsgMmrGetRoomPublicInfoArray = value;
+    }
+    public createIfNotExistsMsgMmrGetRoomPublicInfoArray(): $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray {
+        return this._MsgMmrGetRoomPublicInfoArray ??= new $Message$CommonProto$NetMessage$MsgMmrGetRoomPublicInfoArray();
     }
 
     public checkHasMsgNormalMapGetAllEnabledBriefDataVersions(): boolean {
@@ -9251,6 +10030,19 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgAtrSetSelfSettings ??= new $Message$CommonProto$NetMessage$MsgAtrSetSelfSettings();
     }
 
+    public checkHasMsgAtrGetRoomPublicInfoArray(): boolean {
+        return this._MsgAtrGetRoomPublicInfoArray != null;
+    }
+    public getMsgAtrGetRoomPublicInfoArray(): $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray | null | undefined {
+        return this._MsgAtrGetRoomPublicInfoArray;
+    }
+    public setMsgAtrGetRoomPublicInfoArray(value: $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray | null | undefined): void {
+        this._MsgAtrGetRoomPublicInfoArray = value;
+    }
+    public createIfNotExistsMsgAtrGetRoomPublicInfoArray(): $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray {
+        return this._MsgAtrGetRoomPublicInfoArray ??= new $Message$CommonProto$NetMessage$MsgAtrGetRoomPublicInfoArray();
+    }
+
     public checkHasMsgGmSetUserPrivilege(): boolean {
         return this._MsgGmSetUserPrivilege != null;
     }
@@ -9340,19 +10132,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgGmDeleteMmrRoom(): $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom {
         return this._MsgGmDeleteMmrRoom ??= new $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom();
-    }
-
-    public checkHasMsgGmDeleteSpmAllScoreAndReplay(): boolean {
-        return this._MsgGmDeleteSpmAllScoreAndReplay != null;
-    }
-    public getMsgGmDeleteSpmAllScoreAndReplay(): $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined {
-        return this._MsgGmDeleteSpmAllScoreAndReplay;
-    }
-    public setMsgGmDeleteSpmAllScoreAndReplay(value: $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined): void {
-        this._MsgGmDeleteSpmAllScoreAndReplay = value;
-    }
-    public createIfNotExistsMsgGmDeleteSpmAllScoreAndReplay(): $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay {
-        return this._MsgGmDeleteSpmAllScoreAndReplay ??= new $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay();
     }
 
     public checkHasMsgGmAddUserMedal(): boolean {
@@ -9730,6 +10509,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgCampaignGetScore(): $Message$CommonProto$NetMessage$MsgCampaignGetScore {
         return this._MsgCampaignGetScore ??= new $Message$CommonProto$NetMessage$MsgCampaignGetScore();
+    }
+
+    public checkHasMsgCampaignGetCampaignInfoArray(): boolean {
+        return this._MsgCampaignGetCampaignInfoArray != null;
+    }
+    public getMsgCampaignGetCampaignInfoArray(): $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray | null | undefined {
+        return this._MsgCampaignGetCampaignInfoArray;
+    }
+    public setMsgCampaignGetCampaignInfoArray(value: $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray | null | undefined): void {
+        this._MsgCampaignGetCampaignInfoArray = value;
+    }
+    public createIfNotExistsMsgCampaignGetCampaignInfoArray(): $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray {
+        return this._MsgCampaignGetCampaignInfoArray ??= new $Message$CommonProto$NetMessage$MsgCampaignGetCampaignInfoArray();
     }
 
     public checkHasMsgRmGetAllCampaignIdArray(): boolean {
@@ -10237,5 +11029,18 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgRlwShopBuyUnitAltTalent(): $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent {
         return this._MsgRlwShopBuyUnitAltTalent ??= new $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent();
+    }
+
+    public checkHasMsgRlwGetCampaignInfoArray(): boolean {
+        return this._MsgRlwGetCampaignInfoArray != null;
+    }
+    public getMsgRlwGetCampaignInfoArray(): $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray | null | undefined {
+        return this._MsgRlwGetCampaignInfoArray;
+    }
+    public setMsgRlwGetCampaignInfoArray(value: $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray | null | undefined): void {
+        this._MsgRlwGetCampaignInfoArray = value;
+    }
+    public createIfNotExistsMsgRlwGetCampaignInfoArray(): $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray {
+        return this._MsgRlwGetCampaignInfoArray ??= new $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfoArray();
     }
 }

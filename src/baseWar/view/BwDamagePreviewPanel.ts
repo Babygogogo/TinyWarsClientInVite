@@ -1,23 +1,16 @@
 import {
-    ActionPlanners_Constants,
-    AuxiliaryTypes_DamageCalculatorPlayerData,
+    BaseWar_Model_BwHudHelpers,
     Common_Model_CommonModel,
-    CoSkills_Constants,
-    DamageCalculators_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
-    Graphics_Utils,
-    Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
     ReplayWar_Model_RwWarBase,
-    SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
-    Stages_StageManager,
     Tiles_Constants_Common,
     Ui_Components_UiPanel,
-    Units_Constants,
+    UiBridges_BoardCameraBridge,
     Users_Model,
     type BaseWar_Model_War,
     type Notifications_Mapping,
@@ -27,9 +20,6 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
 } from "../../internalLegacy.ts";
-
-const getGridWidth          = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
-const getGridHeight         = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
 
 export interface OpenData {
     war: BaseWar_Model_War.War;
@@ -64,6 +54,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "UnitAndTileTextureVersionChanged",    callback : this._onNotifyUnitAndTileTextureVersionChanged },
             { type : "BwCursorGridIndexChanged",            callback : this._onNotifyBwCursorGridIndexChanged },
             { type : "ActionPlannerMovePathChanged",        callback : this._onNotifyActionPlannerMovePathChanged },
+            { type : "BwDamagePreviewSettingsChanged",      callback : this._onNotifyBwDamagePreviewSettingsChanged },
             { type : "BwBoardViewTransformChanged",         callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
@@ -95,11 +86,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyUnitAndTileTextureVersionChanged(): void {
         this._updateImgCommandTower();
     }
-    private _onNotifyBwCursorGridIndexChanged(): void {
+    private _onNotifyBwCursorGridIndexChanged(data: Notifications_Mapping.Mapping["BwCursorGridIndexChanged"]): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning()) || (data.cursor !== war.getCursor())) {
+            return;
+        }
         this._updateView();
     }
-    private _onNotifyActionPlannerMovePathChanged(): void {
+    private _onNotifyActionPlannerMovePathChanged(data: Notifications_Mapping.Mapping["ActionPlannerMovePathChanged"]): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning()) || (data.war !== war)) {
+            return;
+        }
         this._updateView();
+    }
+    private _onNotifyBwDamagePreviewSettingsChanged(data: Notifications_Mapping.Mapping["BwDamagePreviewSettingsChanged"]): void {
+        if (data.war === this.getOpenData()?.war) {
+            this._updateComponentsForDamage();
+            this._updateGroupSettings();
+            this._updatePosition();
+        }
     }
     private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         if (data.war === this.getOpenData()?.war) {
@@ -113,151 +119,47 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const actionPlanner = war.getActionPlanner();
-        if (actionPlanner == null) {
-            return;
-        }
-
         const defenderGridIndex = war.getCursor()?.getGridIndex();
         if (defenderGridIndex == null) {
             return;
         }
 
-        const defenderUnit = war.getUnitMap().getUnitOnMap(defenderGridIndex);
-        if (defenderUnit == null) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
+        const data = BaseWar_Model_BwHudHelpers.buildDamageCalculatorData(war, defenderGridIndex);
+        if (data == null) {
+            if (war.getActionPlanner() != null) {
+                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
+            }
             return;
         }
 
-        const tileMap               = war.getTileMap();
-        const commonSettingsManager = war.getCommonSettingManager();
-        const gameConfig            = war.getGcData();
-        const allTiles              = tileMap.getAllTiles();
-        const allCities             = allTiles.filter(v => v.getTileTypeId() === Tiles_Constants_Common.TileTypeId.City);
-        const allCommandTowers      = allTiles.filter(v => v.getTileTypeId() === Tiles_Constants_Common.TileTypeId.CommandTower);
-        const attackerUnit          = Helpers_Misc.getExisted(actionPlanner.getFocusUnit());
-        const attackerPlayer        = attackerUnit.getPlayer();
-        const attackerGridIndex     = actionPlanner.getMovePathDestination().getGridIndex();
-        const attackerPlayerIndex   = attackerUnit.getPlayerIndex();
-        const attackerArmorType     = attackerUnit.getArmorType();
-        const attackerTile          = tileMap.getTile(attackerGridIndex);
-        const defenderArmorType     = defenderUnit.getArmorType();
-        const defenderPlayer        = defenderUnit.getPlayer();
-        const defenderPlayerIndex   = defenderUnit.getPlayerIndex();
-        const defenderTile          = tileMap.getTile(defenderGridIndex);
-        const hasFog                = war.getFogMap().checkHasFogCurrently();
-        const watcherTeamIndexes    = war.getPlayerManager().getWatcherTeamIndexesForSelf();
-        const canSeeHiddenInfo1     = (!hasFog) || (watcherTeamIndexes.has(attackerPlayer.getTeamIndex()));
-        const canSeeHiddenInfo2     = (!hasFog) || (watcherTeamIndexes.has(defenderPlayer.getTeamIndex()));
-        const coSkillType1          = attackerPlayer.getCoUsingSkillType();
-        const coSkillType2          = defenderPlayer.getCoUsingSkillType();
-        const getIsAffectedByCo1    = Helpers_Misc.createLazyFunc((): boolean => {
-            if ((attackerUnit.getIsCoOnboard()) || (!gameConfig.getCoBasicCfg(attackerPlayer.getCoId())?.getMaxBoardCount())) {
-                return true;
-            }
-
-            const distance = attackerGridIndex.getMinDistance(attackerPlayer.getCoGridIndexListOnMap());
-            return (distance != null) && (distance <= attackerPlayer.getCoZoneRadius());
-        });
-        const getIsAffectedByCo2    = Helpers_Misc.createLazyFunc((): boolean => {
-            if ((defenderUnit.getIsCoOnboard())  || (!gameConfig.getCoBasicCfg(defenderPlayer.getCoId())?.getMaxBoardCount())) {
-                return true;
-            }
-
-            const distance = defenderGridIndex.getMinDistance(defenderPlayer.getCoGridIndexListOnMap());
-            return (distance != null) && (distance <= defenderPlayer.getCoZoneRadius());
-        });
-
-        const warEventManager   = war.getWarEventManager();
-        const attackerRule      = commonSettingsManager.getPlayerRule(attackerPlayerIndex);
-        const defenderRule      = commonSettingsManager.getPlayerRule(defenderPlayerIndex);
-        const attackerUpperLuck = attackerRule.getLuckUpperLimit() + warEventManager.getOpaLuckUpperLimitModifier(attackerUnit, attackerGridIndex);
-        const attackerLowerLuck = attackerRule.getLuckLowerLimit() + warEventManager.getOpaLuckLowerLimitModifier(attackerUnit, attackerGridIndex);
-        const defenderUpperLuck = defenderRule.getLuckUpperLimit() + warEventManager.getOpaLuckUpperLimitModifier(defenderUnit, defenderGridIndex);
-        const defenderLowerLuck = defenderRule.getLuckLowerLimit() + warEventManager.getOpaLuckLowerLimitModifier(defenderUnit, defenderGridIndex);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonDamageCalculatorPanel, {
             war                  : war,
             needReviseWeaponType : false,
-            data                 : {
-                gameConfig   : gameConfig,
-                weatherType  : Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType()),
-                attackerData : new AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData({
-                    coId        : attackerPlayer.getCoId(),
-                    coSkillType : attackerPlayer.checkCoIsUsingActiveSkill()
-                        ? coSkillType1
-                        : (getIsAffectedByCo1() ? CoSkills_Constants.SkillTypeId.Passive : null),
-                    unitType       : attackerUnit.getUnitTypeId(),
-                    unitHp         : attackerUnit.getCurrentHp(),
-                    unitWeaponType : (attackerUnit.getPrimaryWeaponBaseDamage(defenderArmorType) != null)
-                        ? (Units_Constants.WeaponTypeId.Primary)
-                        : (attackerUnit.getSecondaryWeaponBaseDamage(defenderArmorType) != null
-                            ? Units_Constants.WeaponTypeId.Secondary
-                            : null
-                        ),
-                    unitPromotion          : attackerUnit.getCurrentPromotion(),
-                    tileType               : attackerTile.getTileTypeId(),
-                    tileCustomBuildingData : attackerTile.getCustomBuildingData(),
-                    towersCount            : allCommandTowers.filter(v => v.getPlayerIndex() === attackerPlayerIndex).length,
-                    offenseBonus           : attackerRule.getAttackPowerModifier() + warEventManager.getOpaAttackPowerModifier(attackerUnit, attackerGridIndex),
-                    defenseBonus           : attackerRule.getDefenseModifier() + warEventManager.getOpaDefenseModifier(attackerUnit, attackerGridIndex),
-                    upperLuck              : Math.max(attackerUpperLuck, attackerLowerLuck),
-                    lowerLuck              : Math.min(attackerUpperLuck, attackerLowerLuck),
-                    hasPrimaryAmmo         : !!attackerUnit.getPrimaryWeaponCurrentAmmo(),
-                    coOnboard              : attackerUnit.getIsCoOnboard(),
-                    fund                   : canSeeHiddenInfo1 ? attackerPlayer.getFund() : 0,
-                    citiesCount            : canSeeHiddenInfo1 ? allCities.filter(v => v.getPlayerIndex() === attackerPlayerIndex).length : 0,
-                }),
-                defenderData : new AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData({
-                    coId        : defenderPlayer.getCoId(),
-                    coSkillType : defenderPlayer.checkCoIsUsingActiveSkill()
-                        ? coSkillType2
-                        : (getIsAffectedByCo2() ? CoSkills_Constants.SkillTypeId.Passive : null),
-                    unitType       : defenderUnit.getUnitTypeId(),
-                    unitHp         : defenderUnit.getCurrentHp(),
-                    unitWeaponType : (defenderUnit.getPrimaryWeaponBaseDamage(attackerArmorType) != null)
-                        ? (Units_Constants.WeaponTypeId.Primary)
-                        : (defenderUnit.getSecondaryWeaponBaseDamage(attackerArmorType) != null
-                            ? Units_Constants.WeaponTypeId.Secondary
-                            : null
-                        ),
-                    unitPromotion          : defenderUnit.getCurrentPromotion(),
-                    tileType               : defenderTile.getTileTypeId(),
-                    tileCustomBuildingData : defenderTile.getCustomBuildingData(),
-                    towersCount            : allCommandTowers.filter(v => v.getPlayerIndex() === defenderPlayerIndex).length,
-                    offenseBonus           : defenderRule.getAttackPowerModifier() + warEventManager.getOpaAttackPowerModifier(defenderUnit, defenderGridIndex),
-                    defenseBonus           : defenderRule.getDefenseModifier() + warEventManager.getOpaDefenseModifier(defenderUnit, defenderGridIndex),
-                    upperLuck              : Math.max(defenderUpperLuck, defenderLowerLuck),
-                    lowerLuck              : Math.min(defenderUpperLuck, defenderLowerLuck),
-                    hasPrimaryAmmo         : !!defenderUnit.getPrimaryWeaponCurrentAmmo(),
-                    coOnboard              : defenderUnit.getIsCoOnboard(),
-                    fund                   : canSeeHiddenInfo2 ? defenderPlayer.getFund() : 0,
-                    citiesCount            : canSeeHiddenInfo2 ? allCities.filter(v => v.getPlayerIndex() === defenderPlayerIndex).length : 0,
-                }),
-            },
+            data                 : data,
         });
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
     private _onTouchedGroupSettingsSwitch(): void {
-        const settings = this.getOpenData()?.war.getDamagePreviewSettings();
-        if (settings == null) {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
             return;
         }
 
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
-        if (!settings.isEnabled) {
+        const nextIsEnabled = !war.getDamagePreviewSettings().isEnabled;
+        if (nextIsEnabled) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0021),
             });
         }
-        settings.isEnabled = !settings.isEnabled;
-        this._updateView();
+        war.setDamagePreviewEnabled(nextIsEnabled);
     }
 
     private _onTouchedGroupCoz(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -266,63 +168,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const gridIndex         = war.getCursor()?.getGridIndex();
         const targetPlayerIndex = gridIndex ? war.getUnitMap().getUnitOnMap(gridIndex)?.getPlayerIndex() : undefined;
         if (targetPlayerIndex != null) {
-            const settings          = war.getDamagePreviewSettings();
-            const settingsForEnemy  = settings.settings.find(v => v.playerIndex === targetPlayerIndex);
-            if (settingsForEnemy) {
-                settingsForEnemy.isForcedInCoZone = !settingsForEnemy.isForcedInCoZone;
-            } else {
-                settings.settings.push({
-                    playerIndex            : targetPlayerIndex,
-                    isForcedInCoZone       : true,
-                    extraCommandTowerCount : 0,
-                });
-            }
-            this._updateComponentsForDamage();
-            this._updateGroupSettings();
+            war.toggleDamagePreviewForcedInCoZone(targetPlayerIndex);
         }
     }
 
     private _onTouchedBtnSubCommandTower(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
         const gridIndex         = war.getCursor()?.getGridIndex();
         const targetPlayerIndex = gridIndex ? war.getUnitMap().getUnitOnMap(gridIndex)?.getPlayerIndex() : undefined;
         if (targetPlayerIndex != null) {
-            const settingsForEnemy = war.getDamagePreviewSettings().settings.find(v => v.playerIndex === targetPlayerIndex);
-            if ((settingsForEnemy) && (settingsForEnemy.extraCommandTowerCount > 0)) {
-                --settingsForEnemy.extraCommandTowerCount;
-
-                this._updateComponentsForDamage();
-                this._updateGroupSettings();
-            }
+            war.adjustDamagePreviewExtraCommandTowerCount(targetPlayerIndex, -1);
         }
     }
 
     private _onTouchedBtnAddCommandTower(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
         const gridIndex         = war.getCursor()?.getGridIndex();
         const targetPlayerIndex = gridIndex ? war.getUnitMap().getUnitOnMap(gridIndex)?.getPlayerIndex() : undefined;
         if (targetPlayerIndex != null) {
-            const settings          = war.getDamagePreviewSettings();
-            const settingsForEnemy  = settings.settings.find(v => v.playerIndex === targetPlayerIndex);
-            if (settingsForEnemy) {
-                ++settingsForEnemy.extraCommandTowerCount;
-            } else {
-                settings.settings.push({
-                    playerIndex            : targetPlayerIndex,
-                    isForcedInCoZone       : false,
-                    extraCommandTowerCount : 1,
-                });
-            }
-            this._updateComponentsForDamage();
-            this._updateGroupSettings();
+            war.adjustDamagePreviewExtraCommandTowerCount(targetPlayerIndex, 1);
         }
     }
 
@@ -330,6 +202,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateView(): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning())) {
+            return;
+        }
+
         this._updateComponentsForLanguage();
         this._updateComponentsForDamage();
         this._updateGroupSettingsSwitch();
@@ -338,85 +215,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _updateComponentsForDamage(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
-        const actionPlanner = war.getActionPlanner();
-        if (actionPlanner == null) {
+        const gridIndex = war.getCursor()?.getGridIndex();
+        if (gridIndex == null) {
             return;
         }
 
-        const gridIndex2 = war.getCursor()?.getGridIndex();
-        if (gridIndex2 == null) {
-            return;
-        }
-
-        const stateId   = actionPlanner.getStateId();
-        const group     = this._group;
-
-        if ((stateId === ActionPlanners_Constants.StateId.ChoosingUnitMovePath)     ||
-            (stateId === ActionPlanners_Constants.StateId.ChoosingUnitAttackTarget)
-        ) {
-            const attackerUnit  = actionPlanner.getFocusUnit();
-            if (attackerUnit == null) {
-                group.setIsVisible(false);
-                return;
-            }
-
-            const unitMap       = war.getUnitMap();
-            const rawMovePath   = actionPlanner.getMovePath();
-            const movePath      = rawMovePath.map(v => v.getGridIndex());
-            if (!attackerUnit.checkCanAttackTargetAfterMovePath(movePath, gridIndex2)) {
-                group.setIsVisible(false);
-            } else {
-                const pathLength        = rawMovePath.length;
-                const destinationNode   = rawMovePath[pathLength - 1];
-                const destination       = destinationNode.getGridIndex();
-                const unitOnDestination = pathLength > 1 ? unitMap.getUnitOnMap(destination) : null;
-                if (unitOnDestination) {
-                    unitMap.deleteUnitOnMap(destination, false);
-                }
-
-                const attackerUnitId    = attackerUnit.getUnitId();
-                const battleInfo        = DamageCalculators_Utils.getEstimatedBattleInfo({
-                    war                      : war,
-                    movePath1                : movePath,
-                    launchUnitId1            : attackerUnit.getLoaderUnitId() == null ? null : attackerUnitId,
-                    gridIndex2               : gridIndex2,
-                    observerTeamIndexSet     : war instanceof SinglePlayerWars_War.War ? war.getPlayerManager().getTeamIndexSet([attackerUnit.getPlayerIndex()]) : null,
-                    useDamagePreviewSettings : true,
-                    fuelConsumption          : destinationNode.getTotalMoveCost(),
-                    isAttackUnit             : unitMap.getVisibleUnitOnMap(gridIndex2) != null,
-                });
-                if (unitOnDestination) {
-                    unitMap.setUnitOnMap(unitOnDestination);
-                }
-
-                const target                            = unitMap.getUnitOnMap(gridIndex2) || war.getTileMap().getTile(gridIndex2);
-                const { attackDamage, counterDamage }   = DamageCalculators_Utils.getAttackAndCounterDamage({
-                    battleDamageInfoArray : battleInfo.damageInfoArray,
-                    attackerUnitId        : attackerUnitId,
-                    targetGridIndex       : gridIndex2,
-                    unitMap               : unitMap,
-                });
-                group.setIsVisible(true);
-                this._labelAttackValue.setText(`${attackDamage == null ? `---` : attackDamage} / ${target.getCurrentHp()}`);
-                this._labelCounterValue.setText(`${counterDamage == null ? `---` : counterDamage} / ${attackerUnit.getCurrentHp()}`);
-                this._layoutAttack.arrangeItems();
-                this._layoutCounter.arrangeItems();
-            }
-
-        } else {
+        const group   = this._group;
+        const preview = BaseWar_Model_BwHudHelpers.calculateDamagePreview(war, gridIndex);
+        if (preview == null) {
             group.setIsVisible(false);
+            return;
         }
+
+        group.setIsVisible(true);
+        this._labelAttackValue.setText(`${preview.attackDamage == null ? `---` : preview.attackDamage} / ${preview.targetHp}`);
+        this._labelCounterValue.setText(`${preview.counterDamage == null ? `---` : preview.counterDamage} / ${preview.attackerHp}`);
+        this._layoutAttack.arrangeItems();
+        this._layoutCounter.arrangeItems();
     }
     private _updateGroupSettingsSwitch(): void {
         this._groupSettingsSwitch.setIsVisible(!(this.getOpenData()?.war instanceof ReplayWar_Model_RwWarBase.RwWarBase));
     }
     private _updateGroupSettings(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -449,7 +275,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _updateImgCommandTower(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 
@@ -476,29 +302,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const warView = war.getView();
-        if (warView == null) {
-            return;
-        }
-
         const gridIndex = war.getCursor()?.getGridIndex();
         if (gridIndex == null) {
             return;
         }
 
-        const visualGridIndex   = warView.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize());
-        const stage             = Stages_StageManager.getStage();
-        const group             = this._group;
-        const groupWidth        = group.getUnscaledWidth();
-        const groupHeight       = group.getUnscaledHeight();
-        const point             = warView.getFieldContainer().getContentsContainerLocalToGlobal({
-            x : (visualGridIndex.getX() + 0.5) * getGridWidth(),
-            y : (visualGridIndex.getY()) * getGridHeight(),
-        });
-        group.setX(Math.max(0, Math.min(point.x - groupWidth / 2, stage.stageWidth - groupWidth)));
+        const gridRect = UiBridges_BoardCameraBridge.gridToStageRect(gridIndex);
+        if (gridRect == null) {
+            return;
+        }
+
+        const { stageWidth, stageHeight } = UiBridges_BoardCameraBridge.getCameraSnapshot();
+        const group       = this._group;
+        const groupWidth  = group.getUnscaledWidth();
+        const groupHeight = group.getUnscaledHeight();
+        const anchorX     = gridRect.x + gridRect.width / 2;
+        const anchorY     = gridRect.y;
+
+        group.setX(Math.max(0, Math.min(anchorX - groupWidth / 2, stageWidth - groupWidth)));
         // 原本设计为预览框永远位于画面内，但有玩家反馈会导致操作阻挡，因此改成可以超出屏幕上沿
-        // group.setY(Math.max(40, Math.min(point.y - groupHeight, stage.stageHeight - groupHeight)));
-        group.setY(Math.max(-(groupHeight - 40), Math.min(point.y - groupHeight, stage.stageHeight - groupHeight)));
+        // group.setY(Math.max(40, Math.min(anchorY - groupHeight, stageHeight - groupHeight)));
+        group.setY(Math.max(-(groupHeight - 40), Math.min(anchorY - groupHeight, stageHeight - groupHeight)));
     }
 
     private _updateComponentsForLanguage(): void {

@@ -1,13 +1,17 @@
 import {
     Logger,
+    type AuxiliaryTypes_CachedDataAccessor,
 } from "../internal.ts";
 
 export type DomainReadModelScope = "public" | "user";
+export type ReconnectPolicy = "invalidate" | "none";
 
 export interface DomainReadModelLifecycleEntry {
     readonly id                    : string;
     readonly scope                 : DomainReadModelScope;
+    readonly reconnectPolicy?      : ReconnectPolicy;
     readonly onNetworkDisconnected : () => void;
+    readonly onReconnected?        : () => void;
     readonly onUserLogout          : () => void;
     readonly onResetForTest        : () => void;
 }
@@ -43,13 +47,29 @@ export function registerReadResource(
     controller : {
         readonly abortPending : () => void;
         readonly clearMemory  : () => void;
+        readonly resource?    : {
+            readonly invalidateAll : (options?: AuxiliaryTypes_CachedDataAccessor.CachedInvalidateOptions) => void;
+        };
+    },
+    options?   : {
+        readonly reconnectPolicy? : ReconnectPolicy;
     },
 ): () => void {
+    const reconnectPolicy: ReconnectPolicy = options?.reconnectPolicy ?? "none";
     return register({
         id                    : id,
         scope                 : scope,
+        reconnectPolicy       : reconnectPolicy,
         onNetworkDisconnected : () => controller.abortPending(),
-        onUserLogout          : scope === "user"
+        onReconnected         : reconnectPolicy === "invalidate"
+            ? () => {
+                controller.resource?.invalidateAll({
+                    clearData : false,
+                    refetch   : false,
+                });
+            }
+            : undefined,
+        onUserLogout : scope === "user"
             ? () => {
                 controller.abortPending();
                 controller.clearMemory();
@@ -64,33 +84,6 @@ export function registerReadResource(
     });
 }
 
-export function registerBarrierAccessor(
-    id       : string,
-    scope    : DomainReadModelScope,
-    accessor : {
-        readonly abortPending  : () => void;
-        readonly invalidateAll : (options?: { clearData?: boolean }) => void;
-    },
-): () => void {
-    return register({
-        id                    : id,
-        scope                 : scope,
-        onNetworkDisconnected : () => accessor.abortPending(),
-        onUserLogout          : scope === "user"
-            ? () => {
-                accessor.abortPending();
-                accessor.invalidateAll({ clearData : true });
-            }
-            : () => {
-                accessor.abortPending();
-            },
-        onResetForTest : () => {
-            accessor.abortPending();
-            accessor.invalidateAll({ clearData : true });
-        },
-    });
-}
-
 export function getRegisteredEntries(): readonly Readonly<{ id: string; scope: DomainReadModelScope }>[] {
     const entries: Readonly<{ id: string; scope: DomainReadModelScope }>[] = [];
     for (const entry of _entryMap.values()) {
@@ -100,6 +93,14 @@ export function getRegisteredEntries(): readonly Readonly<{ id: string; scope: D
         }));
     }
     return Object.freeze(entries);
+}
+
+export function getReconnectPolicy(id: string): ReconnectPolicy | null {
+    const entry = _entryMap.get(id);
+    if (entry == null) {
+        return null;
+    }
+    return entry.reconnectPolicy ?? "none";
 }
 
 function _runAll(
@@ -121,6 +122,10 @@ function _runAll(
 
 export function handleNetworkDisconnected(): void {
     _runAll("handleNetworkDisconnected", (entry) => entry.onNetworkDisconnected());
+}
+
+export function handleReconnected(): void {
+    _runAll("handleReconnected", (entry) => entry.onReconnected?.());
 }
 
 export function handleUserLogout(): void {

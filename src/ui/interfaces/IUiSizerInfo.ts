@@ -1,7 +1,7 @@
 import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Types_UiSizerOptions,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiSizerInfo {
     getSizer(): Ui_Interfaces_IUiComponent.IUiComponent;

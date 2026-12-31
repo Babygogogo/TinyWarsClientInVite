@@ -73,7 +73,7 @@ export class RequestingUnitProduceUnit implements ActionPlanners_States_IState.I
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitProduceUnit);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitProduceUnit(
+            void SinglePlayerWars_LocalGateway.reqUnitProduceUnit(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

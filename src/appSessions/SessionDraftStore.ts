@@ -107,6 +107,14 @@ export function getSize(): number {
     return _drafts.size;
 }
 
+export function clearAll(): void {
+    if (_drafts.size === 0) {
+        return;
+    }
+    _drafts.clear();
+    _syncSnapshot();
+}
+
 export function resetForTest(): void {
     _drafts.clear();
     _nextSeq = 0;

@@ -2,7 +2,7 @@ import {
     Helpers_Misc,
     Logger,
     Tiles_TileViewBox,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export class TileViewBoxPool {
     private static _instance : TileViewBoxPool | undefined;

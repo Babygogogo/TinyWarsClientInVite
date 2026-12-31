@@ -32,6 +32,13 @@ export function loadInternalModules(globals = {}) {
     );
 }
 
+export function loadBoardInternalModules(globals = {}) {
+    return loadModules(
+        fileURLToPath(new URL("../../src/internalBoard.ts", import.meta.url)),
+        createDefaultBrowserGlobals(globals),
+    );
+}
+
 export function loadLegacyInternalModules(globals = {}) {
     return loadModules(
         fileURLToPath(new URL("../../src/internalLegacy.ts", import.meta.url)),

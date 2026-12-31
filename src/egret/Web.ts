@@ -2,7 +2,7 @@ import {
     Egret_Egret,
     Egret_Sys,
     Egret_Lifecycle,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type InputElement = HTMLInputElement | (HTMLTextAreaElement & { type: string });
 export type DrawCommandType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -30,6 +30,11 @@ export interface LegacyWindow extends Window {
     mozRequestAnimationFrame?: typeof requestAnimationFrame;
     oRequestAnimationFrame?: typeof requestAnimationFrame;
     msRequestAnimationFrame?: typeof requestAnimationFrame;
+    webkitCancelAnimationFrame?: typeof cancelAnimationFrame;
+    mozCancelAnimationFrame?: typeof cancelAnimationFrame;
+    oCancelAnimationFrame?: typeof cancelAnimationFrame;
+    msCancelAnimationFrame?: typeof cancelAnimationFrame;
+    ResizeObserver?: typeof ResizeObserver;
 }
 export interface InputCanvas extends HTMLCanvasElement {
     userTyping?: boolean;
@@ -79,6 +84,13 @@ export interface WebGLDrawData extends TextureDrawData {
     x: number;
     y: number;
 }
+export interface WebGlContextLifecycleListener {
+    onContextLost?          : () => void;
+    onContextRestored?      : () => void;
+    onContextRestoreFailed? : (error?: unknown) => void;
+    onTextureReloaded?      : () => void;
+}
+export type BitmapSourceLoader = (url: string) => Promise<Egret_Egret.BitmapDataSource>;
 export interface RenderRectangle {
     x: number;
     y: number;
@@ -178,6 +190,7 @@ export function $cacheTextAdapter(adapter: HTMLInput, stage: Egret_Egret.Stage, 
     WebMiscHelper.stageToCanvasMap[stage.$hashCode] = canvas;
     WebMiscHelper.stageToContainerMap[stage.$hashCode] = container;
 }
+/** @deprecated No longer registered by WebPlayer; visibility/lifecycle is managed by Helpers_Compatibility. */
 export function WebLifeCycleHandler(context: Egret_Lifecycle.LifecycleContext): void {
     const visibilityDocument: LegacyDocument = document;
     let hidden: "hidden" | "mozHidden" | "msHidden" | "webkitHidden" | "oHidden" | undefined;
@@ -262,17 +275,147 @@ export function getPrefix(name: string, element: object): string {
     }
     return "";
 }
-export function updateAllScreens(): void {
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "hidden",
+    "image",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+]);
+const EDITABLE_ROLES: ReadonlySet<string> = new Set([
+    "textbox",
+    "searchbox",
+    "combobox",
+    "spinbutton",
+]);
+const MAX_ACTIVE_SHADOW_DEPTH: number = 16;
+
+interface EditableElementLike {
+    tagName?           : unknown;
+    type?              : unknown;
+    disabled?          : unknown;
+    readOnly?          : unknown;
+    isContentEditable? : unknown;
+    contentEditable?   : unknown;
+    role?              : unknown;
+    shadowRoot?        : { activeElement? : unknown } | null;
+    getAttribute?      : ((name: string) => unknown) | undefined;
+}
+
+function _isEditableElement(target: unknown): boolean {
+    if ((target == null) || (typeof target !== "object")) {
+        return false;
+    }
+    const el: EditableElementLike = target as EditableElementLike;
+    if (el.disabled === true) {
+        return false;
+    }
+
+    const tagName: string = typeof el.tagName === "string" ? el.tagName.toUpperCase() : "";
+    if (tagName === "TEXTAREA") {
+        return el.readOnly !== true;
+    }
+    if (tagName === "INPUT") {
+        if (el.readOnly === true) {
+            return false;
+        }
+        let rawType: unknown = typeof el.getAttribute === "function" ? el.getAttribute("type") : undefined;
+        if ((typeof rawType !== "string") || (rawType.trim().length === 0)) {
+            rawType = el.type;
+        }
+        const normalizedType: string = typeof rawType === "string" ? rawType.trim().toLowerCase() : "text";
+        return !NON_TEXT_INPUT_TYPES.has(normalizedType);
+    }
+
+    if (el.isContentEditable === true) {
+        return true;
+    }
+    let contentEditable: unknown = typeof el.getAttribute === "function" ? el.getAttribute("contenteditable") : undefined;
+    if (contentEditable == null) {
+        contentEditable = el.contentEditable;
+    }
+    if (typeof contentEditable === "string") {
+        const normalizedContentEditable: string = contentEditable.trim().toLowerCase();
+        if (
+            (normalizedContentEditable === "")
+            || (normalizedContentEditable === "true")
+            || (normalizedContentEditable === "plaintext-only")
+        ) {
+            return true;
+        }
+    }
+
+    let rawRole: unknown = typeof el.getAttribute === "function" ? el.getAttribute("role") : undefined;
+    if ((typeof rawRole !== "string") || (rawRole.trim().length === 0)) {
+        rawRole = el.role;
+    }
+    if (typeof rawRole === "string") {
+        return EDITABLE_ROLES.has(rawRole.trim().toLowerCase());
+    }
+    return false;
+}
+
+function _getDeepActiveElement(): unknown {
+    if (typeof document === "undefined") {
+        return null;
+    }
+    let current: unknown = document.activeElement ?? null;
+    for (let depth: number = 0; (current != null) && (typeof current === "object") && (depth < MAX_ACTIVE_SHADOW_DEPTH); depth++) {
+        const next: unknown = (current as EditableElementLike).shadowRoot?.activeElement ?? null;
+        if ((next == null) || (next === current)) {
+            break;
+        }
+        current = next;
+    }
+    return current;
+}
+
+function _isActiveElementEditable(): boolean {
+    return _isEditableElement(_getDeepActiveElement());
+}
+
+function _isSoftKeyboardEnvironment(): boolean {
+    if (Egret_Egret.Capabilities.isMobile) {
+        return true;
+    }
+    if ((typeof window !== "undefined") && ((window as unknown as { TW_APK_INJECT? : unknown }).TW_APK_INJECT != null)) {
+        return true;
+    }
+    if (typeof navigator !== "undefined") {
+        const maxTouchPoints: number = typeof navigator.maxTouchPoints === "number" ? navigator.maxTouchPoints : 0;
+        const userAgent: string = typeof navigator.userAgent === "string" ? navigator.userAgent : "";
+        const platform: string = typeof navigator.platform === "string" ? navigator.platform : "";
+        if ((maxTouchPoints > 1) && (/macintosh/i.test(userAgent) || (platform === "MacIntel"))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export function updateAllScreens(isFromViewportObserver: boolean = false): void {
     if (!WebMiscHelper.isRunning) {
         return;
     }
+    WebMiscHelper.syncDevicePixelRatioWatcher();
     const containerList: NodeListOf<PlayerContainer> = document.querySelectorAll<PlayerContainer>(".egret-player");
     const length: number = containerList.length;
+    let hasAnyDeferred: boolean = false;
     for (let i: number = 0; i < length; i++) {
         const container: PlayerContainer = containerList[i]!;
-        const player: WebPlayer = container["egret-player"];
-        player.updateScreenSize();
+        const player: WebPlayer | undefined = container["egret-player"];
+        if (player) {
+            player.updateScreenSize({ isFromViewportObserver : isFromViewportObserver });
+            if (player.hasDeferredSoftKeyboardResize) {
+                hasAnyDeferred = true;
+            }
+        }
     }
+    WebMiscHelper.setSoftKeyboardResizeDeferred(hasAnyDeferred);
 }
 export function runEgret(options: RunEgretOptions): void {
     if (WebMiscHelper.isRunning) {
@@ -296,18 +439,31 @@ export function runEgret(options: RunEgretOptions): void {
             renderMode = "webgl";
         }
         setRenderMode(renderMode);
-        let canvasScaleFactor: number;
-        if (options.canvasScaleFactor) {
-            canvasScaleFactor = options.canvasScaleFactor;
-        } else if (options.calculateCanvasScaleFactor) {
-            canvasScaleFactor = options.calculateCanvasScaleFactor(Egret_Sys.RenderHelper.canvasHitTestBuffer!.context);
-        } else {
-            const context: BackingStoreContext = Egret_Sys.RenderHelper.canvasHitTestBuffer!.context;
-            const backingStore: number = context.backingStorePixelRatio || context.webkitBackingStorePixelRatio ||
-                context.mozBackingStorePixelRatio || context.msBackingStorePixelRatio || context.oBackingStorePixelRatio || context.backingStorePixelRatio || 1;
-            canvasScaleFactor = (window.devicePixelRatio || 1) / backingStore;
+        const scaleFactorResolver: () => number = (): number => {
+            if ((typeof options.canvasScaleFactor === "number") && Number.isFinite(options.canvasScaleFactor) && (options.canvasScaleFactor > 0)) {
+                return options.canvasScaleFactor;
+            }
+            const context: BackingStoreContext | undefined = Egret_Sys.RenderHelper.canvasHitTestBuffer?.context;
+            if (options.calculateCanvasScaleFactor) {
+                return context ? options.calculateCanvasScaleFactor(context) : NaN;
+            }
+            const backingStore: number = context
+                ? (
+                    context.backingStorePixelRatio
+                    || context.webkitBackingStorePixelRatio
+                    || context.mozBackingStorePixelRatio
+                    || context.msBackingStorePixelRatio
+                    || context.oBackingStorePixelRatio
+                    || 1
+                )
+                : 1;
+            return (window.devicePixelRatio || 1) / backingStore;
+        };
+        WebMiscHelper.setCanvasScaleFactorResolver(scaleFactorResolver);
+        const initialScaleFactor: number | null = WebMiscHelper.resolveCanvasScaleFactor();
+        if (initialScaleFactor != null) {
+            Egret_Sys.DisplayList.$canvasScaleFactor = initialScaleFactor;
         }
-        Egret_Sys.DisplayList.$canvasScaleFactor = canvasScaleFactor;
         const ticker: Egret_Sys.SystemTicker = Egret_Sys.SystemTicker.instance;
         if (!options.externalTicker) {
             startTicker(ticker);
@@ -324,13 +480,8 @@ export function runEgret(options: RunEgretOptions): void {
             const player: WebPlayer = new WebPlayer();
             container["egret-player"] = player;
             player.init(container, options);
-            player.initOrientation();
         }
-        window.addEventListener("resize", (): void => {
-            if (isNaN(WebMiscHelper.resizeTimer)) {
-                WebMiscHelper.resizeTimer = window.setTimeout(doResize, 300);
-            }
-        });
+        WebMiscHelper.startScreenWatchers(list);
     }
 }
 export function parseXML(text: string): XML | null {
@@ -498,11 +649,6 @@ function startTicker(ticker: Egret_Sys.SystemTicker): void {
         ticker.update();
     }
 }
-function doResize(): void {
-    WebMiscHelper.resizeTimer = NaN;
-    updateAllScreens();
-}
-
 export class WebMiscHelper {
     public static get browserWindow(): LegacyWindow {
         return window as unknown as LegacyWindow;
@@ -521,9 +667,270 @@ export class WebMiscHelper {
     public static currentPrefix: string | null = null;
     public static isRunning: boolean = false;
     public static isShowLog = false;
-    public static resizeTimer: number = NaN;
 
     private static textContext: CanvasRenderingContext2D | null = null;
+    private static canvasScaleFactorResolver: (() => number) | null = null;
+    private static pendingResizeRafId: number | null = null;
+    private static pendingResizeTimerId: number | null = null;
+    private static pendingResizeIsFromObserver: boolean = false;
+    private static hasDeferredSoftKeyboardResize: boolean = false;
+    private static screenResizeObserver: ResizeObserver | null = null;
+    private static windowResizeFallbackListener: (() => void) | null = null;
+    private static softKeyboardFocusOutListener: ((event: FocusEvent) => void) | null = null;
+    private static pendingBlurCheckToken: number = 0;
+    private static dprMediaQueryList: MediaQueryList | null = null;
+    private static dprMediaQueryListener: (() => void) | null = null;
+    private static watchedDpr: number | null = null;
+    private static screenWatcherGeneration: number = 0;
+
+    public static markSoftKeyboardResizeDeferred(): void {
+        WebMiscHelper.hasDeferredSoftKeyboardResize = true;
+    }
+    public static setSoftKeyboardResizeDeferred(isDeferred: boolean): void {
+        WebMiscHelper.hasDeferredSoftKeyboardResize = isDeferred;
+    }
+    public static setCanvasScaleFactorResolver(resolver: (() => number) | null): void {
+        WebMiscHelper.canvasScaleFactorResolver = resolver;
+    }
+    public static resolveCanvasScaleFactor(): number | null {
+        const resolver: (() => number) | null = WebMiscHelper.canvasScaleFactorResolver;
+        if (resolver == null) {
+            return null;
+        }
+        const value: number = resolver();
+        if (!Number.isFinite(value) || (value <= 0)) {
+            return null;
+        }
+        return value;
+    }
+    public static scheduleUpdateAllScreens(isFromViewportObserver: boolean = false): void {
+        if (!WebMiscHelper.isRunning) {
+            return;
+        }
+        if ((WebMiscHelper.pendingResizeRafId != null) || (WebMiscHelper.pendingResizeTimerId != null)) {
+            WebMiscHelper.pendingResizeIsFromObserver = WebMiscHelper.pendingResizeIsFromObserver && isFromViewportObserver;
+            return;
+        }
+        WebMiscHelper.pendingResizeIsFromObserver = isFromViewportObserver;
+        const generation: number = WebMiscHelper.screenWatcherGeneration;
+        let executedSync: boolean = false;
+        const flush: () => void = (): void => {
+            executedSync = true;
+            WebMiscHelper.pendingResizeRafId = null;
+            WebMiscHelper.pendingResizeTimerId = null;
+            const fromObserver: boolean = WebMiscHelper.pendingResizeIsFromObserver;
+            WebMiscHelper.pendingResizeIsFromObserver = false;
+            if ((generation !== WebMiscHelper.screenWatcherGeneration) || !WebMiscHelper.isRunning) {
+                return;
+            }
+            updateAllScreens(fromObserver);
+        };
+        if (typeof window !== "undefined") {
+            const win: LegacyWindow = WebMiscHelper.browserWindow;
+            if (typeof window.requestAnimationFrame === "function") {
+                const rafId: number = window.requestAnimationFrame(flush);
+                if (!executedSync) {
+                    WebMiscHelper.pendingResizeRafId = rafId;
+                }
+                return;
+            }
+            const prefixedRaf: typeof requestAnimationFrame | undefined =
+                win.webkitRequestAnimationFrame
+                || win.mozRequestAnimationFrame
+                || win.oRequestAnimationFrame
+                || win.msRequestAnimationFrame;
+            if (typeof prefixedRaf === "function") {
+                const rafId: number = prefixedRaf.call(window, flush);
+                if (!executedSync) {
+                    WebMiscHelper.pendingResizeRafId = rafId;
+                }
+                return;
+            }
+            if (typeof window.setTimeout === "function") {
+                const timerId: number = window.setTimeout(flush, 16);
+                if (!executedSync) {
+                    WebMiscHelper.pendingResizeTimerId = timerId;
+                }
+                return;
+            }
+        }
+        flush();
+    }
+    public static startScreenWatchers(containers: ArrayLike<PlayerContainer>): void {
+        WebMiscHelper.stopScreenWatchers();
+        if (!WebMiscHelper.isRunning) {
+            return;
+        }
+        if (containers.length > 0) {
+            const ResizeObserverCtor: typeof ResizeObserver | undefined =
+                ((typeof window !== "undefined") ? WebMiscHelper.browserWindow.ResizeObserver : undefined)
+                ?? ((typeof ResizeObserver === "function") ? ResizeObserver : undefined);
+            if (typeof ResizeObserverCtor === "function") {
+                const observer: ResizeObserver = new ResizeObserverCtor((): void => {
+                    WebMiscHelper.scheduleUpdateAllScreens(true);
+                });
+                for (let i: number = 0; i < containers.length; i++) {
+                    const container: PlayerContainer | undefined = containers[i];
+                    if (container) {
+                        observer.observe(container);
+                    }
+                }
+                WebMiscHelper.screenResizeObserver = observer;
+            } else if ((typeof window !== "undefined") && (typeof window.addEventListener === "function")) {
+                const onResize: () => void = (): void => {
+                    WebMiscHelper.scheduleUpdateAllScreens(true);
+                };
+                WebMiscHelper.windowResizeFallbackListener = onResize;
+                window.addEventListener("resize", onResize);
+            }
+            if ((typeof document !== "undefined") && (typeof document.addEventListener === "function")) {
+                const onFocusOut: (event: FocusEvent) => void = (event: FocusEvent): void => {
+                    if (!WebMiscHelper.hasDeferredSoftKeyboardResize || !WebMiscHelper.isRunning) {
+                        return;
+                    }
+                    if (_isEditableElement(event?.relatedTarget)) {
+                        return;
+                    }
+                    const generation: number = WebMiscHelper.screenWatcherGeneration;
+                    const token: number = ++WebMiscHelper.pendingBlurCheckToken;
+                    void Promise.resolve().then((): void => {
+                        if (
+                            (generation !== WebMiscHelper.screenWatcherGeneration)
+                            || (token !== WebMiscHelper.pendingBlurCheckToken)
+                            || (!WebMiscHelper.isRunning)
+                            || (!WebMiscHelper.hasDeferredSoftKeyboardResize)
+                            || _isActiveElementEditable()
+                        ) {
+                            return;
+                        }
+                        WebMiscHelper.hasDeferredSoftKeyboardResize = false;
+                        WebMiscHelper.scheduleUpdateAllScreens(false);
+                    });
+                };
+                WebMiscHelper.softKeyboardFocusOutListener = onFocusOut;
+                document.addEventListener("focusout", onFocusOut, true);
+            }
+        }
+        WebMiscHelper.watchDevicePixelRatio();
+    }
+    public static syncDevicePixelRatioWatcher(): void {
+        if (!WebMiscHelper.isRunning || (typeof window === "undefined") || (typeof window.matchMedia !== "function")) {
+            return;
+        }
+        const rawDpr: number = window.devicePixelRatio || 1;
+        const dpr: number = (Number.isFinite(rawDpr) && (rawDpr > 0)) ? rawDpr : 1;
+        if (WebMiscHelper.watchedDpr !== dpr) {
+            WebMiscHelper.watchDevicePixelRatio();
+        }
+    }
+    public static watchDevicePixelRatio(): void {
+        WebMiscHelper.unwatchDevicePixelRatio();
+        if (!WebMiscHelper.isRunning || (typeof window === "undefined") || (typeof window.matchMedia !== "function")) {
+            return;
+        }
+        const rawDpr: number = window.devicePixelRatio || 1;
+        const dpr: number = (Number.isFinite(rawDpr) && (rawDpr > 0)) ? rawDpr : 1;
+        const mql: MediaQueryList = window.matchMedia(`(resolution: ${dpr}dppx)`);
+        if (!mql) {
+            return;
+        }
+        const onDprChange: () => void = (): void => {
+            if ((WebMiscHelper.dprMediaQueryListener !== onDprChange) || !WebMiscHelper.isRunning) {
+                return;
+            }
+            WebMiscHelper.watchDevicePixelRatio();
+            WebMiscHelper.scheduleUpdateAllScreens(false);
+        };
+        WebMiscHelper.dprMediaQueryList = mql;
+        WebMiscHelper.dprMediaQueryListener = onDprChange;
+        WebMiscHelper.watchedDpr = dpr;
+        if (typeof mql.addEventListener === "function") {
+            mql.addEventListener("change", onDprChange);
+        } else if (typeof mql.addListener === "function") {
+            mql.addListener(onDprChange);
+        }
+    }
+    public static stopScreenWatchers(): void {
+        WebMiscHelper.screenWatcherGeneration++;
+        WebMiscHelper.pendingBlurCheckToken++;
+        WebMiscHelper.pendingResizeIsFromObserver = false;
+        WebMiscHelper.hasDeferredSoftKeyboardResize = false;
+        if (WebMiscHelper.screenResizeObserver != null) {
+            WebMiscHelper.screenResizeObserver.disconnect();
+            WebMiscHelper.screenResizeObserver = null;
+        }
+        if (WebMiscHelper.windowResizeFallbackListener != null) {
+            if ((typeof window !== "undefined") && (typeof window.removeEventListener === "function")) {
+                window.removeEventListener("resize", WebMiscHelper.windowResizeFallbackListener);
+            }
+            WebMiscHelper.windowResizeFallbackListener = null;
+        }
+        if (WebMiscHelper.softKeyboardFocusOutListener != null) {
+            if ((typeof document !== "undefined") && (typeof document.removeEventListener === "function")) {
+                document.removeEventListener("focusout", WebMiscHelper.softKeyboardFocusOutListener, true);
+            }
+            WebMiscHelper.softKeyboardFocusOutListener = null;
+        }
+        WebMiscHelper.unwatchDevicePixelRatio();
+        if (WebMiscHelper.pendingResizeRafId != null) {
+            const rafId: number = WebMiscHelper.pendingResizeRafId;
+            WebMiscHelper.pendingResizeRafId = null;
+            if (typeof window !== "undefined") {
+                const win: LegacyWindow = WebMiscHelper.browserWindow;
+                if (typeof window.cancelAnimationFrame === "function") {
+                    window.cancelAnimationFrame(rafId);
+                } else {
+                    const prefixedCancel: typeof cancelAnimationFrame | undefined =
+                        win.webkitCancelAnimationFrame
+                        || win.mozCancelAnimationFrame
+                        || win.oCancelAnimationFrame
+                        || win.msCancelAnimationFrame;
+                    if (typeof prefixedCancel === "function") {
+                        prefixedCancel.call(window, rafId);
+                    }
+                }
+            }
+        }
+        if (WebMiscHelper.pendingResizeTimerId != null) {
+            const timerId: number = WebMiscHelper.pendingResizeTimerId;
+            WebMiscHelper.pendingResizeTimerId = null;
+            if ((typeof window !== "undefined") && (typeof window.clearTimeout === "function")) {
+                window.clearTimeout(timerId);
+            }
+        }
+    }
+    public static resetForTest(): void {
+        WebMiscHelper.stopScreenWatchers();
+        WebMiscHelper.canvasScaleFactorResolver = null;
+        WebMiscHelper.currentPrefix = null;
+        WebMiscHelper.textContext = null;
+        WebMiscHelper.isRunning = false;
+        WebMiscHelper.isShowLog = false;
+        for (const key of Object.keys(WebMiscHelper.stageToTextLayerMap)) {
+            delete WebMiscHelper.stageToTextLayerMap[Number(key)];
+        }
+        for (const key of Object.keys(WebMiscHelper.stageToCanvasMap)) {
+            delete WebMiscHelper.stageToCanvasMap[Number(key)];
+        }
+        for (const key of Object.keys(WebMiscHelper.stageToContainerMap)) {
+            delete WebMiscHelper.stageToContainerMap[Number(key)];
+        }
+    }
+    private static unwatchDevicePixelRatio(): void {
+        const mql: MediaQueryList | null = WebMiscHelper.dprMediaQueryList;
+        const listener: (() => void) | null = WebMiscHelper.dprMediaQueryListener;
+        WebMiscHelper.dprMediaQueryList = null;
+        WebMiscHelper.dprMediaQueryListener = null;
+        WebMiscHelper.watchedDpr = null;
+        if ((mql == null) || (listener == null)) {
+            return;
+        }
+        if (typeof mql.removeEventListener === "function") {
+            mql.removeEventListener("change", listener);
+        } else if (typeof mql.removeListener === "function") {
+            mql.removeListener(listener);
+        }
+    }
 
     public static getTextContext(): CanvasRenderingContext2D {
         return WebMiscHelper.textContext ??= WebMiscHelper.createContext();
@@ -1091,6 +1498,7 @@ export class WebImageLoader extends Egret_Egret.EventDispatcher implements Egret
     public currentImage: HTMLImageElement | null = null;
     public request: WebHttpRequest<Blob> | null | undefined = null;
     public declare currentURL: string;
+    private _originalUrl: string | null = null;
     public get crossOrigin(): string | null {
         return this._crossOrigin;
     }
@@ -1099,6 +1507,7 @@ export class WebImageLoader extends Egret_Egret.EventDispatcher implements Egret
         this._crossOrigin = value;
     }
     public load(url: string): void {
+        this._originalUrl = url && !url.startsWith("blob:") ? url : null;
         if (Html5Capatibility._canUseBlob && url.indexOf("wxLocalResource:") != 0 &&
             url.indexOf("data:") != 0 && url.indexOf("http:") != 0 && url.indexOf("https:") != 0) {
             let request: WebHttpRequest<Blob> | null | undefined = this.request;
@@ -1129,6 +1538,9 @@ export class WebImageLoader extends Egret_Egret.EventDispatcher implements Egret
         this.request = undefined;
     }
     public loadImage(src: string): void {
+        if (src && !src.startsWith("blob:")) {
+            this._originalUrl = src;
+        }
         const image: HTMLImageElement = new Image();
         this.data = null;
         this.currentImage = image;
@@ -1149,6 +1561,7 @@ export class WebImageLoader extends Egret_Egret.EventDispatcher implements Egret
             return;
         }
         this.data = new Egret_Egret.BitmapData(image);
+        this.data.$sourceUrl = this._originalUrl;
         window.setTimeout((): void => {
             this.dispatchEventWith(Egret_Egret.Event.COMPLETE);
         }, 0);
@@ -1436,7 +1849,7 @@ export class HTMLInput {
         dom.style.padding = "0";
     }
     public $updateSize(): void {
-        if (!this.canvas) {
+        if (!this.canvas || !this.StageDelegateDiv) {
             return;
         }
         this.$scaleX = Egret_Sys.DisplayList.$canvasScaleX;
@@ -1624,45 +2037,10 @@ export class WebTouchHandler extends Egret_Egret.HashObject {
         this.touch.onTouchMove(location.x, location.y, event.identifier!);
     }
     public addListeners(): void {
-        // if (!Egret_Egret.Capabilities.isMobile) {
-        //     this.addMouseListener();
-        // }
-        this.addTouchListener();
+        // PointerInput owns DOM pointer/wheel/touch event handling on the canvas.
     }
-    // public addMouseListener(): void {
-    //     this.canvas.addEventListener("mousedown", this.onTouchBegin);
-    //     this.canvas.addEventListener("mousemove", this.onMouseMove);
-    //     this.canvas.addEventListener("mouseup", this.onTouchEnd);
-    // }
     public addTouchListener(): void {
-        // this.canvas.addEventListener("touchstart", (event: TouchEvent): void => {
-        //     const length: number = event.changedTouches.length;
-        //     for (let i: number = 0; i < length; i++) {
-        //         this.onTouchBegin(event.changedTouches[i]!);
-        //     }
-        //     this.prevent(event);
-        // }, false);
-        this.canvas.addEventListener("touchmove", e => {
-            const length = e.changedTouches.length;
-            for (let i = 0; i < length; i++) {
-                this.onTouchMove(e.changedTouches[i]);
-            }
-            this.prevent(e);
-        }, false);
-        // this.canvas.addEventListener("touchend", (event: TouchEvent): void => {
-        //     const length: number = event.changedTouches.length;
-        //     for (let i: number = 0; i < length; i++) {
-        //         this.onTouchEnd(event.changedTouches[i]!);
-        //     }
-        //     this.prevent(event);
-        // }, false);
-        // this.canvas.addEventListener("touchcancel", (event: TouchEvent): void => {
-        //     const length: number = event.changedTouches.length;
-        //     for (let i: number = 0; i < length; i++) {
-        //         this.onTouchEnd(event.changedTouches[i]!);
-        //     }
-        //     this.prevent(event);
-        // }, false);
+        // Dead non-passive touchmove listener removed; touchAction="none" is set by PointerInput.
     }
     public prevent(event: PreventableEvent): void {
         event.stopPropagation();
@@ -1816,34 +2194,9 @@ export class WebCapability {
             }
         }
     }
+    /** @deprecated IE9 VBScript document.write() polyfill removed. */
     public static injectUIntFixOnIE9(): void {
-        if (/msie 9.0/i.test(navigator.userAgent) && !/opera/i.test(navigator.userAgent)) {
-            const script: string = "<script type='text/vbscript' language='VBScript'>\r\n" +
-                "Function IEBinaryToArray_ByteStr(Binary)\r\n" +
-                "   IEBinaryToArray_ByteStr = CStr(Binary)\r\n" +
-                "End Function\r\n" +
-                "Function IEBinaryToArray_ByteStr_Last(Binary)\r\n" +
-                "   Dim lastIndex\r\n" +
-                "   lastIndex = LenB(Binary)\r\n" +
-                "   if lastIndex mod 2 Then\r\n" +
-                "       IEBinaryToArray_ByteStr_Last = Chr( AscB( MidB( Binary, lastIndex, 1 ) ) )\r\n" +
-                "   Else\r\n" +
-                "       IEBinaryToArray_ByteStr_Last = \"\"\r\n" +
-                "   End If\r\n" +
-                "End Function\r\n</script>\r\n";
-            document.write(script);
-            WebMiscHelper.browserWindow.convertResponseBodyToText = (binary: unknown): string => {
-                const byteMapping: Record<string, string> = {};
-                for (let i: number = 0; i < 256; i++) {
-                    for (let j: number = 0; j < 256; j++) {
-                        byteMapping[String.fromCharCode(i + j * 256)] = String.fromCharCode(i) + String.fromCharCode(j);
-                    }
-                }
-                const rawBytes: string = WebMiscHelper.browserWindow.IEBinaryToArray_ByteStr(binary);
-                const lastChr: string = WebMiscHelper.browserWindow.IEBinaryToArray_ByteStr_Last(binary);
-                return rawBytes.replace(/[\s\S]/g, (match: string): string => byteMapping[match]!) + lastChr;
-            };
-        }
+        // No-op: IE9 VBScript binary array workaround is no longer supported.
     }
 }
 Egret_Egret.__reflect(WebCapability.prototype, "egret.web.WebCapability");
@@ -2078,6 +2431,21 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
     public declare player: Egret_Sys.Player;
     public declare webTouchHandler: WebTouchHandler;
     public declare webInput: HTMLInput;
+    private _lastLayoutSignature: string | null = null;
+    private _lastCommittedWidth: number | null = null;
+    private _lastCommittedHeight: number | null = null;
+    private _hasDeferredSoftKeyboardResize: boolean = false;
+    public get hasDeferredSoftKeyboardResize(): boolean {
+        return this._hasDeferredSoftKeyboardResize;
+    }
+    private _shouldDeferSoftKeyboardResize(width: number, height: number): boolean {
+        return _isSoftKeyboardEnvironment()
+            && _isActiveElementEditable()
+            && (this._lastCommittedWidth != null)
+            && (this._lastCommittedHeight != null)
+            && (Math.abs(width - this._lastCommittedWidth) <= 1)
+            && (height < (this._lastCommittedHeight - 1));
+    }
     // public constructor(container: HTMLElement, options: RunEgretOptions) {
     //     super();
     //     this.init(container, options);
@@ -2099,7 +2467,6 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         const webTouch: WebTouchHandler = new WebTouchHandler(stage, canvas);
         const player: Egret_Sys.Player = new Egret_Sys.Player(buffer, stage, option.entryClass);
         Egret_Lifecycle.LifecycleHelper.stage = stage;
-        Egret_Lifecycle.addLifecycleListener(WebLifeCycleHandler);
         const webInput: HTMLInput = new HTMLInput();
         if ((option.showFPS || option.showLog)) {
             player.displayFPS(option.showFPS, option.showLog, option.logFilter!, option.fpsStyles);
@@ -2111,17 +2478,13 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         this.player = player;
         this.webTouchHandler = webTouch;
         this.webInput = webInput;
-        $cacheTextAdapter(webInput, stage, container, canvas);
         this.updateScreenSize();
         this.updateMaxTouches();
         player.start();
     }
+    /** @deprecated Orientation changes are tracked through ResizeObserver/window resize. */
     public initOrientation(): void {
-        window.addEventListener("orientationchange", (): void => {
-            window.setTimeout((): void => {
-                Egret_Egret.StageOrientationEvent.dispatchStageOrientationEvent(this.stage, Egret_Egret.StageOrientationEvent.ORIENTATION_CHANGE);
-            }, 350);
-        });
+        // No-op: unused orientationchange listener and 350ms timer removed.
     }
     public readOption(container: HTMLElement, _options: RunEgretOptions): PlayerOptions {
         const styles: Record<string, string | undefined> = {};
@@ -2155,9 +2518,23 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         container.appendChild(canvas);
         style = container.style;
         style.overflow = "hidden";
-        style.position = "absolute";
+        let computedPosition: string | undefined;
+        if ((typeof window !== "undefined") && (typeof window.getComputedStyle === "function")) {
+            try {
+                computedPosition = window.getComputedStyle(container)?.position;
+            } catch {
+                computedPosition = undefined;
+            }
+        }
+        const inlinePosition: string = style.position || "";
+        const effectivePosition: string = (computedPosition && (computedPosition.length > 0))
+            ? computedPosition
+            : inlinePosition;
+        if (((inlinePosition === "") || (inlinePosition === "static")) && ((effectivePosition === "") || (effectivePosition === "static"))) {
+            style.position = "relative";
+        }
     }
-    public updateScreenSize(): void {
+    public updateScreenSize(options?: { readonly isFromViewportObserver?: boolean }): void {
         const canvas: InputCanvas = this.canvas;
         if (canvas.userTyping) {
             return;
@@ -2167,12 +2544,32 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         let top: number = 0;
         const boundingClientWidth: number = screenRect.width;
         let boundingClientHeight: number = screenRect.height;
-        if (boundingClientWidth == 0 || boundingClientHeight == 0) {
+        if (
+            !Number.isFinite(boundingClientWidth)
+            || !Number.isFinite(boundingClientHeight)
+            || (boundingClientWidth <= 0)
+            || (boundingClientHeight <= 0)
+        ) {
             return;
         }
         if (screenRect.top < 0) {
             boundingClientHeight += screenRect.top;
             top = -screenRect.top;
+            if (!Number.isFinite(boundingClientHeight) || (boundingClientHeight <= 0)) {
+                return;
+            }
+        }
+        if (
+            (options?.isFromViewportObserver === true)
+            && this._shouldDeferSoftKeyboardResize(boundingClientWidth, boundingClientHeight)
+        ) {
+            this._hasDeferredSoftKeyboardResize = true;
+            WebMiscHelper.markSoftKeyboardResizeDeferred();
+            return;
+        }
+        const resolvedScaleFactor: number | null = WebMiscHelper.resolveCanvasScaleFactor();
+        if (resolvedScaleFactor != null) {
+            Egret_Sys.DisplayList.$canvasScaleFactor = resolvedScaleFactor;
         }
         let shouldRotate: boolean = false;
         const orientation: string = this.stage.$orientation;
@@ -2182,35 +2579,41 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         }
         const screenWidth: number = shouldRotate ? boundingClientHeight : boundingClientWidth;
         const screenHeight: number = shouldRotate ? boundingClientWidth : boundingClientHeight;
-        Egret_Egret.Capabilities.boundingClientWidth = screenWidth;
-        Egret_Egret.Capabilities.boundingClientHeight = screenHeight;
         const stageSize: Egret_Sys.StageSize = Egret_Sys.ScreenAdapterHelper.screenAdapter!.calculateStageSize(this.stage.$scaleMode, screenWidth, screenHeight, option.contentWidth, option.contentHeight);
         const stageWidth: number = stageSize.stageWidth;
         const stageHeight: number = stageSize.stageHeight;
         const displayWidth: number = stageSize.displayWidth;
         const displayHeight: number = stageSize.displayHeight;
-        const style: CSSStyleDeclaration & Record<string, string> = canvas.style as CSSStyleDeclaration & Record<string, string>;
-        style[getPrefixStyleName("transformOrigin")] = "0% 0% 0px";
-        if (canvas.width != stageWidth) {
-            canvas.width = stageWidth;
+        if (
+            !Number.isFinite(stageWidth)
+            || !Number.isFinite(stageHeight)
+            || !Number.isFinite(displayWidth)
+            || !Number.isFinite(displayHeight)
+            || (stageWidth <= 0)
+            || (stageHeight <= 0)
+            || (displayWidth <= 0)
+            || (displayHeight <= 0)
+        ) {
+            return;
         }
-        if (canvas.height != stageHeight) {
-            canvas.height = stageHeight;
-        }
+        Egret_Egret.Capabilities.boundingClientWidth = screenWidth;
+        Egret_Egret.Capabilities.boundingClientHeight = screenHeight;
         let rotation: number = 0;
+        let offsetTop: number;
+        let offsetLeft: number;
         if (shouldRotate) {
             if (orientation == Egret_Egret.OrientationMode.LANDSCAPE) {
                 rotation = 90;
-                canvas.style.top = top + (boundingClientHeight - displayWidth) / 2 + "px";
-                canvas.style.left = (boundingClientWidth + displayHeight) / 2 + "px";
+                offsetTop = top + (boundingClientHeight - displayWidth) / 2;
+                offsetLeft = (boundingClientWidth + displayHeight) / 2;
             } else {
                 rotation = -90;
-                canvas.style.top = top + (boundingClientHeight + displayWidth) / 2 + "px";
-                canvas.style.left = (boundingClientWidth - displayHeight) / 2 + "px";
+                offsetTop = top + (boundingClientHeight + displayWidth) / 2;
+                offsetLeft = (boundingClientWidth - displayHeight) / 2;
             }
         } else {
-            canvas.style.top = top + (boundingClientHeight - displayHeight) / 2 + "px";
-            canvas.style.left = (boundingClientWidth - displayWidth) / 2 + "px";
+            offsetTop = top + (boundingClientHeight - displayHeight) / 2;
+            offsetLeft = (boundingClientWidth - displayWidth) / 2;
         }
         const scalex: number = displayWidth / stageWidth;
         const scaley: number = displayHeight / stageHeight;
@@ -2220,6 +2623,40 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
             canvasScaleX = Math.ceil(canvasScaleX);
             canvasScaleY = Math.ceil(canvasScaleY);
         }
+        if (
+            !Number.isFinite(canvasScaleX)
+            || !Number.isFinite(canvasScaleY)
+            || (canvasScaleX <= 0)
+            || (canvasScaleY <= 0)
+        ) {
+            return;
+        }
+        this._lastCommittedWidth = boundingClientWidth;
+        this._lastCommittedHeight = boundingClientHeight;
+        this._hasDeferredSoftKeyboardResize = false;
+        const layoutSignature: string = [
+            stageWidth,
+            stageHeight,
+            displayWidth,
+            displayHeight,
+            canvasScaleX,
+            canvasScaleY,
+            rotation,
+            offsetTop,
+            offsetLeft,
+        ].join("|");
+        if (
+            (this._lastLayoutSignature === layoutSignature)
+            && (canvas.width > 0)
+            && (canvas.height > 0)
+        ) {
+            return;
+        }
+        this._lastLayoutSignature = layoutSignature;
+        const style: StyleMap = canvas.style as StyleMap;
+        style[getPrefixStyleName("transformOrigin")] = "0% 0% 0px";
+        canvas.style.top = offsetTop + "px";
+        canvas.style.left = offsetLeft + "px";
         const m: Egret_Egret.Matrix = Egret_Egret.Matrix.create();
         m.identity();
         m.scale(scalex / canvasScaleX, scaley / canvasScaleY);
@@ -2231,6 +2668,7 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         this.webTouchHandler.updateScaleMode(scalex, scaley, rotation);
         this.webInput.$updateSize();
         this.player.updateStageSize(stageWidth, stageHeight);
+        Egret_Sys.RenderHelper.$requestRenderingFlag = true;
     }
     public setContentSize(width: number, height: number): void {
         const option: PlayerOptions = this.playerOption;
@@ -2677,11 +3115,59 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
     public declare frameBuffer: WebGLFramebuffer | null;
     public declare stencilBuffer: WebGLRenderbuffer | null;
     public gl: WebGLRenderingContext;
+    public glID: number | null = null;
+    public $needsContentRedraw: boolean = false;
+    private _hasFrameBufferInitialized: boolean = false;
 
     public constructor(gl: WebGLRenderingContext, width: number, height: number) {
         super();
         this.gl = gl;
+        this.glID = WebGLRenderContext.instance?.glID ?? null;
+        this.texture = null;
+        this.frameBuffer = null;
+        this.stencilBuffer = null;
         this._resize(width, height);
+    }
+
+    private _ensureContextSynced(): boolean {
+        const activeContext: WebGLRenderContext | undefined = WebGLRenderContext.instance;
+        if (!activeContext) {
+            return true;
+        }
+        if (activeContext.contextLost) {
+            return false;
+        }
+        this.syncContext(activeContext.context, activeContext.glID, activeContext);
+        return !activeContext.contextLost;
+    }
+
+    public syncContext(gl: WebGLRenderingContext, glID: number | null, renderContext?: WebGLRenderContext): boolean {
+        const activeContext: WebGLRenderContext | undefined = renderContext ?? WebGLRenderContext.instance;
+        if (activeContext?.contextLost) {
+            return false;
+        }
+        const hasFbo: boolean = this._hasFrameBufferInitialized || Boolean(this.frameBuffer);
+        const needsFboRebuild: boolean = hasFbo && this.useFrameBuffer && !this.frameBuffer;
+        if (this.glID === glID && this.gl === gl && !needsFboRebuild) {
+            return false;
+        }
+        if (hasFbo) {
+            this._hasFrameBufferInitialized = true;
+        }
+        if (this.glID !== glID || this.gl !== gl) {
+            this.texture = null;
+            this.frameBuffer = null;
+            this.stencilBuffer = null;
+            this.gl = gl;
+            this.glID = glID;
+        }
+        if (this._hasFrameBufferInitialized && this.useFrameBuffer) {
+            this.initFrameBuffer(activeContext);
+            if (this.frameBuffer) {
+                this.$needsContentRedraw = true;
+            }
+        }
+        return true;
     }
 
     public _resize(width: number, height: number): void {
@@ -2700,6 +3186,9 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
     }
     public resize(width: number, height: number): void {
         this._resize(width, height);
+        if (!this._ensureContextSynced()) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.gl;
         if (this.frameBuffer) {
             gl.bindTexture(gl.TEXTURE_2D, this.texture);
@@ -2711,6 +3200,9 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
         }
     }
     public activate(): void {
+        if (!this._ensureContextSynced()) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.gl;
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.getFrameBuffer());
     }
@@ -2720,20 +3212,36 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
         }
         return this.frameBuffer;
     }
-    public initFrameBuffer(): void {
+    public initFrameBuffer(renderContext?: WebGLRenderContext): void {
+        this._hasFrameBufferInitialized = true;
+        const activeContext: WebGLRenderContext | undefined = renderContext ?? WebGLRenderContext.instance;
+        if (activeContext?.contextLost) {
+            return;
+        }
         if (!this.frameBuffer) {
             const gl: WebGLRenderingContext = this.gl;
-            this.texture = this.createTexture();
-            this.frameBuffer = gl.createFramebuffer();
+            const texture: Egret_Egret.EngineWebGLTexture | null = this.createTexture(activeContext);
+            const frameBuffer: WebGLFramebuffer | null = texture ? gl.createFramebuffer() : null;
+            if (!texture || !frameBuffer) {
+                this.texture = null;
+                this.frameBuffer = null;
+                return;
+            }
+            this.texture = texture;
+            this.frameBuffer = frameBuffer;
+            this.glID = activeContext?.glID ?? this.glID;
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.frameBuffer);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, 0);
         }
     }
-    public createTexture(): Egret_Egret.EngineWebGLTexture | null {
-        const webglrendercontext: WebGLRenderContext = WebGLRenderContext.getInstance(0, 0);
+    public createTexture(renderContext?: WebGLRenderContext): Egret_Egret.EngineWebGLTexture | null {
+        const webglrendercontext: WebGLRenderContext = renderContext ?? WebGLRenderContext.getInstance(0, 0);
         return Egret_Sys._createTexture(webglrendercontext, this.width, this.height, null);
     }
     public clear(bind?: boolean): void {
+        if (!this._ensureContextSynced()) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.gl;
         if (bind) {
             this.activate();
@@ -2743,6 +3251,9 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
         gl.clear(gl.COLOR_BUFFER_BIT);
     }
     public enabledStencil(): void {
+        if (!this._ensureContextSynced()) {
+            return;
+        }
         if (!this.frameBuffer || this.stencilBuffer) {
             return;
         }
@@ -2754,24 +3265,39 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.stencilBuffer);
     }
     public dispose(): void {
+        const renderContext: WebGLRenderContext | undefined = WebGLRenderContext.instance;
+        const isStaleContext: boolean = Boolean(
+            renderContext?.contextLost
+            || (renderContext?.glID != null && this.glID != null && this.glID !== renderContext.glID)
+            || (typeof this.gl.isContextLost === "function" && this.gl.isContextLost()),
+        );
         if (this.texture) {
-            Egret_Egret.WebGLUtils.deleteWebGLTexture(this.texture);
+            if (!isStaleContext) {
+                Egret_Egret.WebGLUtils.deleteWebGLTexture(this.texture);
+            }
             this.texture = null;
         }
         if (this.frameBuffer) {
-            this.gl.deleteFramebuffer(this.frameBuffer);
+            if (!isStaleContext) {
+                this.gl.deleteFramebuffer(this.frameBuffer);
+            }
             this.frameBuffer = null;
         }
         if (this.stencilBuffer) {
-            this.gl.deleteRenderbuffer(this.stencilBuffer);
+            if (!isStaleContext) {
+                this.gl.deleteRenderbuffer(this.stencilBuffer);
+            }
             this.stencilBuffer = null;
         }
+        this._hasFrameBufferInitialized = false;
+        this.$needsContentRedraw = false;
     }
 }
 Egret_Egret.__reflect(WebGLRenderTarget.prototype, "egret.web.WebGLRenderTarget");
 
 export class WebGLRenderContext {
     private static readonly debugLogCompressedTextureNotSupported: Record<number, boolean> = {};
+    private static readonly _TEXTURE_RELOAD_BACKOFF_MS: readonly number[] = [1000, 2000, 4000];
 
     public static antialias: boolean = false;
     public static glContextId: number = 0;
@@ -2787,6 +3313,15 @@ export class WebGLRenderContext {
     public vertSize: number = 5;
     private readonly projectionVector: UniformVector2 = { x : 0, y : 0 };
     private readonly textureSizeVector: UniformVector2 = { x : 0, y : 0 };
+    private readonly _boundHandleContextLost: (event: globalThis.Event) => void;
+    private readonly _boundHandleContextRestored: (event: globalThis.Event) => void;
+    private readonly _isTextureContextActive: (texture: Egret_Egret.EngineWebGLTexture) => boolean;
+    private _hasContextListeners: boolean = false;
+    private _isDestroyed: boolean = false;
+    private readonly _lifecycleListeners: Set<WebGlContextLifecycleListener> = new Set();
+    private readonly _reloadingBitmapData: Map<Egret_Egret.BitmapData, Promise<void>> = new Map();
+    private readonly _reloadFailureState: Map<Egret_Egret.BitmapData, { attempts: number; nextRetryAt: number }> = new Map();
+    private _bitmapSourceLoader: BitmapSourceLoader | null = null;
     public surface: HTMLCanvasElement;
     public declare context: WebGLRenderingContext;
     public declare $bufferStack: WebGLRenderBuffer[];
@@ -2803,6 +3338,13 @@ export class WebGLRenderContext {
     public declare etc1: CompressedTextureExtension | null;
     public declare $filter: Egret_Egret.Filter | null;
     public constructor(width: number, height: number) {
+        this._boundHandleContextLost = (event: globalThis.Event): void => {
+            this.handleContextLost(event);
+        };
+        this._boundHandleContextRestored = (event: globalThis.Event): void => {
+            this.handleContextRestored(event);
+        };
+        this._isTextureContextActive = (texture: Egret_Egret.EngineWebGLTexture): boolean => this.isTextureValid(texture);
         this.surface = Egret_Sys.mainCanvas(width, height)!;
         this.initWebGL();
         this.$bufferStack = [];
@@ -2822,9 +3364,38 @@ export class WebGLRenderContext {
         this.instance = new WebGLRenderContext(width, height);
         return this.instance;
     }
+    public addContextLifecycleListener(listener: WebGlContextLifecycleListener): () => void {
+        this._lifecycleListeners.add(listener);
+        let isRemoved: boolean = false;
+        return (): void => {
+            if (isRemoved) {
+                return;
+            }
+            isRemoved = true;
+            this._lifecycleListeners.delete(listener);
+        };
+    }
+    public removeContextLifecycleListener(listener: WebGlContextLifecycleListener): void {
+        this._lifecycleListeners.delete(listener);
+    }
+    public resetTextureReloadFailures(): void {
+        this._reloadFailureState.clear();
+    }
+    public setBitmapSourceLoaderForTest(loader: BitmapSourceLoader | null): void {
+        this._bitmapSourceLoader = loader;
+    }
+    public isTextureValid(texture: Egret_Egret.EngineWebGLTexture | null | undefined): boolean {
+        if (!texture || this.contextLost) {
+            return false;
+        }
+        if (texture.isCanvas || this.glID == null) {
+            return true;
+        }
+        return texture[Egret_Egret.DefinitionHelper.glID] === this.glID;
+    }
     public pushBuffer(buffer: WebGLRenderBuffer): void {
         this.$bufferStack.push(buffer);
-        if (buffer != this.currentBuffer) {
+        if (buffer != this.currentBuffer && !this.contextLost) {
             this.drawCmdManager.pushActivateBuffer(buffer);
         }
         this.currentBuffer = buffer;
@@ -2835,7 +3406,7 @@ export class WebGLRenderContext {
         }
         const buffer: WebGLRenderBuffer = this.$bufferStack.pop()!;
         const lastBuffer: WebGLRenderBuffer = this.$bufferStack[this.$bufferStack.length - 1]!;
-        if (buffer != lastBuffer) {
+        if (buffer != lastBuffer && !this.contextLost) {
             this.drawCmdManager.pushActivateBuffer(lastBuffer);
         }
         this.currentBuffer = lastBuffer;
@@ -2859,6 +3430,21 @@ export class WebGLRenderContext {
         this.bindIndices = true;
     }
     public destroy(): void {
+        this._isDestroyed = true;
+        if (this._hasContextListeners) {
+            this.surface.removeEventListener("webglcontextlost", this._boundHandleContextLost, false);
+            this.surface.removeEventListener("webglcontextrestored", this._boundHandleContextRestored, false);
+            this._hasContextListeners = false;
+        }
+        if (Egret_Egret.WebGLUtils.isTextureContextActive === this._isTextureContextActive) {
+            Egret_Egret.WebGLUtils.isTextureContextActive = null;
+        }
+        this._lifecycleListeners.clear();
+        this._reloadingBitmapData.clear();
+        this._reloadFailureState.clear();
+        if (WebGLRenderContext.instance === this) {
+            WebGLRenderContext.instance = undefined;
+        }
         this.surface.width = this.surface.height = 0;
     }
     public onResize(width?: number, height?: number): void {
@@ -2866,7 +3452,7 @@ export class WebGLRenderContext {
         height = height || this.surface.height;
         this.projectionX = width / 2;
         this.projectionY = -height / 2;
-        if (this.context) {
+        if (this.context && !this.contextLost) {
             this.context.viewport(0, 0, width, height);
         }
     }
@@ -2901,12 +3487,7 @@ export class WebGLRenderContext {
         }
         return returnValue;
     }
-    public initWebGL(): void {
-        this.onResize();
-        this.surface.addEventListener("webglcontextlost", this.handleContextLost.bind(this), false);
-        this.surface.addEventListener("webglcontextrestored", this.handleContextRestored.bind(this), false);
-        this.getWebGLContext();
-        const gl: WebGLRenderingContext = this.context;
+    private _initContextCapabilities(gl: WebGLRenderingContext): void {
         this.$maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
         this.pvrtc = (gl.getExtension("WEBGL_compressed_texture_pvrtc") || gl.getExtension("WEBKIT_WEBGL_compressed_texture_pvrtc")) as CompressedTextureExtension | null;
         if (this.pvrtc) {
@@ -2924,12 +3505,127 @@ export class WebGLRenderContext {
         Egret_Egret.Capabilities.supportedCompressedTexture.etc1 = !!this.etc1;
         this._supportedCompressedTextureInfo = this._buildSupportedCompressedTextureInfo([this.etc1, this.pvrtc]);
     }
-    public handleContextLost(): void {
-        this.contextLost = true;
+    private _notifyContextRestoreFailed(error?: unknown): void {
+        for (const listener of Array.from(this._lifecycleListeners)) {
+            if (this._lifecycleListeners.has(listener)) {
+                listener.onContextRestoreFailed?.(error);
+            }
+        }
     }
-    public handleContextRestored(): void {
-        this.initWebGL();
-        this.contextLost = false;
+    private _notifyTextureReloaded(): void {
+        for (const listener of Array.from(this._lifecycleListeners)) {
+            if (this._lifecycleListeners.has(listener)) {
+                listener.onTextureReloaded?.();
+            }
+        }
+    }
+    public initWebGL(): void {
+        this.onResize();
+        Egret_Egret.WebGLUtils.isTextureContextActive = this._isTextureContextActive;
+        if (!this._hasContextListeners) {
+            this.surface.addEventListener("webglcontextlost", this._boundHandleContextLost, false);
+            this.surface.addEventListener("webglcontextrestored", this._boundHandleContextRestored, false);
+            this._hasContextListeners = true;
+        }
+        this.getWebGLContext();
+        this._initContextCapabilities(this.context);
+    }
+    public handleContextLost(event?: globalThis.Event): void {
+        event?.preventDefault?.();
+        if (this.contextLost) {
+            return;
+        }
+        this.contextLost = true;
+        this.drawCmdManager?.clear();
+        this.vao?.clear();
+        this.activatedBuffer = null;
+        this.currentProgram = undefined;
+        for (const listener of Array.from(this._lifecycleListeners)) {
+            if (this._lifecycleListeners.has(listener)) {
+                listener.onContextLost?.();
+            }
+        }
+    }
+    public handleContextRestored(_event?: globalThis.Event): void {
+        void _event;
+
+        let gl: WebGLRenderingContext | null;
+        try {
+            gl = Egret_Sys.getContextWebGL(this.surface);
+        } catch (error: unknown) {
+            this.contextLost = true;
+            this._notifyContextRestoreFailed(error);
+            return;
+        }
+        if (!gl || (typeof gl.isContextLost === "function" && gl.isContextLost())) {
+            this.contextLost = true;
+            this._notifyContextRestoreFailed(new Error("WebGL context restoration returned an unavailable or lost context."));
+            return;
+        }
+        try {
+            this.setContext(gl);
+            this._initContextCapabilities(gl);
+            EgretWebGLProgram.clearCache();
+            WebGLRenderBuffer.clearPoolOnContextReset();
+            WebGLRenderer.clearResourcesOnContextReset();
+            TextAtlasRender.clearOnContextReset();
+            this._defaultEmptyTexture = null;
+            this.currentProgram = undefined;
+            this.activatedBuffer = null;
+            this.drawCmdManager?.clear();
+            this.vao?.clear();
+            this.bindIndices = false;
+
+            const vertexBuffer: WebGLBuffer | null = gl.createBuffer();
+            const indexBuffer: WebGLBuffer | null = gl.createBuffer();
+            if (!vertexBuffer || !indexBuffer) {
+                this.contextLost = true;
+                this._notifyContextRestoreFailed(new Error("WebGL context restoration failed to recreate vertex/index buffers."));
+                return;
+            }
+            this.vertexBuffer = vertexBuffer;
+            this.indexBuffer = indexBuffer;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+
+            this.contextLost = false;
+            for (let i: number = 0; i < this.$bufferStack.length; i++) {
+                const buffer: WebGLRenderBuffer = this.$bufferStack[i]!;
+                buffer.currentTexture = null;
+                const target: WebGLRenderTarget | null = buffer.rootRenderTarget;
+                if (target) {
+                    if (buffer.root) {
+                        target.gl = gl;
+                        target.glID = this.glID;
+                    } else {
+                        target.syncContext(gl, this.glID, this);
+                    }
+                }
+            }
+            if (typeof gl.bindFramebuffer === "function") {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            }
+            if (this.contextLost) {
+                this._notifyContextRestoreFailed(new Error("WebGL context lost while rebuilding buffered render targets."));
+                return;
+            }
+            this.resetTextureReloadFailures();
+            this.onResize();
+            this.setGlobalCompositeOperation("source-over");
+            if (this.currentBuffer && this.currentBuffer.rootRenderTarget) {
+                this.drawCmdManager.pushActivateBuffer(this.currentBuffer);
+            }
+            Egret_Sys.RenderHelper.$requestRenderingFlag = true;
+        } catch (error: unknown) {
+            this.contextLost = true;
+            this._notifyContextRestoreFailed(error);
+            return;
+        }
+        for (const listener of Array.from(this._lifecycleListeners)) {
+            if (this._lifecycleListeners.has(listener)) {
+                listener.onContextRestored?.();
+            }
+        }
     }
     public getWebGLContext(): void {
         const gl: WebGLRenderingContext = Egret_Sys.getContextWebGL(this.surface)!;
@@ -2947,23 +3643,38 @@ export class WebGLRenderContext {
         gl.activeTexture(gl.TEXTURE0);
     }
     public enableStencilTest(): void {
+        if (this.contextLost) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.context;
         gl.enable(gl.STENCIL_TEST);
     }
     public disableStencilTest(): void {
+        if (this.contextLost) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.context;
         gl.disable(gl.STENCIL_TEST);
     }
     public enableScissorTest(rect: RenderRectangle): void {
+        if (this.contextLost) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.context;
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(rect.x, rect.y, rect.width, rect.height);
     }
     public disableScissorTest(): void {
+        if (this.contextLost) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.context;
         gl.disable(gl.SCISSOR_TEST);
     }
     public getPixels(x: number, y: number, width: number, height: number, pixels: Uint8Array | Uint8ClampedArray): void {
+        if (this.contextLost) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.context;
         gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     }
@@ -2999,6 +3710,9 @@ export class WebGLRenderContext {
         }
     }
     public createCompressedTexture(data: Uint8Array, width: number, height: number, levels: number, internalFormat: number): Egret_Egret.EngineWebGLTexture | undefined {
+        if (this.contextLost) {
+            return;
+        }
         const checkSupported: boolean = this.checkCompressedTextureInternalFormat(this._supportedCompressedTextureInfo, internalFormat);
         if (!checkSupported) {
             this.$debugLogCompressedTextureNotSupported(this._supportedCompressedTextureInfo, internalFormat);
@@ -3011,6 +3725,9 @@ export class WebGLRenderContext {
             return;
         }
         texture[Egret_Egret.DefinitionHelper.glContext] = gl;
+        if (this.glID != null) {
+            texture[Egret_Egret.DefinitionHelper.glID] = this.glID;
+        }
         texture[Egret_Egret.DefinitionHelper.is_compressed_texture] = true;
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
@@ -3024,34 +3741,132 @@ export class WebGLRenderContext {
         return texture;
     }
     public updateTexture(texture: Egret_Egret.EngineWebGLTexture, bitmapData: TexImageSource): void {
+        if (this.contextLost) {
+            return;
+        }
         const gl: WebGLRenderingContext = this.context;
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmapData);
     }
     public get defaultEmptyTexture(): Egret_Egret.EngineWebGLTexture | undefined {
+        if (this.contextLost) {
+            return;
+        }
+        if (this._defaultEmptyTexture && !this.isTextureValid(this._defaultEmptyTexture)) {
+            this._defaultEmptyTexture = null;
+        }
         if (!this._defaultEmptyTexture) {
             const size: number = 16;
             const canvas: HTMLCanvasElement = Egret_Sys.createCanvas(size, size)!;
             const context: Egret_Sys.CanvasContext = Egret_Sys.getContext2d(canvas)!;
             context.fillStyle = "white";
             context.fillRect(0, 0, size, size);
-            this._defaultEmptyTexture = this.createTexture(canvas);
-            this._defaultEmptyTexture![Egret_Egret.DefinitionHelper.engine_default_empty_texture] = true;
+            const texture: Egret_Egret.EngineWebGLTexture | undefined = this.createTexture(canvas);
+            if (!texture) {
+                return;
+            }
+            this._defaultEmptyTexture = texture;
+            this._defaultEmptyTexture[Egret_Egret.DefinitionHelper.engine_default_empty_texture] = true;
         }
         return this._defaultEmptyTexture;
     }
+    private _loadBitmapSource(url: string): Promise<Egret_Egret.BitmapDataSource> {
+        if (this._bitmapSourceLoader) {
+            return this._bitmapSourceLoader(url);
+        }
+        return new Promise<Egret_Egret.BitmapDataSource>((resolve: (value: Egret_Egret.BitmapDataSource) => void, reject: (reason?: unknown) => void): void => {
+            const image: HTMLImageElement = new Image();
+            if (WebImageLoader.crossOrigin) {
+                image.crossOrigin = WebImageLoader.crossOrigin;
+            }
+            image.onload = (): void => {
+                image.onload = null;
+                image.onerror = null;
+                resolve(image);
+            };
+            image.onerror = (event: globalThis.Event | string): void => {
+                image.onload = null;
+                image.onerror = null;
+                reject(event instanceof Error ? event : new Error("Failed to reload texture source: " + url));
+            };
+            image.src = url;
+        });
+    }
+    private _scheduleBitmapDataReload(bitmapData: Egret_Egret.BitmapData): void {
+        const sourceUrl: string | null = bitmapData.$sourceUrl;
+        if (this._isDestroyed || bitmapData.$isDisposed || !sourceUrl || this._reloadingBitmapData.has(bitmapData)) {
+            return;
+        }
+        const failureState: { attempts: number; nextRetryAt: number } | undefined = this._reloadFailureState.get(bitmapData);
+        if (failureState) {
+            if (failureState.attempts > WebGLRenderContext._TEXTURE_RELOAD_BACKOFF_MS.length || Date.now() < failureState.nextRetryAt) {
+                return;
+            }
+        }
+        let loadPromise: Promise<Egret_Egret.BitmapDataSource>;
+        try {
+            loadPromise = Promise.resolve(this._loadBitmapSource(sourceUrl));
+        } catch (error: unknown) {
+            loadPromise = Promise.reject(error);
+        }
+        const reloadPromise: Promise<void> = loadPromise.then(
+            (source: Egret_Egret.BitmapDataSource): void => {
+                this._reloadingBitmapData.delete(bitmapData);
+                if (this._isDestroyed || bitmapData.$isDisposed) {
+                    if (source && source.src) {
+                        source.src = "";
+                    }
+                    return;
+                }
+                this._reloadFailureState.delete(bitmapData);
+                bitmapData.source = source;
+                bitmapData.webGLTexture = null;
+                Egret_Egret.BitmapData.$invalidate(bitmapData);
+                Egret_Sys.RenderHelper.$requestRenderingFlag = true;
+                this._notifyTextureReloaded();
+            },
+            (error: unknown): void => {
+                this._reloadingBitmapData.delete(bitmapData);
+                if (this._isDestroyed || bitmapData.$isDisposed) {
+                    this._reloadFailureState.delete(bitmapData);
+                    return;
+                }
+                const prevAttempts: number = this._reloadFailureState.get(bitmapData)?.attempts ?? 0;
+                const nextAttempts: number = prevAttempts + 1;
+                const backoffMs: number | undefined = WebGLRenderContext._TEXTURE_RELOAD_BACKOFF_MS[prevAttempts];
+                const nextRetryAt: number = backoffMs != null ? Date.now() + backoffMs : Number.POSITIVE_INFINITY;
+                this._reloadFailureState.set(bitmapData, {
+                    attempts    : nextAttempts,
+                    nextRetryAt : nextRetryAt,
+                });
+                console.warn("WebGLRenderContext failed to reload BitmapData source:", sourceUrl, error);
+            },
+        );
+        this._reloadingBitmapData.set(bitmapData, reloadPromise);
+    }
     public getWebGLTexture(bitmapData: Egret_Egret.BitmapData): Egret_Egret.EngineWebGLTexture | null | undefined {
+        if (this.contextLost) {
+            return null;
+        }
+        if (bitmapData.webGLTexture && !this.isTextureValid(bitmapData.webGLTexture)) {
+            bitmapData.webGLTexture = null;
+        }
         if (!bitmapData.webGLTexture) {
             if (bitmapData.format == "image" && !bitmapData.hasCompressed2d()) {
-                bitmapData.webGLTexture = this.createTexture(bitmapData.source as TexImageSource);
+                if (bitmapData.source) {
+                    bitmapData.webGLTexture = this.createTexture(bitmapData.source as TexImageSource);
+                } else if (bitmapData.$sourceUrl && !bitmapData.$isDisposed) {
+                    this._scheduleBitmapDataReload(bitmapData);
+                    return null;
+                }
             } else if (bitmapData.hasCompressed2d()) {
                 const compressedData: Egret_Egret.CompressedTextureData = bitmapData.getCompressed2dTextureData()!;
                 bitmapData.webGLTexture = this.createCompressedTexture(compressedData.byteArray, compressedData.width, compressedData.height, compressedData.level, compressedData.glInternalFormat);
                 const etcAlphaMask: Egret_Egret.BitmapData | null = bitmapData.etcAlphaMask;
-                if (etcAlphaMask) {
+                if (etcAlphaMask && bitmapData.webGLTexture) {
                     const maskTexture: Egret_Egret.EngineWebGLTexture | null | undefined = this.getWebGLTexture(etcAlphaMask);
                     if (maskTexture) {
- bitmapData.webGLTexture![Egret_Egret.DefinitionHelper.etc_alpha_mask] = maskTexture;
+                        bitmapData.webGLTexture[Egret_Egret.DefinitionHelper.etc_alpha_mask] = maskTexture;
                     }
                 }
             }
@@ -3096,6 +3911,9 @@ export class WebGLRenderContext {
         }
     }
     public setGlobalCompositeOperation(value: string): void {
+        if (this.contextLost) {
+            return;
+        }
         this.drawCmdManager.pushSetBlend(value);
     }
     public drawImage(image: Egret_Egret.BitmapData | WebGLRenderTarget | HTMLCanvasElement | null, sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number,
@@ -3110,12 +3928,15 @@ export class WebGLRenderContext {
         const renderImage: RenderImage = image as RenderImage;
         if (renderImage.texture || (renderImage.source && renderImage.source.texture)) {
             texture = renderImage.texture || renderImage.source!.texture;
+            if (!this.isTextureValid(texture)) {
+                return;
+            }
             buffer.saveTransform();
             offsetX = buffer.$offsetX;
             offsetY = buffer.$offsetY;
             buffer.useOffset();
             buffer.transform(1, 0, 0, -1, 0, destHeight + destY * 2);
-        } else if (!renderImage.source && !renderImage.webGLTexture) {
+        } else if (!renderImage.source && !renderImage.webGLTexture && !(image as Egret_Egret.BitmapData).$sourceUrl) {
             return;
         } else {
             texture = this.getWebGLTexture(image as Egret_Egret.BitmapData);
@@ -3143,12 +3964,15 @@ export class WebGLRenderContext {
         const renderImage: RenderImage = image;
         if (renderImage.texture || (renderImage.source && renderImage.source.texture)) {
             texture = renderImage.texture || renderImage.source!.texture;
+            if (!this.isTextureValid(texture)) {
+                return;
+            }
             buffer.saveTransform();
             offsetX = buffer.$offsetX;
             offsetY = buffer.$offsetY;
             buffer.useOffset();
             buffer.transform(1, 0, 0, -1, 0, destHeight + destY * 2);
-        } else if (!renderImage.source && !renderImage.webGLTexture) {
+        } else if (!renderImage.source && !renderImage.webGLTexture && !(image as Egret_Egret.BitmapData).$sourceUrl) {
             return;
         } else {
             texture = this.getWebGLTexture(image as Egret_Egret.BitmapData);
@@ -3167,7 +3991,7 @@ export class WebGLRenderContext {
         destX: number, destY: number, destWidth: number, destHeight: number, textureWidth: number, textureHeight: number,
         meshUVs?: MeshArray | null, meshVertices?: MeshArray | null, meshIndices?: MeshArray | null, _bounds?: RenderRectangle, rotated?: boolean, smoothing?: boolean): void {
         const buffer: WebGLRenderBuffer = this.currentBuffer;
-        if (this.contextLost || !texture || !buffer) {
+        if (this.contextLost || !buffer || !this.isTextureValid(texture)) {
             return;
         }
         if (meshVertices && meshIndices) {
@@ -3232,14 +4056,23 @@ export class WebGLRenderContext {
         this.vao.cacheArrays(buffer, 0, 0, mask.width, mask.height, mask.x, mask.y, mask.width, mask.height, mask.width, mask.height);
     }
     public clear(): void {
+        if (this.contextLost) {
+            return;
+        }
         this.drawCmdManager.pushClearColor();
     }
     public enableScissor(x: number, y: number, width: number, height: number): void {
+        if (this.contextLost) {
+            return;
+        }
         const buffer: WebGLRenderBuffer = this.currentBuffer;
         this.drawCmdManager.pushEnableScissor(x, y, width, height);
         buffer.$hasScissor = true;
     }
     public disableScissor(): void {
+        if (this.contextLost) {
+            return;
+        }
         const buffer: WebGLRenderBuffer = this.currentBuffer;
         this.drawCmdManager.pushDisableScissor();
         buffer.$hasScissor = false;
@@ -3251,6 +4084,8 @@ export class WebGLRenderContext {
         this.uploadVerticesArray(this.vao.getVertices());
         if (this.vao.isMesh()) {
             this.uploadIndicesArray(this.vao.getMeshIndices());
+        } else if (!this.bindIndices) {
+            this.uploadIndicesArray(this.vao.getIndices());
         }
         const length: number = this.drawCmdManager.drawDataLen;
         let offset: number = 0;
@@ -3581,6 +4416,7 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
         super();
         this.context = WebGLRenderContext.getInstance(width, height);
         this.rootRenderTarget = new WebGLRenderTarget(this.context.context, 3, 3);
+        this.rootRenderTarget.glID = this.context.glID;
         if (width && height) {
             this.resize(width, height);
         }
@@ -3592,9 +4428,9 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
         } else {
             const lastBuffer: WebGLRenderBuffer | null = this.context.activatedBuffer;
             if (lastBuffer) {
- lastBuffer.rootRenderTarget!.activate();
+                lastBuffer.rootRenderTarget!.activate();
             }
-            this.rootRenderTarget.initFrameBuffer();
+            this.rootRenderTarget.initFrameBuffer(this.context);
             this.surface = this.rootRenderTarget;
         }
     }
@@ -3647,8 +4483,15 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
     public resize(width: number, height: number, useMaxSize?: boolean): void {
         width = width || 1;
         height = height || 1;
-        this.context.pushBuffer(this);
         const target: WebGLRenderTarget = this.rootRenderTarget!;
+        if (this.context.contextLost) {
+            target._resize(width, height);
+            if (this.root) {
+                this.context.resize(width, height, useMaxSize);
+            }
+            return;
+        }
+        this.context.pushBuffer(this);
         if (width != target.width || height != target.height) {
             this.context.drawCmdManager.pushResize(this, width, height);
             target.width = width;
@@ -3661,6 +4504,9 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
         this.context.popBuffer();
     }
     public getPixels(x: number, y: number, width: number = 1, height: number = 1): Uint8Array {
+        if (this.context.contextLost) {
+            return new Uint8Array(4 * width * height);
+        }
         const pixels: Uint8Array = new Uint8Array(4 * width * height);
         {
             const target: WebGLRenderTarget = this.rootRenderTarget!;
@@ -3695,6 +4541,9 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
         this.$drawCalls = 0;
     }
     public drawFrameBufferToSurface(sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number, destX: number, destY: number, destWidth: number, destHeight: number, clear: boolean = false): void {
+        if (this.context.contextLost) {
+            return;
+        }
         const target: WebGLRenderTarget = this.rootRenderTarget!;
         target.useFrameBuffer = false;
         target.activate();
@@ -3714,6 +4563,9 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
         this.restoreScissor();
     }
     public drawSurfaceToFrameBuffer(sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number, destX: number, destY: number, destWidth: number, destHeight: number, clear: boolean = false): void {
+        if (this.context.contextLost) {
+            return;
+        }
         const target: WebGLRenderTarget = this.rootRenderTarget!;
         target.useFrameBuffer = true;
         target.activate();
@@ -3733,6 +4585,9 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
         this.restoreScissor();
     }
     public clear(): void {
+        if (this.context.contextLost) {
+            return;
+        }
         this.context.pushBuffer(this);
         this.context.clear();
         this.context.popBuffer();
@@ -3790,6 +4645,9 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
     public static release(buffer: WebGLRenderBuffer): void {
         WebGLRenderBuffer.bufferPool.push(buffer);
     }
+    public static clearPoolOnContextReset(): void {
+        WebGLRenderBuffer.bufferPool.length = 0;
+    }
     public static shrinkBufferPool(): void {
         while (WebGLRenderBuffer.bufferPool.length > 6) {
             WebGLRenderBuffer.bufferPool.pop()!.rootRenderTarget?.dispose();
@@ -3809,6 +4667,7 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
     private static readonly defaultCompositeOp: GlobalCompositeOperation = "source-over";
     private static readonly blendModes: GlobalCompositeOperation[] = ["source-over", "lighter", "destination-out"];
     private static readonly rendererBufferPool: WebGLRenderBuffer[] = [];
+    private static readonly _instances: Set<WeakRef<WebGLRenderer>> = new Set();
     public static readonly property_drawLabel = "DrawLabel";
 
     public wxiOS10: boolean = false;
@@ -3816,12 +4675,43 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
     public declare canvasRenderer: Egret_Egret.CanvasRenderer | undefined;
     public declare canvasRenderBuffer: CanvasRenderBuffer | undefined;
     private hitTestTexture: Egret_Egret.EngineWebGLTexture | null | undefined = null;
+    public constructor() {
+        WebGLRenderer._instances.add(new WeakRef(this));
+    }
+    public static clearResourcesOnContextReset(): void {
+        WebGLRenderer.rendererBufferPool.length = 0;
+        for (const ref of Array.from(WebGLRenderer._instances)) {
+            const instance: WebGLRenderer | undefined = ref.deref();
+            if (!instance) {
+                WebGLRenderer._instances.delete(ref);
+                continue;
+            }
+            instance.hitTestTexture = null;
+        }
+    }
+    private _isTextureValid(context: WebGLRenderContext, texture: Egret_Egret.EngineWebGLTexture | null | undefined): boolean {
+        if (!texture) {
+            return false;
+        }
+        if (texture.isCanvas) {
+            return true;
+        }
+        if (typeof context.isTextureValid === "function") {
+            return context.isTextureValid(texture);
+        }
+        return !context.contextLost;
+    }
     public render(displayObject: Egret_Egret.DisplayObject, buffer: Egret_Sys.RenderBuffer, matrix: Egret_Egret.Matrix, _forRenderTexture?: boolean): number {
         void _forRenderTexture;
 
-        this.nestLevel++;
         const webglBuffer: WebGLRenderBuffer = buffer as WebGLRenderBuffer;
         const context: WebGLRenderContext = webglBuffer.context;
+        if (context.contextLost) {
+            context.drawCmdManager?.clear();
+            context.vao?.clear();
+            return 0;
+        }
+        this.nestLevel++;
         context.pushBuffer(webglBuffer);
         webglBuffer.transform(matrix.a, matrix.b, matrix.c, matrix.d, 0, 0);
         this.drawDisplayObject(displayObject, webglBuffer, matrix.tx, matrix.ty, true);
@@ -3854,8 +4744,18 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         let node: Egret_Sys.RenderNode | null;
         const displayList: Egret_Sys.DisplayList | null = displayObject.$displayList;
         if (displayList && !isStage) {
-            if (displayObject.$cacheDirty || displayObject.$renderDirty || displayList.$canvasScaleX != Egret_Sys.DisplayList.$canvasScaleX || displayList.$canvasScaleY != Egret_Sys.DisplayList.$canvasScaleY) {
+            const displayBuffer: WebGLRenderBuffer | null = displayList.renderBuffer as WebGLRenderBuffer | null;
+            const target: WebGLRenderTarget | null | undefined = displayBuffer?.rootRenderTarget;
+            let needsCacheRedraw: boolean = false;
+            if (target instanceof WebGLRenderTarget && buffer.context.glID != null && (target.glID !== buffer.context.glID || target.$needsContentRedraw)) {
+                target.syncContext(buffer.context.context, buffer.context.glID, buffer.context);
+                needsCacheRedraw = true;
+            }
+            if (needsCacheRedraw || displayObject.$cacheDirty || displayObject.$renderDirty || displayList.$canvasScaleX != Egret_Sys.DisplayList.$canvasScaleX || displayList.$canvasScaleY != Egret_Sys.DisplayList.$canvasScaleY) {
                 drawCalls += displayList.drawToSurface();
+                if (target instanceof WebGLRenderTarget) {
+                    target.$needsContentRedraw = false;
+                }
             }
             node = displayList.$renderNode;
         } else {
@@ -4196,6 +5096,9 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
     }
     public drawNodeToBuffer(node: Egret_Sys.RenderNode, buffer: Egret_Sys.RenderBuffer, matrix: Egret_Egret.Matrix, forHitTest?: boolean): void {
         const webglBuffer: WebGLRenderBuffer = buffer as WebGLRenderBuffer;
+        if (webglBuffer.context.contextLost) {
+            return;
+        }
         webglBuffer.context.pushBuffer(webglBuffer);
         webglBuffer.setTransform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty);
         this.renderNode(node, webglBuffer, 0, 0, forHitTest);
@@ -4204,6 +5107,9 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         webglBuffer.context.popBuffer();
     }
     public drawDisplayToBuffer(displayObject: Egret_Egret.DisplayObject, buffer: WebGLRenderBuffer, matrix?: Egret_Egret.Matrix): number {
+        if (buffer.context.contextLost) {
+            return 0;
+        }
         buffer.context.pushBuffer(buffer);
         if (matrix) {
             buffer.setTransform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty);
@@ -4368,6 +5274,9 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         }
     }
     public ___renderText____(node: Egret_Sys.TextNode, buffer: WebGLRenderBuffer): void {
+        if (buffer.context.contextLost) {
+            return;
+        }
         const width: number = node.width - node.x;
         const height: number = node.height - node.y;
         if (width <= 0 || height <= 0 || !width || !height || node.drawData.length === 0) {
@@ -4392,6 +5301,22 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         }
         if (x || y) {
             buffer.transform(1, 0, 0, 1, x / canvasScaleX, y / canvasScaleY);
+        }
+        const existingDrawCommands: DrawLabel[] | undefined = node[WebGLRenderer.property_drawLabel];
+        if (existingDrawCommands && !node.dirtyRender) {
+            for (let i: number = 0; i < existingDrawCommands.length; ++i) {
+                const textBlocks: TextBlock[] = existingDrawCommands[i]!.textBlocks;
+                for (let j: number = 0; j < textBlocks.length; ++j) {
+                    const page: Page | null = textBlocks[j]!.line!.page;
+                    if (!page || !this._isTextureValid(buffer.context, page.webGLTexture)) {
+                        node.dirtyRender = true;
+                        break;
+                    }
+                }
+                if (node.dirtyRender) {
+                    break;
+                }
+            }
         }
         if (node.dirtyRender) {
             TextAtlasRender.analysisTextNodeAndFlushDrawLabel(node);
@@ -4426,6 +5351,9 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         node.dirtyRender = false;
     }
     public renderText(node: Egret_Sys.TextNode, buffer: WebGLRenderBuffer): void {
+        if (buffer.context.contextLost) {
+            return;
+        }
         let width: number = node.width - node.x;
         let height: number = node.height - node.y;
         if (width <= 0 || height <= 0 || !width || !height || node.drawData.length == 0) {
@@ -4448,6 +5376,9 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
             node.$canvasScaleX = canvasScaleX;
             node.$canvasScaleY = canvasScaleY;
             node.dirtyRender = true;
+        }
+        if (node.$texture && !this._isTextureValid(buffer.context, node.$texture)) {
+            node.$texture = null;
         }
         const needRender: boolean = node.dirtyRender || !node.$texture;
         if (needRender) {
@@ -4489,7 +5420,7 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
             }
             node.$textureWidth = surface.width;
             node.$textureHeight = surface.height;
-            node.dirtyRender = false;
+            node.dirtyRender = !node.$texture;
         }
         if (!node.$texture) {
             return;
@@ -4505,6 +5436,9 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         }
     }
     public renderGraphics(node: Egret_Sys.GraphicsNode, buffer: WebGLRenderBuffer, forHitTest?: boolean): void {
+        if (buffer.context.contextLost) {
+            return;
+        }
         let width: number = node.width;
         let height: number = node.height;
         if (width <= 0 || height <= 0 || !width || !height || node.drawData.length == 0) {
@@ -4528,6 +5462,13 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         canvasScaleY *= height2 / height;
         width = width2;
         height = height2;
+        if (forHitTest) {
+            if (this.hitTestTexture && !this._isTextureValid(buffer.context, this.hitTestTexture)) {
+                this.hitTestTexture = null;
+            }
+        } else if (node.$texture && !this._isTextureValid(buffer.context, node.$texture)) {
+            node.$texture = null;
+        }
         const needRender: boolean = Boolean(forHitTest) || node.dirtyRender || !node.$texture;
         let texture: Egret_Egret.EngineWebGLTexture | null | undefined = forHitTest ? null : node.$texture;
         let textureWidth: number = node.$textureWidth;
@@ -4587,7 +5528,7 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
                 texture = node.$texture;
                 textureWidth = node.$textureWidth = surface.width;
                 textureHeight = node.$textureHeight = surface.height;
-                node.dirtyRender = false;
+                node.dirtyRender = !node.$texture;
             }
         }
         if (!texture) {
@@ -5055,6 +5996,16 @@ export class TextAtlasRender extends Egret_Egret.HashObject {
         this.webglRenderContext = webglRenderContext;
         this.book = new Book(maxSize, border);
     }
+    public static clearOnContextReset(): void {
+        const instance: TextAtlasRender | null = TextAtlasRender.__textAtlasRender__;
+        if (!instance) {
+            return;
+        }
+        instance.textBlockMap = {};
+        instance.textAtlasTextureCache.length = 0;
+        instance.book = new Book(512, 1);
+        TextAtlasRender.__textAtlasRender__ = null;
+    }
     public static analysisTextNodeAndFlushDrawLabel(textNode: Egret_Sys.TextNode | null | undefined): void {
         if (!textNode) {
             return;
@@ -5091,6 +6042,9 @@ export class TextAtlasRender extends Egret_Egret.HashObject {
         }
     }
     public convertLabelStringToTextAtlas(labelstring: string, styleKey: StyleInfo, resultAsRenderTextBlocks: TextBlock[]): void {
+        if (this.webglRenderContext.contextLost) {
+            return;
+        }
         const canvas: HTMLCanvasElement = this.canvas;
         const charImageRender: CharImageRender = this.charImageRender;
         const textBlockMap: Record<number, TextBlock> = this.textBlockMap;
@@ -5112,6 +6066,9 @@ export class TextAtlasRender extends Egret_Egret.HashObject {
             const page: Page = txtBlock.page!;
             if (!page.webGLTexture) {
                 page.webGLTexture = this.createTextTextureAtlas(page.pageWidth, page.pageHeight, false);
+            }
+            if (!page.webGLTexture) {
+                continue;
             }
             const gl: WebGLRenderingContext = this.webglRenderContext.context;
             page.webGLTexture![Egret_Egret.DefinitionHelper.glContext] = gl;
@@ -5219,6 +6176,9 @@ export class EgretWebGLProgram {
             this.programCache[key] = new EgretWebGLProgram(gl, vertSource, fragSource);
         }
         return this.programCache[key]!;
+    }
+    public static clearCache(): void {
+        this.programCache = {};
     }
     public static deleteProgram(_gl: WebGLRenderingContext, _vertSource: string, _fragSource: string, _key: string): void {
         void _gl;

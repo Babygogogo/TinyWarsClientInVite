@@ -44,8 +44,31 @@ const runtime = (async () => {
   let selfUserId = 2000101
   const sentMessages = []
   const registeredListeners = new Map()
+  const rpcResponders = new Map()
   const notifyListeners = []
   const dispatched = []
+
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+  function createSetterRecorder() {
+    const data = {}
+    const proxy = new Proxy(data, {
+      get(target, prop) {
+        if (typeof prop === 'string' && prop.startsWith('set') && prop.length > 3) {
+          const field = prop[3].toLowerCase() + prop.slice(4)
+          return value => { target[field] = value }
+        }
+        return target[prop]
+      },
+    })
+    return { data, proxy }
+  }
   const storedUserSaves = new Map()
   const openedPanels = []
   const closedPanels = []
@@ -97,7 +120,6 @@ const runtime = (async () => {
     Helpers_GameFlow: {
       gotoRlwCampPanel: () => flowEvents.push('gotoRlwCampPanel'),
       gotoRlwCampaignListPanel: () => flowEvents.push('gotoRlwCampaignListPanel'),
-      unloadAllWarsAndOpenCommonPanels: () => flowEvents.push('unloadAllWarsAndOpenCommonPanels'),
     },
     GamePanels_Dict: {
       getDict: () => panelDict,
@@ -137,6 +159,7 @@ const runtime = (async () => {
       StoreRlwMapRawData: {
         getData: async () => null,
         setData: async () => {},
+        setDataBatch: async () => {},
         getAllDataDictForKey1: async () => new Map(),
       },
       StoreRlwUserSave: {
@@ -148,32 +171,76 @@ const runtime = (async () => {
       },
     },
     Networks_Manager: {
-      addListeners(list) {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mergeRpcRequestOptions: (defaults, overrides) => overrides == null
+        ? defaults
+        : {
+          timeoutMs: overrides.timeoutMs !== undefined ? overrides.timeoutMs : defaults.timeoutMs,
+          silentErrorToast: overrides.silentErrorToast !== undefined ? overrides.silentErrorToast : defaults.silentErrorToast,
+          signal: overrides.signal !== undefined ? overrides.signal : defaults.signal,
+        },
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+      addPushListeners(list) {
         for (const item of list) {
           registeredListeners.set(item.msgCode, item.callback)
         }
+        return () => {
+          for (const item of list) {
+            if (registeredListeners.get(item.msgCode) === item.callback) {
+              registeredListeners.delete(item.msgCode)
+            }
+          }
+        }
       },
-      send(msg) {
-        sentMessages.push(msg)
-        if (msg.MsgRlwGetUserSaveTimestamps != null) {
-          queueMicrotask(() => {
-            const wsTs = serverWorldSaveForPoll?.getTimestamp() ?? 0
-            const warTs = serverWarSaveForPoll?.getTimestamp() ?? 0
-            registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveTimestamps)?.({
+      removePushListeners(list) {
+        for (const item of list) {
+          if (registeredListeners.get(item.msgCode) === item.callback) {
+            registeredListeners.delete(item.msgCode)
+          }
+        }
+      },
+      async request(msgName, buildC, options) {
+        let c
+        if (typeof buildC === 'function') {
+          const rec = createSetterRecorder()
+          buildC(rec.proxy)
+          c = rec.data
+        } else {
+          c = buildC
+        }
+        sentMessages.push({ [msgName]: { c }, msgName, c, options })
+        const custom = rpcResponders.get(msgName)
+        if (custom) {
+          return await custom(c, options)
+        }
+        if (msgName === 'MsgRlwGetUserSaveTimestamps') {
+          const wsTs = serverWorldSaveForPoll?.getTimestamp() ?? 0
+          const warTs = serverWarSaveForPoll?.getTimestamp() ?? 0
+          return {
+            ok: true,
+            data: {
               getErrorCode: () => 0,
               getWorldSaveTimestamp: () => wsTs,
               getWarSaveTimestamp: () => warTs,
-            })
-          })
-        } else if (msg.MsgRlwGetUserSaveFullData != null) {
-          queueMicrotask(() => {
-            registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveFullData)?.({
+            },
+          }
+        }
+        if (msgName === 'MsgRlwGetUserSaveFullData') {
+          return {
+            ok: true,
+            data: {
               getErrorCode: () => 0,
               getWorldSave: () => serverWorldSaveForPoll,
               getWarSave: () => serverWarSaveForPoll,
-            })
-          })
+            },
+          }
         }
+        return { ok: false, reason: 'disconnected' }
       },
     },
     Notifications_Dispatcher: {
@@ -197,6 +264,10 @@ const runtime = (async () => {
     ['Utils_ServerErrorCode', 'utils/ServerErrorCode'],
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['AuxiliaryTypes_ChunkSync', 'auxiliaryTypes/ChunkSync'],
     ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
     ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
@@ -234,6 +305,7 @@ const runtime = (async () => {
     proto,
     sentMessages,
     registeredListeners,
+    rpcResponders,
     dispatched,
     storedUserSaves,
     openedPanels,
@@ -251,6 +323,11 @@ const runtime = (async () => {
       closedPanels.length = 0
       runningPanels.clear()
       flowEvents.length = 0
+      internal.UiBridges_AppUiBridge.clearPendingDialogs({
+        preserveLoginReset: false,
+        clearActive: true,
+        settleDropped: false,
+      })
     },
   }
 })()
@@ -302,6 +379,7 @@ test('Reconnect recovery restores PendingLevelClear after disconnect during vali
   })
   setServerSaveForPoll(wsWithPending, null)
 
+  provider.acquireValidationBlock()
   await provider.recoverOnReconnect()
 
   assert.equal(provider.getIsAwaitingValidation(), false)
@@ -331,6 +409,7 @@ test('Reconnect recovery unblocks CommonBlockPanel if offline validation failed'
   setServerSaveForPoll(wsInWar, null)
 
   provider.setIsAwaitingValidation(true)
+  provider.acquireValidationBlock()
   await provider.recoverOnReconnect()
 
   assert.equal(provider.getIsAwaitingValidation(), false)
@@ -356,6 +435,7 @@ test('Map update/disable error codes (SaveWar/Submit/Validated) show A1036 guida
   assert.ok(flowEvents.includes('gotoRlwCampPanel'))
 
   // 2. MsgRlwSubmitLevelClearFailed with NmhRlw_0024
+  provider.acquireValidationBlock()
   resetEvents()
   provider.setIsAwaitingValidation(true)
   internal.Notifications_Dispatcher.dispatch('MsgRlwSubmitLevelClearFailed', {
@@ -367,6 +447,7 @@ test('Map update/disable error codes (SaveWar/Submit/Validated) show A1036 guida
   assert.equal(openedPanels[0].data.getContent(), 'A1036')
 
   // 3. MsgRlwLevelClearValidatedFailed with RlwValidator_0022
+  provider.acquireValidationBlock()
   resetEvents()
   provider.setIsAwaitingValidation(true)
   internal.Notifications_Dispatcher.dispatch('MsgRlwLevelClearValidatedFailed', {
@@ -424,7 +505,7 @@ test('RlwCampPanel uses 1-based levelId > 0 and AppCore triggers reconnect recov
 })
 
 test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summary panel exactly once even when RlwCampPanel is open', async () => {
-  const { internal, proto, registeredListeners, openedPanels, closedPanels, runningPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
+  const { internal, proto, rpcResponders, openedPanels, closedPanels, runningPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
   const provider = internal.RogueLike_Mains_Provider
 
   const msgLoader = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts', import.meta.url)))
@@ -616,13 +697,15 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       currentLevelId: 2,
       postBattleTalentOfferArray: [101, 102, 103],
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
-      MsgRlwConfirmLevelClearS.fromJson({
+    rpcResponders.set('MsgRlwConfirmLevelClear', () => ({
+      ok: true,
+      data: MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsReward.toJson(),
         isLeaderboardEligible: true,
       }),
-    )
+    }))
+    await internal.RogueLike_Mains_Gateway.reqRlwConfirmLevelClear()
     await new Promise(resolve => setTimeout(resolve, 0))
 
     assert.equal(
@@ -635,15 +718,11 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       1,
       'gotoRlwCampPanel must be called exactly once after confirming level clear',
     )
-    assert.equal(
-      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
-      0,
-      'unloadAllWarsAndOpenCommonPanels must not be called for PostBattleReward',
-    )
     assert.ok(closedPanels.includes('RlwPostBattleConfirmPanel'))
     assert.equal(campPanel._getIsOpened(), true, 'RlwCampPanel must remain open during PostBattleReward')
 
-    // Verify Esc is intercepted by RlwTalentRewardPanel and blocked by RlwCampPanel while RlwTalentRewardPanel is open
+    // Verify RlwCampPanel no longer registers its own Escape handler and RlwTalentRewardPanel intercepts Esc
+    assert.equal(campPanel._escapeCallback, undefined, 'RlwCampPanel must not register a duplicate Esc handler')
     const RlwTalentRewardPanelMod = loadPanel('rogueLike/views/RlwTalentRewardPanel')
     const rewardPanel = new RlwTalentRewardPanelMod.Panel()
     rewardPanel.setPanelConfig('RlwTalentRewardPanel')
@@ -656,10 +735,6 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     rewardPanel._escapeCallback()
     assert.equal(closedPanels.length, 0, 'RlwTalentRewardPanel Esc handler must not close the panel')
     assert.equal(flowEvents.length, 0, 'RlwTalentRewardPanel Esc handler must not navigate away')
-
-    runningPanels.add('RlwTalentRewardPanel')
-    campPanel._escapeCallback()
-    assert.equal(flowEvents.length, 0, 'RlwCampPanel Esc handler must not navigate away while RlwTalentRewardPanel is open')
 
     await campPanel.close()
 
@@ -683,13 +758,15 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       lockedCoEnergyTypeId: 1,
       currentLevelId: 2,
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
-      MsgRlwConfirmLevelClearS.fromJson({
+    rpcResponders.set('MsgRlwConfirmLevelClear', () => ({
+      ok: true,
+      data: MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsCompleted.toJson(),
         isLeaderboardEligible: false,
       }),
-    )
+    }))
+    await internal.RogueLike_Mains_Gateway.reqRlwConfirmLevelClear()
     await new Promise(resolve => setTimeout(resolve, 0))
 
     const summaryOpens = openedPanels.filter(p => p.panel === 'RlwRunSummaryPanel')
@@ -699,11 +776,6 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       flowEvents.filter(e => e === 'gotoRlwCampaignListPanel').length,
       1,
       'gotoRlwCampaignListPanel must be called once so RlwCampaignListPanel stays beneath RlwRunSummaryPanel',
-    )
-    assert.equal(
-      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
-      0,
-      'Completed flow must route through gotoRlwCampaignListPanel rather than calling unloadAllWarsAndOpenCommonPanels directly',
     )
 
     await campPanel.close()
@@ -743,8 +815,13 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
   const campCaseMatch = sceneSyncSrc.match(/case "RlwCamp": \{[\s\S]*?\}/)
   assert.ok(campCaseMatch, 'case "RlwCamp" must exist in LegacyScenePanelSync.ts')
   assert.ok(
-    campCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampPanel])'),
-    'LegacyScenePanelSync must keep RlwCampPanel as exception when closing panels',
+    campCaseMatch[0].includes('_syncLobbyCommonChromeScene(dict.RlwCampPanel, void 0)'),
+    'LegacyScenePanelSync must sync RlwCampPanel via _syncLobbyCommonChromeScene',
+  )
+  assert.ok(
+    sceneSyncSrc.includes('function _syncLobbyCommonChromeScene<T>')
+      && /dict\.LobbyTopRightPanel,\r?\n\s*targetPanel,/.test(sceneSyncSrc),
+    '_syncLobbyCommonChromeScene must keep targetPanel in closeAllPanelsExcept',
   )
 
   assert.ok(
@@ -752,8 +829,9 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
     'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
   )
   assert.ok(
-    gameFlowSrc.includes('AppSessions_NavigationStore.resetRoute(route, { force : true })'),
-    '_enterLobbySubScene must route through AppSessions_NavigationStore.resetRoute',
+    gameFlowSrc.includes('AppSessions_NavigationStore.resetStack(')
+      && gameFlowSrc.includes('AppSessions_NavigationStore.buildCanonicalStack(route)'),
+    '_enterLobbySubScene must route through AppSessions_NavigationStore.resetStack(buildCanonicalStack(route))',
   )
   assert.ok(
     gameFlowSrc.includes('AppSessions_ActiveWarStore.clearActiveWar()'),
@@ -776,8 +854,8 @@ test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles E
   const campaignListCaseMatch = sceneSyncSrc.match(/case "RlwCampaignList": \{[\s\S]*?\}/)
   assert.ok(campaignListCaseMatch, 'case "RlwCampaignList" must exist in LegacyScenePanelSync.ts')
   assert.ok(
-    campaignListCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampaignListPanel])'),
-    'LegacyScenePanelSync must keep RlwCampaignListPanel as exception when closing panels',
+    campaignListCaseMatch[0].includes('_syncLobbyCommonChromeScene(dict.RlwCampaignListPanel, void 0)'),
+    'LegacyScenePanelSync must sync RlwCampaignListPanel via _syncLobbyCommonChromeScene',
   )
 
   const onReviewMatch = campaignListSrc.match(/private _onTouchedBtnReview\(\): void \{[\s\S]*?\n    \}/)
@@ -2016,8 +2094,8 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     assert.equal(openedPanels.at(-1).panel, 'CommonInputIntegerPanel')
     openedPanels.at(-1).data.callback(500)
     assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignId, 1)
-    assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialGold, 500)
-    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [10, 20, 30])
+    assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.getInitialGold(), 500)
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.getInitialShopRarityWeightMultipliers()), [10, 20, 30])
 
     // Edit multipliers: invalid text shows A0098 without sending, empty resets to []
     await cfgPanel._onTouchedModifyInitialShopRarityMultipliers()
@@ -2031,7 +2109,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
 
     inputCfg.callback('   ', () => { closedInput = true })
     assert.equal(closedInput, true)
-    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [])
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.getInitialShopRarityWeightMultipliers()), [])
   } finally {
     provider.getCampaignInfo = origGetCampaignInfo
     internal.Ui_Components_UiPanel = origUiPanel
