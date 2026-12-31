@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4h**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `langTextGenerator` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** 三份 Barrel `internal*.ts` 改动 / **零** `package.json`、`tsconfig.json`、`eslint.config.ts`、`vite.config.ts`、`GamePanels_Manager.ts`、根 `README.md` 改动 / **零** Legacy 业务面板改动，仅含 `CommonErrorPanel.ts` 约 10 行的结算闩锁 bugfix）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**设计文档已落盘 / 待实施（Phase 1–4 尚未执行）**。
+> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（`TinyWarsClientInVite` `refactor_for_ui_2`：`815ba45a` + `be48bb06` + `3fe96c0d` + `54623e41` + 本次 Phase 4 验收回写；`TinyWarsGameServerCs` `refactor_for_ui`：`be3931e1` 零改动；`TinyWarsExternals` `refactor_for_ui`：`4ec80997e` 零改动；详见 §8）。
 >
 > **前置基线**（三仓工作区均干净）：
 > - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`2f341187`
@@ -601,16 +601,43 @@ protected _batchNotify<T>(fn: () => T): T {
 
 ---
 
-## 8. Phase 4 验收记录模板（待实施会话回填）
+## 8. Phase 4 验收结果记录（2026-12-31）
 
-> 实施完成并执行全部验证后，在本节回填实际命令输出、提交哈希与日期。
+- [x] 三仓 `git status --short` 核验：`TinyWarsClientInVite` 仅含本单授权文件；`TinyWarsGameServerCs` 与 `TinyWarsExternals` 零改动。
+- [x] `npx eslint`（变动 15 个 `src/` 文件）：0 新增 error（13 个文件 `0` error / `0` warning；2 个文件仅含基线既有 error）。
+- [x] `npm run check`（`tsc --noEmit`）：通过（exit `0`）。
+- [x] `npm run testEgretCircleRef`：通过（`7 / 7`）。
+- [x] 定向测试矩阵（§7.2 全部扩展 + 新增 + 既有不变量回归，共 19 个文件）：通过（`259 / 259`）。
+- [x] 全量 `npm test`：通过（`1179 / 1179`）。
+- [x] `npm run build`：通过（`3237` modules，`7.78s`，零 sourcemap 警告）且 `dist/` 与 4 份 V3 hidden `.js.map` 核验通过。
+- [x] 既有不变量复核：`DomainReadModelRegistry = 84`、`KnownPanelOpenDataMap = 134`、Push = `23` 个调用文件（`24` 含 `Manager.ts` 定义）/ `97` 条唯一消息、`CommonBlockPanel` 白名单 = `8`、`Dict.ts` 活跃 `Scene` 面板 = `40`、`LegacyUiShell.ts` AST 边界不变（零 `Stages_BoardRuntime` / 零 `Ui_Utils_UiSizerHelpers`）。
+- [x] `chrome-devtools-local` MCP 真机 E2E（§7.4 场景 1–4，`vite preview` + `vite dev` 联调本地 `Twgs.MainServer`）：通过。
 
-- [ ] 三仓 `git status --short` 核验：`TinyWarsClientInVite` 仅含本单授权文件；`TinyWarsGameServerCs` 与 `TinyWarsExternals` 零改动。
-- [ ] `npx eslint`（变动文件）：0 新增 error。
-- [ ] `npm run check`（`tsc --noEmit`）：通过。
-- [ ] `npm run testEgretCircleRef`：通过。
-- [ ] 定向测试矩阵（§7.2 全部扩展 + 新增测试）：通过。
-- [ ] 全量 `npm test`：通过。
-- [ ] `npm run build`：通过。
-- [ ] 既有不变量复核：`DomainReadModelRegistry = 84`、`KnownPanelOpenDataMap = 134`、Push = `23 文件 / 97 唯一消息`、`CommonBlockPanel` 白名单 = `8`、`Dict.ts` 活跃 `Scene` 面板 = `40`、`LegacyUiShell` AST 边界不变。
-- [ ] `chrome-devtools-local` MCP 真机 E2E（§7.4 场景 1–4，`vite preview` + `vite dev`）：通过。
+### 实测明细
+
+- **三仓提交基线与授权文件核验（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / 红线路径改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`815ba45a`（设计文档）、`be48bb06`（Phase 1）、`3fe96c0d`（Phase 2）、`54623e41`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`be3931e1`（零改动，工作区干净）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（零改动，工作区干净）。
+  - `2f341187..54623e41` 精确变动：`15` 个 `src/` 文件（含 `src/uiBridges/PanelOpenDataMap.ts`，将 `CommonAlertPanel` / `CommonConfirmPanel` 的 OpenData 类型收窄为 `Omit<..., "preserveOnLoginReset">` 并保持 `KnownPanelOpenDataMap = 134`）、`13` 个 `tests/` 文件、`1` 个设计文档。
+  - 红线路径 `git diff --stat 2f341187..HEAD -- src/internal.ts src/internalBoard.ts src/internalLegacy.ts src/gamePanels/Manager.ts package.json tsconfig.json eslint.config.ts vite.config.ts README.md index.html src/proto/schema src/lang src/assets/resource src/react` 完全为空。
+- **静态检查与自动化测试门禁（`TinyWarsClientInVite`）**：
+  - ESLint（15 个变动 `src/` 文件对比基线 `2f341187`）：**0 新增 error**。其中 13 个文件 `E:0 W:0`；`src/common/view/CommonErrorPanel.ts` 为 `E:2 W:0`（较基线 `E:3 W:0` 减少 1 个 L60 `no-unused-expressions`，仅余基线既有 L5 `Lang_Constants` 未使用与 L16 `any`）；`src/replayWar/model/RwModel.ts` 为 `E:1 W:0`（同基线既有 L147 `key-spacing`）。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`16669.39 ms`）。
+  - 定向 19 文件测试矩阵：exit `0`，**259 / 259** 通过（`0` 失败，`0` 取消，`0` 跳过，`85987.54 ms`）。
+  - 全量 `npm test`：exit `0`，**1179 / 1179** 通过（`0` 失败，`0` 取消，`0` 跳过，`223396.10 ms`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3237` modules，`7.78s`，零 sourcemap 警告）。
+- **`dist/` 产物与 Hidden SourceMap 核验**：
+  - `dist/index.html`：`hasMap: false`，`preloads: ["/favicon.ico", "/favicon.ico"]`（无 `board-` / `legacy-` / `AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，均 `hasSourceMappingUrl: false`、`hasLocalhost4000: false`）：`rolldown-runtime-XKyaHtl9.js`（`726 B`）、`index-D_B09rw1.js`（`5,119 B`）、`board-BKrJmdhj.js`（`516,366 B`）、`legacy-CC1bYRqi.js`（`2,715,363 B`，唯一引用 `AllSkins-`）、`core-Csrxbr96.js`（`5,041,727 B`）。
+  - `dist/assets/*.js.map`（4 份，均 `version: 3` 且 `hasMappings: true`）：`index-D_B09rw1.js.map`（`10,275 B`，`2` sources）、`board-BKrJmdhj.js.map`（`2,124,443 B`，`52` sources）、`legacy-CC1bYRqi.js.map`（`10,524,917 B`，`417` sources）、`core-Csrxbr96.js.map`（`23,173,457 B`，`2710` sources）。
+- **真实 Chrome（`chrome-devtools-local` MCP）E2E 验收**：
+  - **Stage A — `vite preview` 生产构建（`http://127.0.0.1:4173/`，`isolatedContext: "phase0e4h-preview"`，tab `97`）**：`<canvas>` `1280×720` 正常挂载；`0` 个 `*.js.map` 请求；`0` 个 `127.0.0.1:4173` 失败请求；`AllSkins-BTNAzpvL.json`（`reqid=15`）晚于 `legacy-CC1bYRqi.js`（`reqid=7`）加载；`0` 个本地 JS 运行时错误（仅远端 `ws_legacy.tinywars.online` 跨域 `/api/bootstrap` CORS 与 `wss://` 握手预期报错）。通过 `window.onerror` 连续触发重复 `preview-err-1`（×2）与 `preview-err-2`：截图确认先展示 `preview-err-1`，第一次 `Escape` 推进至 `preview-err-2`（重复条目已折叠），第二次 `Escape` 关闭 `CommonErrorPanel` 且登录页保持完整。
+  - **Stage B — `vite dev`（`http://127.0.0.1:5181/`）+ 本地 `Twgs.MainServer`（`ws://127.0.0.1:4000`）**（`isolatedContext: "phase0e4h-dev"`，tab `98`，单次游客登录 `selfUserId: 1000047`，`authenticated`，`Lobby`）：
+    - **场景 1（双轨弹窗队列与 `CommonErrorPanel` 结算闩锁）**：并发入队 `E2E-A1`（Alert）、`E2E-C1`（Confirm）、`E2E-A2`（Alert），初始快照 `activeModalKind: "alert"`、`pendingModalCount: 2`（仅 `CommonAlertPanel` 打开）；依次关闭（`E2E-A1`/`E2E-A2` 按 `Escape`，`E2E-C1` 点击 Cancel，Confirm 按设计忽略 `Escape`），严格 FIFO 推进并按序结算 `["A1-ok", "C1-cancel", "A2-ok"]`。并发入队 `E2E-ERR-1`（×2 重复）与 `E2E-ERR-2`，验证去重折叠为 `pendingErrorCount: 1`；点击 `<canvas>` 外侧遮罩 `(20, 20)` 关闭 `E2E-ERR-1` 后确认双回调 `["ERR1-a", "ERR1-b"]` 均触发且自动推进 `E2E-ERR-2`；按 `Escape` 关闭 `E2E-ERR-2` 触发 `ERR2`，最终快照全空且面板关闭。
+    - **场景 2（`RwModel.loadWar` 回放缓存不可变性）**：本地库含 `1` 条真实回放（`replayId: 1`，`normalMapId: 302`，`beforeLen: 11379`）；两次经 `Helpers_GameFlow.gotoReplayWar` 加载并经 Lobby 退出往返后，`unchangedAfterRun1 === true`、`unchangedAfterRun2 === true`、`runsIdentical === true`（`turnIndex: 1`、`playerIndexInTurn: 0`、`tileCount: 300`、`unitCount: 0`），且缓存 `SerialWar` 仍保持 `getSeedRandomInitialState() != null`、`getSeedRandomCurrentState() == null`（实证 `normalMapId` 分支未原地篡改缓存）；打开/关闭 `MapPreviewBridge`（`isOpen: true, isReady: true, cacheUnchanged: true`）正常。
+    - **场景 3（WS 重连 ±15% 抖动与热数据同步）**：同步 Chat 后停留 `RwReplayList` 停止 `Twgs.MainServer`，实测退避延迟为 `1142ms`、`2202ms`、`4512ms`、`8813ms`（全部严格落于 `[0.85x, 1.15x]`）；重启服务端后客户端自动重连并重新登录（线上帧解码确认 `48` `MsgUserLoginBySessionToken`、`81` `MsgChatGetAllMessages`、`83` `MsgChatGetAllReadProgressList`），同时 `ReplayIdSetResource.load(null, true)` 自动触发 1 次（`83` 出现 2 次系既有 `src/users/Model.ts:761` 登录调用叠加 `_syncChatOnReconnect()` 静默调用所致）。切至 `CampaignCreateCampaigns` 再次停启服务端，实测退避延迟为 `919ms`、`1980ms`、`4235ms`、`7753ms`、`6879ms`（全部落于 `[0.85x, 1.15x]`），自动重连后触发 `48`、`81`、`83`、`521`（`MsgCampaignGetEnabledCampaignIdArray`）及 `EnabledCampaignIdArrayResource.load(null, true)`（1 次）；全部临时观测钩子在 `finally` 还原并回到 `Lobby`。
+    - **场景 4（Creator 流程零回归）**：基于实时 `A0000000` 与 `303` 张启用地图逐一打开真实 Legacy `*CreateSettingsPanel` 并调用 mutator 验证单调 `getRevision()`、`_batchNotify` 单次合并、相等短路与 `goBack()` 正常关闭：`Mcr`（地图 `0`，`rev 1→7`，`notifyCount: 6`，`ruleDelta: 1`，`sameCommentNoop: true`）、`Ccr`（地图 `47`，`rev 1→8`，`notifyCount: 7`，`ruleDelta: 1`，`missingDeleteNoop: true`）、`Scr`（地图 `0`，`rev 1→4`，`notifyCount: 3`，`ruleDelta: 1`，`skinDelta: 1`，`sameCommentNoop: true`）、`Srr`（地图 `6`，`rev 1→4`，`notifyCount: 3`，`ruleDelta: 1`，`sameCommentNoop: true`）。
+    - **Stage B 日志核验**：`fetch/xhr/other` `25/25` 返回 `200`/`304`（含 `4` 次 `GET /api/bootstrap` 与 `GET /api/config/A0000000.bin?h=7f152b6cda25`）；控制台除首次探针误传字段的 `msgid=41`（`openData.getTitle is not a function`）与场景 3 刻意停服重连产生的 `ERR_CONNECTION_REFUSED`（×7）外 `0` 报错。
+- **清理确认**：已关闭临时 Chrome 标签页 `97`、`98`（保留预存标签页 `4`）；已停止全部临时后台服务（`vite preview` `4173`、`vite dev` `5181` 与各轮 `Twgs.MainServer` `4000`），`manage_task(list)` 为空，三仓均无临时文件残留。
