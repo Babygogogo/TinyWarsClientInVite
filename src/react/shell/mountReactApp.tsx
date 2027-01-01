@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
     AppSessions_AppCore,
+    AppSessions_AuthController,
+    AppSessions_AuthUserStore,
     AppSessions_BlockStore,
     AppSessions_NavigationBackController,
     AppSessions_NavigationStore,
@@ -10,6 +12,7 @@ import {
     Helpers_InputGate,
     Keyboard_KbManager,
     Lang_Utils,
+    Lobby_BadgeStore,
     Stages_DomHost,
     UiBridges_AppUiBridge,
     UiBridges_CanvasSurfaceBridge,
@@ -23,6 +26,8 @@ import {
     installReactAppUiBridge,
     reactAppUiBridge,
 } from "../bridge/index.ts";
+import { installLobbySlice } from "../features/lobby/index.ts";
+import { installLoginSlice } from "../features/login/index.ts";
 import { ReactAppRoot } from "./ReactAppRoot.tsx";
 
 const HTTP_BOOTSTRAP_TIMEOUT_MS = 800;
@@ -33,16 +38,21 @@ let _isRuntimeWired = false;
 let _uninstallLazyFallback: (() => void) | null = null;
 let _uninstallBridge: (() => void) | null = null;
 let _uninstallOverrides: (() => void) | null = null;
+let _uninstallLoginSlice: (() => void) | null = null;
+let _uninstallLobbySlice: (() => void) | null = null;
 let _uninstallHybridSync: (() => void) | null = null;
 
 interface DevReactShellHandle {
     readonly AppUiBridge: typeof UiBridges_AppUiBridge;
+    readonly AuthController: typeof AppSessions_AuthController;
+    readonly AuthUserStore: typeof AppSessions_AuthUserStore;
     readonly BlockStore: typeof AppSessions_BlockStore;
     readonly BroadcastsStore: typeof Broadcasts_Store;
     readonly CanvasSurfaceBridge: typeof UiBridges_CanvasSurfaceBridge;
     readonly InputGate: typeof Helpers_InputGate;
     readonly KeyboardManager: typeof Keyboard_KbManager;
     readonly LangUtils: typeof Lang_Utils;
+    readonly LobbyBadgeStore: typeof Lobby_BadgeStore;
     readonly MapPreviewBridge: typeof UiBridges_MapPreviewBridge;
     readonly NavigationBackController: typeof AppSessions_NavigationBackController;
     readonly NavigationStore: typeof AppSessions_NavigationStore;
@@ -56,12 +66,15 @@ function _attachDevHandleIfDev(): void {
     if ((typeof import.meta.env !== "undefined") && import.meta.env.DEV && (typeof window !== "undefined")) {
         const handle: DevReactShellHandle = {
             AppUiBridge: UiBridges_AppUiBridge,
+            AuthController: AppSessions_AuthController,
+            AuthUserStore: AppSessions_AuthUserStore,
             BlockStore: AppSessions_BlockStore,
             BroadcastsStore: Broadcasts_Store,
             CanvasSurfaceBridge: UiBridges_CanvasSurfaceBridge,
             InputGate: Helpers_InputGate,
             KeyboardManager: Keyboard_KbManager,
             LangUtils: Lang_Utils,
+            LobbyBadgeStore: Lobby_BadgeStore,
             MapPreviewBridge: UiBridges_MapPreviewBridge,
             NavigationBackController: AppSessions_NavigationBackController,
             NavigationStore: AppSessions_NavigationStore,
@@ -81,6 +94,10 @@ export function resetReactAppMountForTest(): void {
 
     _uninstallHybridSync?.();
     _uninstallHybridSync = null;
+    _uninstallLobbySlice?.();
+    _uninstallLobbySlice = null;
+    _uninstallLoginSlice?.();
+    _uninstallLoginSlice = null;
     _uninstallOverrides?.();
     _uninstallOverrides = null;
     _uninstallBridge?.();
@@ -109,6 +126,8 @@ export async function startReactApp(): Promise<void> {
             _uninstallLazyFallback = UiBridges_LegacyRuntime.installLazyBridgeFallback();
             _uninstallBridge = installReactAppUiBridge(reactAppUiBridge);
             _uninstallOverrides = installAppGlobalPanelOverrides(reactAppUiBridge);
+            _uninstallLoginSlice = installLoginSlice();
+            _uninstallLobbySlice = installLobbySlice();
         }
 
         if ((_mountedRoot == null) || (_mountedContainer !== uiRoot)) {

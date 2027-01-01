@@ -58,6 +58,18 @@
         box-shadow: inset 0 1px 0 var(--tw-highlight-top);
     }
 
+    .tw-surface-card-alpha {
+        background-color: var(--tw-surface-card-alpha);
+    }
+
+    .tw-backdrop-vignette {
+        background-image: var(--tw-backdrop-vignette);
+    }
+
+    .tw-backdrop-vignette-dense {
+        background-image: var(--tw-backdrop-vignette-dense);
+    }
+
     .tw-react-input {
         font-size: var(--tw-input-font-size);
     }

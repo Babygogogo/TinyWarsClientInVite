@@ -92,7 +92,7 @@ test("Split CommonText.{0,1,2}.json artifacts exist without monolithic CommonTex
     const keyLists = splits.map(dict => {
         assert.ok(dict != null && typeof dict === "object" && !Array.isArray(dict));
         const keys = Object.keys(dict);
-        assert.equal(keys.length, 2976);
+        assert.equal(keys.length, 2993);
         for (const key of keys) {
             assert.match(key, COMMON_TEXT_KEY_REGEX);
             assert.equal(validTextTypeIds.has(Number(key)), true, `Unknown TextType id ${key}`);
@@ -115,7 +115,7 @@ test("Split CommonText.{0,1,2}.json artifacts exist without monolithic CommonTex
             assert.equal(counts[2], counts[0], `Placeholder count mismatch for ${key}: zh=${counts[0]} es=${counts[2]}`);
         }
     }
-    assert.equal(formatCount, 292);
+    assert.equal(formatCount, 296);
 });
 
 test("Lang_CommonText enforces single-flight loading, payload validation, retry, and resetForTest stale discard", async () => {

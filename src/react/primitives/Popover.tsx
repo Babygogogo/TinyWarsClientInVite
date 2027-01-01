@@ -10,6 +10,8 @@ export interface PopoverProps {
     readonly side?: "top" | "right" | "bottom" | "left";
     readonly align?: "start" | "center" | "end";
     readonly className?: string;
+    readonly open?: boolean;
+    readonly onOpenChange?: (open: boolean) => void;
 }
 
 export function Popover(props: PopoverProps) {
@@ -20,12 +22,14 @@ export function Popover(props: PopoverProps) {
         side = "bottom",
         align = "start",
         className,
+        open,
+        onOpenChange,
     } = props;
 
     const portalContainer = getOverlayPortalContainer();
 
     return (
-        <BasePopover.Root modal={false}>
+        <BasePopover.Root modal={false} open={open} onOpenChange={onOpenChange}>
             {isValidElement(trigger) ? (
                 <BasePopover.Trigger render={trigger as ReactElement} />
             ) : (

@@ -3,4 +3,5 @@ export { MainRouteView, type MainRouteRendererMap, type MainRouteViewProps } fro
 export { AppHeader, type AppHeaderProps } from "./AppHeader.tsx";
 export { BroadcastBar, type BroadcastBarProps } from "./BroadcastBar.tsx";
 export { LegacyHybridFallback, type LegacyHybridFallbackProps } from "./LegacyHybridFallback.tsx";
+export { TacticalBackdrop, type TacticalBackdropProps, type TacticalBackdropVariant } from "./TacticalBackdrop.tsx";
 export { getMainRouteMeta, type MainRouteLayoutWidth, type MainRouteMeta } from "./routeMeta.ts";

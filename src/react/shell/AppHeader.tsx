@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
-import { ArrowLeft, Mail, MessageSquare, Settings } from "lucide-react";
+import { ArrowLeft, GitBranch, Mail, MessageSquare, Settings, Wrench } from "lucide-react";
 import {
     AppSessions_AuthUserStore,
     AppSessions_NavigationBackController,
     AppSessions_NavigationStore,
     AppSessions_NetworkStore,
     AuxiliaryTypes_ChatToTarget,
+    Helpers_AppEnv,
     Lang_TextType,
+    Lang_Utils,
     Lobby_BadgeStore,
     UiBridges_LegacyRuntime,
     type VisualAssets_ColorTokens,
@@ -53,6 +55,7 @@ export interface AppHeaderProps {
     readonly onOpenChat?: () => void;
     readonly onOpenMail?: () => void;
     readonly onOpenSettings?: () => void;
+    readonly onOpenSwitchVersion?: () => void;
     readonly className?: string;
 }
 
@@ -78,11 +81,14 @@ export function AppHeader({
     onOpenChat,
     onOpenMail,
     onOpenSettings,
+    onOpenSwitchVersion,
     className,
 }: AppHeaderProps) {
     const currentRoute = useExternalStoreSelector(_navStoreAdapter, s => s.currentRoute);
     const mainStackLength = useExternalStoreSelector(_navStoreAdapter, s => s.mainStack.length);
     const isLoggedIn = useExternalStoreSelector(_authStoreAdapter, s => s.auth.isLoggedIn);
+    const userId = useExternalStoreSelector(_authStoreAdapter, s => s.auth.userId);
+    const isSilentAccount = useExternalStoreSelector(_authStoreAdapter, s => s.auth.isSilentAccount);
     const nickname = useExternalStoreSelector(_authStoreAdapter, s => s.profile.nickname);
     const networkStatus = useExternalStoreSelector(_networkStoreAdapter, s => s.status);
     const isConnected = useExternalStoreSelector(_networkStoreAdapter, s => s.isConnected);
@@ -100,12 +106,27 @@ export function AppHeader({
     const resolvedTitle = titleOverride ?? (meta.titleTextType != null ? t(meta.titleTextType) : "TinyWars");
     const canGoBack = (mainStackLength > 1) || (AppSessions_NavigationStore.getFallbackParentRoute(currentRoute) != null);
     const showUserBadge = isLoggedIn
+        && (userId != null)
         && (nickname != null)
         && (nickname.length > 0)
-        && ((currentRoute.type === "Lobby") || (currentRoute.type === "LobbyMenu"));
+        && (currentRoute.type === "LobbyMenu");
+    const showVersionPill = currentRoute.type === "Lobby";
+    const gameVersionName = showVersionPill ? (Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion()) ?? "") : "";
+    const versionLabel = gameVersionName.length > 0 ? gameVersionName : t(Lang_TextType.TextType.B1277);
+    const versionAriaLabel = gameVersionName.length > 0
+        ? `${t(Lang_TextType.TextType.B0620)} · ${t(Lang_TextType.TextType.B1277)}: ${gameVersionName}`
+        : t(Lang_TextType.TextType.B0620);
 
     const netIndicator = _mapNetworkIndicator(networkStatus, isConnected);
     const netLabel = t(netIndicator.labelKey);
+
+    const handleOpenSwitchVersion = (): void => {
+        if (onOpenSwitchVersion != null) {
+            onOpenSwitchVersion();
+            return;
+        }
+        void UiBridges_LegacyRuntime.openLegacyPanel("CommonChangeVersionPanel", undefined);
+    };
 
     const handleOpenChat = (): void => {
         if (onOpenChat != null) {
@@ -164,15 +185,48 @@ export function AppHeader({
                 <h1 className="min-w-0 text-sm font-semibold leading-tight text-text-primary sm:text-base">
                     {resolvedTitle}
                 </h1>
-                {showUserBadge && (
-                    <span className="hidden max-w-44 truncate rounded-control border border-border-subtle bg-surface-2 px-2 py-0.5 text-xs text-text-secondary sm:inline-block">
-                        {nickname}
-                    </span>
+                {showUserBadge && userId != null && (
+                    <button
+                        type="button"
+                        data-header-user-badge="true"
+                        onClick={() => {
+                            void UiBridges_LegacyRuntime.openLegacyPanel("UserPanel", { userId });
+                        }}
+                        className="relative hidden max-w-44 cursor-pointer items-center gap-1.5 rounded-control border border-border-subtle bg-surface-2 px-2 py-0.5 text-xs text-text-secondary transition-colors duration-[var(--tw-duration-fast)] hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:inline-flex"
+                    >
+                        <span className="truncate">{nickname}</span>
+                        {isSilentAccount && (
+                            <span
+                                data-header-badge="profile"
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-full bg-status-error"
+                            />
+                        )}
+                    </button>
                 )}
             </div>
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                 {rightSlot}
+                {showVersionPill && (
+                    <button
+                        type="button"
+                        data-header-version-pill="true"
+                        aria-label={versionAriaLabel}
+                        title={versionAriaLabel}
+                        onClick={handleOpenSwitchVersion}
+                        className={cn(
+                            "inline-flex cursor-pointer items-center gap-1 rounded-control border border-border-default bg-surface-2 px-1.5 py-1 text-xs font-medium text-text-primary",
+                            "transition-colors duration-[var(--tw-duration-fast)] hover:border-border-strong hover:bg-surface-3",
+                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                            "sm:gap-1.5 sm:px-2",
+                        )}
+                    >
+                        <GitBranch className="size-3 shrink-0 text-text-secondary sm:size-3.5" aria-hidden="true" />
+                        <span className="max-w-[4.5rem] truncate sm:max-w-none">{versionLabel}</span>
+                        <Wrench className="size-3 shrink-0 text-text-muted" aria-hidden="true" />
+                    </button>
+                )}
                 <div
                     data-network-status={networkStatus}
                     className="hidden items-center rounded-control border border-border-subtle bg-surface-2 px-2 py-1 sm:inline-flex"

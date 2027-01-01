@@ -3649,6 +3649,23 @@ export const TextType = {
     MapPreviewTitle : 2678,
     NetworkConnecting : 2679,
     NetworkReconnecting : 2680,
+    GuestAccountUpgradeHint : 1089,
+    MoreTools : 2681,
+    ShowPassword : 2682,
+    HidePassword : 2683,
+    ServiceStatus : 2684,
+    ClearSavedPassword : 2685,
+    QuickNavigation : 2686,
+    ContinueMultiPlayer : 2687,
+    ContinueSinglePlayer : 2688,
+    GuestAccountBadge : 2689,
+    LobbyCommunityLinks : 2690,
+    ModeHelpTooltip : 2691,
+    FormatYourTurnWars : 3392,
+    FormatActionableRooms : 3393,
+    FormatWatchRequests : 3394,
+    FormatPendingTurnBadge : 3395,
+    PrivacyAndCopyright : 2692,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import {
     Stages_DomHost,
     UiBridges_LegacyRuntime,
@@ -9,9 +9,26 @@ import {
     installReactAppUiBridge,
     reactAppUiBridge,
 } from "../bridge/index.ts";
+import {
+    LobbyMenuPage,
+    LobbyPage,
+    LobbySliceOverlayHost,
+    installLobbySlice,
+} from "../features/lobby/index.ts";
+import {
+    LoginPage,
+    LoginSliceModalHost,
+    installLoginSlice,
+} from "../features/login/index.ts";
 import { useNavigationEscapeListener } from "../hooks/useOverlayRegistration.ts";
 import { BroadcastBar } from "./BroadcastBar.tsx";
 import { MainRouteView, type MainRouteRendererMap } from "./MainRouteView.tsx";
+
+const _DEFAULT_ROUTE_RENDERERS: MainRouteRendererMap = {
+    Login: () => <LoginPage />,
+    Lobby: () => <LobbyPage />,
+    LobbyMenu: route => (route.type === "LobbyMenu" ? <LobbyMenuPage menu={route.menu} /> : null),
+};
 
 export interface ReactAppRootProps {
     readonly routeRenderers?: MainRouteRendererMap;
@@ -34,6 +51,11 @@ export function ReactAppRoot({
 }: ReactAppRootProps) {
     useNavigationEscapeListener(true);
 
+    const mergedRouteRenderers = useMemo<MainRouteRendererMap>(
+        () => (routeRenderers != null ? { ..._DEFAULT_ROUTE_RENDERERS, ...routeRenderers } : _DEFAULT_ROUTE_RENDERERS),
+        [routeRenderers],
+    );
+
     useEffect(() => {
         if (!manageRuntimeLifecycle) {
             return;
@@ -45,10 +67,14 @@ export function ReactAppRoot({
         const uninstallLazyFallback = UiBridges_LegacyRuntime.installLazyBridgeFallback();
         const uninstallBridge = installReactAppUiBridge(reactAppUiBridge);
         const uninstallOverrides = installAppGlobalPanelOverrides(reactAppUiBridge);
+        const uninstallLogin = installLoginSlice();
+        const uninstallLobby = installLobbySlice();
         const uninstallHybridSync = UiBridges_LegacyRuntime.installHybridSceneSync();
 
         return () => {
             uninstallHybridSync();
+            uninstallLobby();
+            uninstallLogin();
             uninstallOverrides();
             uninstallBridge();
             uninstallLazyFallback();
@@ -59,12 +85,14 @@ export function ReactAppRoot({
     return (
         <div className="tw-react-root pointer-events-none fixed inset-0 flex flex-col">
             <MainRouteView
-                routeRenderers={routeRenderers}
+                routeRenderers={mergedRouteRenderers}
                 onOpenChat={onOpenChat}
                 onOpenMail={onOpenMail}
                 onOpenSettings={onOpenSettings}
             />
             <BroadcastBar overrideMessages={overrideBroadcastMessages} />
+            <LoginSliceModalHost />
+            <LobbySliceOverlayHost />
             <GlobalOverlayHost controller={reactAppUiBridge} onReload={onReload} />
         </div>
     );

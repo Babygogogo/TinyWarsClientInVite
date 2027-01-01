@@ -7,7 +7,10 @@
     --tw-surface-2: #1A2638;
     --tw-surface-3: #1E2C42;
     --tw-surface-hud: rgba(18, 27, 40, 0.92);
+    --tw-surface-card-alpha: rgba(18, 27, 40, 0.93);
     --tw-surface-scrim: rgba(7, 11, 18, 0.74);
+    --tw-backdrop-vignette: radial-gradient(ellipse at center, rgba(11, 17, 26, 0.56) 0%, rgba(11, 17, 26, 0.86) 72%, rgba(11, 17, 26, 0.96) 100%);
+    --tw-backdrop-vignette-dense: radial-gradient(ellipse at center, rgba(11, 17, 26, 0.78) 0%, rgba(11, 17, 26, 0.93) 75%, rgba(11, 17, 26, 0.98) 100%);
     --tw-highlight-top: rgba(255, 255, 255, 0.06);
 
     /* Borders */
@@ -78,7 +81,10 @@
     --tw-surface-2: #182436;
     --tw-surface-3: #213149;
     --tw-surface-hud: rgba(15, 23, 36, 0.96);
+    --tw-surface-card-alpha: rgba(15, 23, 36, 0.96);
     --tw-surface-scrim: rgba(2, 4, 8, 0.82);
+    --tw-backdrop-vignette: radial-gradient(ellipse at center, rgba(3, 5, 8, 0.64) 0%, rgba(3, 5, 8, 0.9) 72%, rgba(3, 5, 8, 0.98) 100%);
+    --tw-backdrop-vignette-dense: radial-gradient(ellipse at center, rgba(3, 5, 8, 0.82) 0%, rgba(3, 5, 8, 0.95) 75%, rgba(3, 5, 8, 0.99) 100%);
     --tw-highlight-top: rgba(255, 255, 255, 0.1);
 
     --tw-border-subtle: #2D405C;
@@ -112,6 +118,7 @@
     --color-surface-2: var(--tw-surface-2);
     --color-surface-3: var(--tw-surface-3);
     --color-surface-hud: var(--tw-surface-hud);
+    --color-surface-card-alpha: var(--tw-surface-card-alpha);
     --color-surface-scrim: var(--tw-surface-scrim);
 
     --color-border-subtle: var(--tw-border-subtle);
