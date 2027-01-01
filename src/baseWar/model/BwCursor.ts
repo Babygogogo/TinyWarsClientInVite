@@ -30,7 +30,7 @@ export class BwCursor {
 
     public init(mapSize: AuxiliaryTypes_MapSize.MapSize): void {
         this._setMapSize(mapSize.clone());
-        this.setGridIndex(new AuxiliaryTypes_GridIndex.GridIndex(0, 0));
+        this.setGridIndex(new AuxiliaryTypes_GridIndex.GridIndex(0, 0), this._war != null);
 
         this.getView().init(this);
     }
@@ -119,12 +119,14 @@ export class BwCursor {
     public getGridY(): number {
         return this._gridY;
     }
-    public setGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
+    public setGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, needDispatch = true): void {
         this._setPreviousGridIndex(this.getGridIndex());
 
         this._gridX = gridIndex.getX();
         this._gridY = gridIndex.getY();
-        Notifications_Dispatcher.dispatch("BwCursorGridIndexChanged", { cursor : this });
+        if (needDispatch) {
+            Notifications_Dispatcher.dispatch("BwCursorGridIndexChanged", { cursor : this });
+        }
     }
     public getGridIndex(): AuxiliaryTypes_GridIndex.GridIndex {
         return new AuxiliaryTypes_GridIndex.GridIndex(this.getGridX(), this.getGridY());

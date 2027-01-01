@@ -86,7 +86,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // private _onNotifyGlobalTouchMove(e: egret.Event): void {
     //     this._adjustPositionOnTouch(e.data);
     // }
-    private _onNotifyBwCursorGridIndexChanged(): void {
+    private _onNotifyBwCursorGridIndexChanged(data: Notifications_Mapping.Mapping["BwCursorGridIndexChanged"]): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (data.cursor !== war.getCursor())) {
+            return;
+        }
+
         this._updateView();
     }
     private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {

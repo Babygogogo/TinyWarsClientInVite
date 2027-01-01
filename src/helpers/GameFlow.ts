@@ -680,8 +680,11 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
                 if (warRule) {
                     MapEditor_Models_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(warRule));
                     callbackForChosenWarRule();
+                } else {
+                    war.dispose();
                 }
             },
+            callbackOnCancel : () => war.dispose(),
         });
     }
 }
@@ -728,8 +731,11 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
                 if (warRule) {
                     MapEditor_Models_MeMfwModel.resetData(mapRawData, war.serializeForCreateMfrWithTemplateWarRule(warRule));
                     callbackForChosenWarRule();
+                } else {
+                    war.dispose();
                 }
             },
+            callbackOnCancel : () => war.dispose(),
         });
     }
 }

@@ -2,6 +2,7 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type MapEditor_Models_MeTypes,
     type MapEditor_Models_MeWar,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
@@ -319,10 +320,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMeRealTimeAdjustChanged(): void {
         this._updateGroupAutoAdjust();
     }
-    private _onNotifyBwCursorGridIndexChanged(): void {
+    private _onNotifyBwCursorGridIndexChanged(data: Notifications_Mapping.Mapping["BwCursorGridIndexChanged"]): void {
+        const war = MapEditor_Models_MeModel.getWar();
+        if ((war == null) || (data.cursor !== war.getCursor())) {
+            return;
+        }
+
         this._updateLabelLocation();
     }
-    private _onNotifyBwTileLocationFlatSet(): void {
+    private _onNotifyBwTileLocationFlatSet(data: Notifications_Mapping.Mapping["BwTileHasLocationIdSet"]): void {
+        const war = MapEditor_Models_MeModel.getWar();
+        if ((war == null) || (data.tile.getWar() !== war)) {
+            return;
+        }
+
         this._updateLabelLocation();
         this._updateLabelMouseHover();
     }
@@ -689,8 +700,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateGroupRight(): void {
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            return;
+        }
+
         const groupRight = this._groupRight;
-        if (this._getWar().getIsReviewingMap()) {
+        if (war.getIsReviewingMap()) {
             groupRight.setIsVisible(false);
             return;
         }
@@ -700,7 +716,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateTileView();
         this._updateUnitView();
 
-        const mode = this._getDrawer().getMode();
+        const mode = war.getDrawer().getMode();
         // this._imgModePreview.visible                = mode === MapEditorDrawerMode.Preview;
         // this._imgModeDrawTileBase.visible           = mode === MapEditorDrawerMode.DrawTileBase;
         // this._imgModeDrawTileDecorator.visible      = mode === MapEditorDrawerMode.DrawTileDecoration;
@@ -747,7 +763,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // }
 
     private _updateTileView(): void {
-        const drawer        = this._getDrawer();
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            return;
+        }
+
+        const drawer        = war.getDrawer();
         const mode          = drawer.getMode();
         const con           = this._conTileView;
         const tileView      = this._tileView?.getView();
@@ -805,10 +826,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateUnitView(): void {
-        const drawer    = this._getDrawer();
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            return;
+        }
+
+        const drawer    = war.getDrawer();
         const con       = this._conUnitView;
         const unitView  = this._unitView;
-        const war       = this._getWar();
         const drawMode  = drawer.getMode();
         if (drawMode === MapEditors_Constants.DrawerMode.DrawUnit) {
             con.setIsVisible(true);
@@ -869,13 +894,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateLabelLocation(): void {
-        const war       = this._getWar();
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            return;
+        }
+
         const gridIndex = war.getCursor()?.getGridIndex();
         if (gridIndex == null) {
             return;
         }
 
-        const locationIdArray   = war.getTileMap().getTile(gridIndex).getLocationIdList(true);
+        const tileMap = war.getTileMap();
+        if (!gridIndex.checkIsInsideMap(tileMap.getMapSize())) {
+            return;
+        }
+
+        const locationIdArray   = tileMap.getTile(gridIndex).getLocationIdList(true);
         const textForGridIndex  = `x${gridIndex.getX()} y${gridIndex.getY()}`;
         const textForLocation   = locationIdArray.length ? locationIdArray.join(` `) : `--`;
         this._labelLocation.setText(`${textForGridIndex} ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
@@ -914,13 +948,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateGroupAutoAdjust(): void {
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            return;
+        }
+
         const btnOn     = this._btnAutoAdjustToggleOn;
         const btnOff    = this._btnAutoAdjustToggleOff;
         if (!LocalData_Storage.getShowMapEditorAutoAdjustToggle()) {
             btnOn.setIsVisible(false);
             btnOff.setIsVisible(false);
         } else {
-            const isOn = this._getDrawer().getIsRealTimeAdjust();
+            const isOn = war.getDrawer().getIsRealTimeAdjust();
             btnOn.setIsVisible(isOn);
             btnOff.setIsVisible(!isOn);
         }
