@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AppSessions_AuthController,
     AppSessions_AuthUserStore,
+    AppSessions_NavigationBackController,
     AppSessions_NavigationStore,
     AppSessions_NetworkStore,
+    Helpers_InputGate,
     Lang_CommonText,
     Lang_Constants,
     Lang_TextType,
@@ -37,6 +39,7 @@ function seedCommonText(): void {
         [Lang_TextType.TextType.B0173, "Login"],
         [Lang_TextType.TextType.B0174, "Register"],
         [Lang_TextType.TextType.B0175, "Nickname"],
+        [Lang_TextType.TextType.B0204, "Close"],
         [Lang_TextType.TextType.B0382, "Send Code"],
         [Lang_TextType.TextType.B0385, "Legacy"],
         [Lang_TextType.TextType.B0429, "Confirm Password"],
@@ -69,6 +72,15 @@ function seedCommonText(): void {
         [Lang_TextType.TextType.LoginSavedPasswordPrompt, "Saved — click Login directly"],
         [Lang_TextType.TextType.OperationSucceeded, "Operation succeeded."],
         [Lang_TextType.TextType.GuestAccountUpgradeHint, "Upgrade guest hint"],
+        [Lang_TextType.TextType.GuestAccountBadge, "Guest Account"],
+        [Lang_TextType.TextType.FormalAccount, "Full Account"],
+        [Lang_TextType.TextType.GuestLoginAction, "Play as Guest"],
+        [Lang_TextType.TextType.GuestCompareFastEntry, "No sign-up, instant play"],
+        [Lang_TextType.TextType.FormalCompareAccountLogin, "Account & password login"],
+        [Lang_TextType.TextType.AccountCompareFullGameplay, "Full gameplay & progress"],
+        [Lang_TextType.TextType.GuestCompareBrowserOnly, "This browser only; lost if data is cleared"],
+        [Lang_TextType.TextType.FormalCompareCrossDevice, "Play on any device with email recovery"],
+        [Lang_TextType.TextType.GuestUpgradeAnytimeNote, "Upgrade to a full account anytime via Set Login Info."],
         [Lang_TextType.TextType.MoreTools, "More Tools"],
         [Lang_TextType.TextType.ShowPassword, "Show Password"],
         [Lang_TextType.TextType.HidePassword, "Hide Password"],
@@ -128,6 +140,13 @@ describe("LoginPage auth flows", () => {
             fireEvent.click(screen.getByRole("switch", { name: "Remember Password" }));
             expect(rememberSpy).toHaveBeenCalledWith(false);
 
+            // Verify top-level tabs and that Guest button is not beside the Login submit button
+            expect(screen.getByRole("tab", { name: "Login" })).toBeInTheDocument();
+            expect(screen.getByRole("tab", { name: "Register" })).toBeInTheDocument();
+            expect(screen.getByRole("tab", { name: "Guest" })).toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "Play as Guest" })).not.toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "Guest" })).not.toBeInTheDocument();
+
             // Submit login
             fireEvent.click(screen.getByRole("button", { name: "Login" }));
             await waitFor(() => {
@@ -135,8 +154,21 @@ describe("LoginPage auth flows", () => {
                 expect(showToastLang).toHaveBeenCalledWith(Lang_TextType.TextType.A0000);
             });
 
-            // Guest login
-            fireEvent.click(screen.getByRole("button", { name: "Guest" }));
+            // Switch to Guest tab, inspect comparison card, and submit guest login
+            fireEvent.click(screen.getByRole("tab", { name: "Guest" }));
+            const guestPanel = await waitFor(() => screen.getByRole("tabpanel"));
+            const guestScope = within(guestPanel);
+            expect(guestPanel.querySelector("[data-login-guest-panel='true']")).not.toBeNull();
+            expect(guestScope.getByText("Guest Account")).toBeInTheDocument();
+            expect(guestScope.getByText("Full Account")).toBeInTheDocument();
+            expect(guestScope.getByText("No sign-up, instant play")).toBeInTheDocument();
+            expect(guestScope.getByText("Account & password login")).toBeInTheDocument();
+            expect(guestScope.getAllByText("Full gameplay & progress")).toHaveLength(2);
+            expect(guestScope.getByText("This browser only; lost if data is cleared")).toBeInTheDocument();
+            expect(guestScope.getByText("Play on any device with email recovery")).toBeInTheDocument();
+            expect(guestScope.getByText("Upgrade to a full account anytime via Set Login Info.")).toBeInTheDocument();
+
+            fireEvent.click(guestScope.getByRole("button", { name: "Play as Guest" }));
             await waitFor(() => {
                 expect(guestSpy).toHaveBeenCalledTimes(1);
                 expect(showToastLang).toHaveBeenCalledTimes(2);
@@ -237,6 +269,13 @@ describe("LoginPage auth flows", () => {
             expect(showHelp).toHaveBeenCalledTimes(1);
             expect(showHelp.mock.calls[0][0].getTitle()).toBe("Privacy & Credits");
             expect(showHelp.mock.calls[0][0].getContent()).toBe("Privacy Notice\n\nCopyright 0\n\nCopyright 1");
+
+            act(() => {
+                setLoginTab("guest");
+            });
+            const guestPanel = container.querySelector("[data-login-guest-panel='true']") as HTMLElement;
+            expect(guestPanel).not.toBeNull();
+            expect(within(guestPanel).getByRole("button", { name: "Play as Guest" })).toBeInTheDocument();
         } finally {
             uninstall();
             Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
@@ -287,6 +326,50 @@ describe("LoginPage auth flows", () => {
             uninstall();
         }
     });
+
+    it("blocks outside interactions for More Tools popover and closes on backdrop click or apkBack", async () => {
+        seedCommonText();
+        const guestSpy = vi.spyOn(AppSessions_AuthController, "loginAsGuest").mockResolvedValue({ ok: true });
+        const uninstall = installLoginSlice();
+        try {
+            render(<LoginPage />);
+            const modalRoot = document.getElementById("tw-modal-root")!;
+
+            fireEvent.click(screen.getByRole("button", { name: "More Tools" }));
+            const backdrop = modalRoot.querySelector("[data-tw-popover-backdrop='true']") as HTMLElement;
+            expect(backdrop).not.toBeNull();
+            expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+            expect(AppSessions_NavigationStore.getOverlayStack().some(o => o.panelId === "LoginMoreToolsPopover")).toBe(true);
+
+            // Clicking backdrop closes popover without triggering underlying login actions.
+            fireEvent.pointerDown(backdrop, { button: 0 });
+            fireEvent.mouseDown(backdrop, { button: 0 });
+            expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).not.toBeNull();
+            fireEvent.pointerUp(backdrop, { button: 0 });
+            fireEvent.mouseUp(backdrop, { button: 0 });
+            fireEvent.click(backdrop, { button: 0 });
+            await waitFor(() => {
+                expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+            });
+            expect(guestSpy).not.toHaveBeenCalled();
+            expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+            expect(AppSessions_NavigationStore.getOverlayStack()).toHaveLength(0);
+
+            // Re-open and close via apkBack.
+            fireEvent.click(screen.getByRole("button", { name: "More Tools" }));
+            expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).not.toBeNull();
+            act(() => {
+                expect(AppSessions_NavigationBackController.requestBack("apkBack")).toBe("consumed");
+            });
+            await waitFor(() => {
+                expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+            });
+            expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+        } finally {
+            guestSpy.mockRestore();
+            uninstall();
+        }
+    });
 });
 
 describe("Login slice panel overrides & hot rollback", () => {
@@ -332,6 +415,98 @@ describe("Login slice panel overrides & hot rollback", () => {
             });
         } finally {
             uninstall();
+        }
+    });
+
+    it("renders compact CommonHelpPanel-aligned chrome on ForgotPasswordModal, RegisterModal, and CompleteAccountModal", async () => {
+        seedCommonText();
+        const showHelp = vi.fn();
+        const showToastLang = vi.fn();
+        UiBridges_AppUiBridge.setBaseHandler({ showHelp, showToastLang });
+        const regSpy = vi.spyOn(AppSessions_AuthController, "registerAndLogin").mockResolvedValue({ ok: true });
+
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const uninstall = installLoginSlice();
+        try {
+            // Mobile portrait ForgotPasswordModal
+            Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 812, configurable: true });
+            const { unmount: uForgotPortrait } = render(<LoginSliceModalHost />);
+            act(() => {
+                openForgotPasswordModal("alice");
+            });
+            const forgotPortrait = modalRoot.querySelector("[data-panel-id='UserSetPasswordWithEmailPanel']") as HTMLElement;
+            const forgotPortraitHeader = forgotPortrait.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const forgotPortraitFooter = forgotPortrait.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            expect(forgotPortraitHeader).toHaveClass("px-4", "py-1.5");
+            expect(forgotPortraitFooter).toHaveClass("px-4", "py-1.5");
+            expect(within(forgotPortraitHeader).getByRole("button", { name: "Close" })).toHaveClass("size-8", "before:-inset-1.5");
+            expect(forgotPortrait.querySelector(".w-10")).toBeNull();
+            uForgotPortrait();
+
+            // Short landscape ForgotPasswordModal
+            Object.defineProperty(window, "innerWidth", { value: 844, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 390, configurable: true });
+            const { unmount: uForgotLandscape } = render(<LoginSliceModalHost />);
+            const forgotLandscape = modalRoot.querySelector("[data-panel-id='UserSetPasswordWithEmailPanel']") as HTMLElement;
+            const forgotLandscapeHeader = forgotLandscape.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const forgotLandscapeFooter = forgotLandscape.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            expect(forgotLandscape).toHaveAttribute("data-tw-modal-compact", "true");
+            expect(forgotLandscapeHeader).toHaveClass("px-3.5", "py-1");
+            expect(forgotLandscapeFooter).toHaveClass("px-3.5", "py-1.5");
+            expect(within(forgotLandscapeHeader).getByRole("button", { name: "Close" })).toHaveClass("size-7", "before:-inset-1.5");
+            uForgotLandscape();
+
+            // Reset modal state and open RegisterModal via UserRegisterPanel override
+            resetLoginSliceStoreForTest();
+            const notifyRegClosed = vi.fn();
+            const regOverride = UiBridges_PanelOverrideRegistry.getOverride("UserRegisterPanel");
+            expect(regOverride).not.toBeNull();
+            render(<LoginSliceModalHost />);
+            act(() => {
+                void regOverride!.open(undefined, { panelId: "UserRegisterPanel", layer: 0, notifyClosed: notifyRegClosed });
+            });
+            const regDialog = modalRoot.querySelector("[data-panel-id='UserRegisterPanel']") as HTMLElement;
+            const regHeader = regDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const regFooter = regDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            expect(within(regHeader).getByRole("button", { name: "Close" })).toBeInTheDocument();
+            expect(within(regFooter).getByRole("button", { name: "Help" })).toBeInTheDocument();
+            expect(within(regFooter).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+            expect(within(regFooter).getByRole("button", { name: "Register" })).toBeInTheDocument();
+
+            fireEvent.click(within(regFooter).getByRole("button", { name: "Help" }));
+            expect(showHelp).toHaveBeenCalledTimes(1);
+            expect(showHelp.mock.calls[0][0].getContent()).toBe("Register help text");
+
+            fireEvent.change(within(regDialog).getByLabelText("Account"), { target: { value: "modal_user" } });
+            fireEvent.change(within(regDialog).getByLabelText("Nickname"), { target: { value: "ModalHero" } });
+            fireEvent.change(within(regDialog).getByLabelText("Password"), { target: { value: "pw12345" } });
+            fireEvent.change(within(regDialog).getByLabelText("Confirm Password"), { target: { value: "pw12345" } });
+            fireEvent.click(within(regFooter).getByRole("button", { name: "Register" }));
+            await waitFor(() => {
+                expect(regSpy).toHaveBeenCalledWith("modal_user", "pw12345", "pw12345", "ModalHero");
+                expect(notifyRegClosed).toHaveBeenCalledTimes(1);
+            });
+
+            // CompleteAccountModal chrome & localized Close button
+            const completeOverride = UiBridges_PanelOverrideRegistry.getOverride("UserCompleteAccountPanel");
+            expect(completeOverride).not.toBeNull();
+            act(() => {
+                void completeOverride!.open(undefined, { panelId: "UserCompleteAccountPanel", layer: 0, notifyClosed: () => {} });
+            });
+            const completeDialog = modalRoot.querySelector("[data-panel-id='UserCompleteAccountPanel']") as HTMLElement;
+            const completeHeader = completeDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const completeFooter = completeDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            expect(completeHeader).toHaveClass("px-3.5", "py-1");
+            expect(completeFooter).toHaveClass("px-3.5", "py-1.5");
+            expect(within(completeHeader).getByRole("button", { name: "Close" })).toBeInTheDocument();
+        } finally {
+            regSpy.mockRestore();
+            uninstall();
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
         }
     });
 

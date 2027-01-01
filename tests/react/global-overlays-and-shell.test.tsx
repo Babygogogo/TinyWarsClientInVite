@@ -430,6 +430,10 @@ describe("AppHeader, MainRouteView, LegacyHybridFallback, and routeMeta", () => 
             AppSessions_NavigationStore.resetRoute({ type: "Lobby" });
         });
         expect(screen.getByTestId("react-lobby")).toBeInTheDocument();
+        const mainEl = container.querySelector("main");
+        expect(mainEl).not.toBeNull();
+        expect(mainEl).toHaveClass("overflow-hidden");
+        expect(mainEl).not.toHaveClass("overflow-y-auto");
 
         // Hot rollback on lobby route falls back to legacy immediately.
         act(() => {

@@ -29,6 +29,7 @@ import {
     type AppSessions_NavigationTypes,
     AutoTourneys_Constants,
     AutoTourneys_Mains_Provider,
+    GameModes_Constants,
     Helpers_GameFlow,
     Lang_TextType,
     Lang_Utils,
@@ -97,6 +98,8 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
     const { t } = useLang();
     const { mode } = useViewportMode();
     const isShortLandscape = mode === "mobileLandscapeShort";
+    const isPortraitMobile = mode === "mobilePortrait";
+    const isMobile = isPortraitMobile || isShortLandscape;
 
     const [rlwStatus, setRlwStatus] = useState<RlwStatus>("none");
 
@@ -201,15 +204,18 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
             ? "ranked"
             : "multi";
 
-    const handleShowModeHelp = (): void => {
-        if (activeSubmode == null) {
-            return;
-        }
-        const modeId = activeSubmode.modeId;
+    const openModeHelp = (modeId: GameModes_Constants.ModeId): void => {
         UiBridges_AppUiBridge.showHelp({
             getTitle: () => Lang_Utils.getGameModeName(modeId) ?? "",
             getContent: () => Lang_Utils.getGameModeHelpText(modeId) ?? "",
         });
+    };
+
+    const handleShowModeHelp = (): void => {
+        if (activeSubmode == null) {
+            return;
+        }
+        openModeHelp(activeSubmode.modeId);
     };
 
     const handleAtrRegistration = async (): Promise<void> => {
@@ -452,6 +458,12 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     icon: <Map className="size-5 text-text-secondary" aria-hidden="true" />,
                     onClick: () => Helpers_GameFlow.openPreviewMapList({ mode: "Mrr", hasFog: false }),
                 },
+                {
+                    id: "mrr-mode-help",
+                    title: t(Lang_TextType.TextType.ModeHelpTooltip),
+                    icon: <HelpCircle className="size-5 text-text-secondary" aria-hidden="true" />,
+                    onClick: () => openModeHelp(GameModes_Constants.ModeId.RankedMatch),
+                },
             ];
             break;
         case "Atr":
@@ -504,11 +516,6 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                 {
                     id: "spm-roguelike",
                     title: t(Lang_TextType.TextType.RogueLike),
-                    description: rlwStatus === "pendingClear"
-                        ? t(Lang_TextType.TextType.RlwPendingClear)
-                        : rlwStatus === "continueRun"
-                            ? t(Lang_TextType.TextType.RlwContinueRun)
-                            : undefined,
                     badgeText: rlwStatus === "pendingClear"
                         ? t(Lang_TextType.TextType.RlwPendingClear)
                         : rlwStatus === "continueRun"
@@ -580,68 +587,87 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
         <TacticalBackdrop variant="lobbyMenu">
             <div
                 data-lobby-menu-page={menu}
+                data-tw-modal-compact={isMobile ? "true" : undefined}
                 className={cn(
-                    "mx-auto flex w-full max-w-6xl flex-col",
+                    "mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden",
                     "pl-[calc(var(--tw-safe-left)+0.75rem)] pr-[calc(var(--tw-safe-right)+0.75rem)]",
                     "sm:pl-[calc(var(--tw-safe-left)+1.25rem)] sm:pr-[calc(var(--tw-safe-right)+1.25rem)]",
                     isShortLandscape
-                        ? "gap-2.5 py-2.5 pb-[calc(var(--tw-safe-bottom)+0.75rem)]"
-                        : "gap-4 py-4 sm:py-5 pb-[calc(var(--tw-safe-bottom)+1.25rem)]",
+                        ? "gap-2 pt-2 pb-[calc(var(--tw-safe-bottom)+0.5rem)]"
+                        : isPortraitMobile
+                            ? "gap-2.5 pt-2.5 pb-[calc(var(--tw-safe-bottom)+0.625rem)]"
+                            : "gap-4 pt-4 sm:pt-5 pb-[calc(var(--tw-safe-bottom)+1rem)]",
                 )}
             >
                 {/* Top Category Switcher */}
-                <div className="flex flex-wrap items-center gap-1.5 rounded-panel border border-border-default bg-surface-1/90 p-1.5">
+                <div
+                    className={cn(
+                        "shrink-0 rounded-panel border border-border-default bg-surface-1/90",
+                        isMobile
+                            ? "grid grid-cols-3 gap-1 p-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1"
+                            : "flex flex-wrap items-center gap-1.5 p-1.5",
+                    )}
+                >
                     <Button
                         variant={activeCategory === "multi" ? "primary" : "ghost"}
                         size="sm"
-                        leftIcon={<Swords className="size-3.5" aria-hidden="true" />}
+                        leftIcon={!isPortraitMobile ? <Swords className="size-3.5" aria-hidden="true" /> : undefined}
                         onClick={() => {
                             if (activeCategory !== "multi" || menu === "Ww") {
                                 Helpers_GameFlow.replaceLobbyMenu("Mcr");
                             }
                         }}
+                        className="relative h-full w-full px-1.5 text-xs sm:w-auto sm:px-2.5 sm:text-[13px]"
                     >
                         <span className="inline-flex items-center gap-1.5">
                             <span>{t(Lang_TextType.TextType.B0137)}</span>
-                            {badge.hasMultiPlayerRedWithoutRanked && <RedDot />}
+                            {badge.hasMultiPlayerRedWithoutRanked && !isPortraitMobile && <RedDot />}
                         </span>
+                        {badge.hasMultiPlayerRedWithoutRanked && isPortraitMobile && (
+                            <RedDot className="absolute right-1.5 top-1.5 size-1.5" />
+                        )}
                     </Button>
                     <Button
                         variant={activeCategory === "ranked" ? "primary" : "ghost"}
                         size="sm"
-                        leftIcon={<Trophy className="size-3.5" aria-hidden="true" />}
+                        leftIcon={!isPortraitMobile ? <Trophy className="size-3.5" aria-hidden="true" /> : undefined}
                         onClick={() => {
                             if (menu !== "Mrr") {
                                 Helpers_GameFlow.replaceLobbyMenu("Mrr");
                             }
                         }}
+                        className="relative h-full w-full px-1.5 text-xs sm:w-auto sm:px-2.5 sm:text-[13px]"
                     >
                         <span className="inline-flex items-center gap-1.5">
                             <span>{t(Lang_TextType.TextType.B0404)}</span>
-                            {badge.hasRankedModeRed && <RedDot />}
+                            {badge.hasRankedModeRed && !isPortraitMobile && <RedDot />}
                         </span>
+                        {badge.hasRankedModeRed && isPortraitMobile && (
+                            <RedDot className="absolute right-1.5 top-1.5 size-1.5" />
+                        )}
                     </Button>
                     <Button
                         variant={activeCategory === "single" ? "primary" : "ghost"}
                         size="sm"
-                        leftIcon={<Gamepad2 className="size-3.5" aria-hidden="true" />}
+                        leftIcon={!isPortraitMobile ? <Gamepad2 className="size-3.5" aria-hidden="true" /> : undefined}
                         onClick={() => {
                             if (menu !== "Spm") {
                                 Helpers_GameFlow.replaceLobbyMenu("Spm");
                             }
                         }}
+                        className="h-full w-full px-1.5 text-xs sm:w-auto sm:px-2.5 sm:text-[13px]"
                     >
                         {t(Lang_TextType.TextType.B0138)}
                     </Button>
                 </div>
 
-                {/* Inline 6-mode horizontal scrollable switcher for Multiplayer modes */}
+                {/* Inline 5-mode horizontal scrollable switcher for Multiplayer modes */}
                 {activeSubmode != null && (
-                    <div className="flex items-center gap-2 border-b border-border-default">
+                    <div className="flex shrink-0 items-center gap-2 border-b border-border-default">
                         <div
                             role="tablist"
                             aria-label={t(Lang_TextType.TextType.B1013)}
-                            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0"
+                            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pb-0"
                         >
                             {MULTIPLAYER_SUBMODES.map(submode => {
                                 const isSelected = menu === submode.menu;
@@ -659,9 +685,12 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                                             }
                                         }}
                                         className={cn(
-                                            "inline-flex min-h-[var(--tw-control-height-md)] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-1.5 text-[13px] font-medium leading-snug",
+                                            "inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 font-medium leading-snug",
                                             "transition-colors duration-[var(--tw-duration-fast)]",
                                             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-inset",
+                                            isShortLandscape
+                                                ? "min-h-8 px-2.5 py-1 text-xs"
+                                                : "min-h-[var(--tw-control-height-md)] px-3 py-1.5 text-[13px]",
                                             isSelected
                                                 ? "border-accent-gold text-text-primary"
                                                 : "border-transparent text-text-secondary hover:text-text-primary",
@@ -688,7 +717,12 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
 
                 {/* Spectate Subheader */}
                 {menu === "Ww" && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border-default bg-surface-1/90 px-3.5 py-2.5">
+                    <div
+                        className={cn(
+                            "flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-panel border border-border-default bg-surface-1/90",
+                            isMobile ? "px-3 py-1.5" : "px-3.5 py-2.5",
+                        )}
+                    >
                         <div className="inline-flex items-center gap-2 text-sm font-semibold text-text-primary">
                             <Eye className="size-4 text-focus-ring" aria-hidden="true" />
                             <span>{t(Lang_TextType.TextType.B0206)}</span>
@@ -707,11 +741,14 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
 
                 {/* Responsive Action Card Grid */}
                 <div
+                    data-lobby-menu-grid="true"
                     className={cn(
-                        "grid gap-3",
+                        "grid min-h-0",
                         isShortLandscape
-                            ? "grid-cols-2 lg:grid-cols-3"
-                            : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+                            ? "grid-cols-3 auto-rows-fr gap-2"
+                            : isPortraitMobile
+                                ? "grid-cols-1 auto-rows-fr gap-2"
+                                : "grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3",
                     )}
                 >
                     {actions.map(action => (
@@ -723,16 +760,25 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                                 void action.onClick();
                             }}
                             className={cn(
-                                "tw-surface-card-alpha group flex cursor-pointer items-center justify-between gap-3 rounded-panel border border-border-default text-left",
+                                "tw-surface-card-alpha group flex min-w-0 cursor-pointer items-center justify-between gap-2.5 rounded-panel border border-border-default text-left",
                                 "transition-[border-color,background-color] duration-[var(--tw-duration-fast)]",
                                 "hover:border-border-strong hover:bg-surface-2",
                                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
                                 action.primary && "border-l-[3px] border-l-accent-primary",
-                                isShortLandscape ? "min-h-[3.5rem] px-3 py-2.5" : "min-h-[4.25rem] p-3.5 sm:p-4",
+                                isShortLandscape
+                                    ? "min-h-[3.25rem] px-3 py-2"
+                                    : isPortraitMobile
+                                        ? "min-h-[3.25rem] px-3 py-2"
+                                        : "min-h-[4.25rem] gap-3 p-3.5 sm:p-4",
                             )}
                         >
-                            <div className="flex min-w-0 items-center gap-3">
-                                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-control border border-border-subtle bg-surface-2">
+                            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                                <span
+                                    className={cn(
+                                        "inline-flex shrink-0 items-center justify-center rounded-control border border-border-subtle bg-surface-2",
+                                        isShortLandscape ? "size-8" : (isPortraitMobile ? "size-9" : "size-10"),
+                                    )}
+                                >
                                     {action.icon}
                                 </span>
                                 <div className="min-w-0 flex-1">

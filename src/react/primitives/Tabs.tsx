@@ -49,7 +49,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         >
             <BaseTabs.List
                 className={cn(
-                    "flex items-center gap-1 overflow-x-auto border-b border-border-default pb-0",
+                    "flex items-center gap-1 overflow-x-auto overscroll-x-contain border-b border-border-default pb-0",
                     listClassName,
                 )}
             >

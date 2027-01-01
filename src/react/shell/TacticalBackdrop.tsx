@@ -45,7 +45,7 @@ export function TacticalBackdrop({
         <div
             data-tw-backdrop={variant}
             className={cn(
-                "relative flex min-h-full w-full flex-col overflow-x-hidden bg-surface-0",
+                "relative flex h-full w-full flex-col overflow-hidden bg-surface-0",
                 className,
             )}
         >
@@ -71,7 +71,7 @@ export function TacticalBackdrop({
                     )}
                 />
             </div>
-            <div className={cn("relative z-10 w-full flex-1", contentClassName)}>
+            <div className={cn("relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-hidden", contentClassName)}>
                 {children}
             </div>
         </div>

@@ -11,7 +11,6 @@ import {
     LogIn,
     MoreHorizontal,
     Smartphone,
-    UserRound,
     Volume2,
     Wrench,
     X,
@@ -42,6 +41,7 @@ import { Tabs, type TabItem } from "../../primitives/Tabs.tsx";
 import { TacticalBackdrop } from "../../shell/TacticalBackdrop.tsx";
 import { cn } from "../../utils/cn.ts";
 import { checkWebGlSupport } from "./checkWebGlSupport.ts";
+import { GuestLoginSection } from "./GuestLoginSection.tsx";
 import {
     getLoginSliceSnapshot,
     openApkOrientationModal,
@@ -303,7 +303,7 @@ export function LoginPage() {
                         </Button>
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <div className="mt-1">
                         <Button
                             type="submit"
                             variant="primary"
@@ -311,22 +311,9 @@ export function LoginPage() {
                             sfx="confirm"
                             loading={isSubmitting}
                             leftIcon={<LogIn className="size-4" aria-hidden="true" />}
-                            className="min-w-[8rem] flex-1"
+                            className="w-full"
                         >
                             {t(Lang_TextType.TextType.B0173)}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size={isShortLandscape ? "md" : "lg"}
-                            disabled={isSubmitting}
-                            leftIcon={<UserRound className="size-4" aria-hidden="true" />}
-                            onClick={() => {
-                                void handleGuestLogin();
-                            }}
-                            className="shrink-0"
-                        >
-                            {t(Lang_TextType.TextType.B1487)}
                         </Button>
                     </div>
                 </form>
@@ -341,6 +328,20 @@ export function LoginPage() {
                 />
             ),
         },
+        {
+            value: "guest",
+            label: t(Lang_TextType.TextType.B1487),
+            content: (
+                <GuestLoginSection
+                    compact={isShortLandscape}
+                    isPortraitMobile={isPortraitMobile}
+                    isSubmitting={isSubmitting}
+                    onGuestLogin={() => {
+                        void handleGuestLogin();
+                    }}
+                />
+            ),
+        },
     ];
 
     const moreToolsPopover = (
@@ -349,6 +350,8 @@ export function LoginPage() {
             onOpenChange={setMoreToolsOpen}
             side={isShortLandscape ? "bottom" : "top"}
             align={isShortLandscape ? "start" : "center"}
+            blocking
+            panelId="LoginMoreToolsPopover"
             title={t(Lang_TextType.TextType.MoreTools)}
             trigger={(
                 <Button
@@ -489,7 +492,7 @@ export function LoginPage() {
         <TacticalBackdrop
             variant="login"
             contentClassName={cn(
-                "flex min-h-full w-full flex-col justify-between",
+                "flex h-full w-full flex-col justify-between",
                 isShortLandscape
                     ? "gap-1 pt-[calc(var(--tw-safe-top)+0.25rem)] pb-[calc(var(--tw-safe-bottom)+0.25rem)]"
                     : isPortraitMobile

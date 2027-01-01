@@ -3666,6 +3666,14 @@ export const TextType = {
     FormatWatchRequests : 3394,
     FormatPendingTurnBadge : 3395,
     PrivacyAndCopyright : 2692,
+    FormalAccount : 2693,
+    GuestLoginAction : 2694,
+    GuestCompareFastEntry : 2695,
+    FormalCompareAccountLogin : 2696,
+    AccountCompareFullGameplay : 2697,
+    GuestCompareBrowserOnly : 1090,
+    FormalCompareCrossDevice : 1091,
+    GuestUpgradeAnytimeNote : 1092,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

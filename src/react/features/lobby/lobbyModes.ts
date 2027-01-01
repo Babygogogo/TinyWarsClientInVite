@@ -8,7 +8,7 @@ import {
 } from "../../../internal.ts";
 
 export interface MultiPlayerSubmodeDef {
-    readonly menu: Extract<AppSessions_NavigationTypes.LobbyMenuId, "Mcr" | "Ccr" | "Mfr" | "Mmr" | "Mrr" | "Atr">;
+    readonly menu: Extract<AppSessions_NavigationTypes.LobbyMenuId, "Mcr" | "Ccr" | "Mfr" | "Mmr" | "Atr">;
     readonly modeId: GameModes_Constants.ModeId;
     readonly getLabel: (t: (textType: Lang_TextType.TextType) => string) => string;
     readonly isRed: (badge: Lobby_BadgeStore.LobbyBadgeSnapshot) => boolean;
@@ -38,12 +38,6 @@ export const MULTIPLAYER_SUBMODES: readonly MultiPlayerSubmodeDef[] = [
         modeId: GameModes_Constants.ModeId.UnrankedMatch,
         getLabel: t => t(Lang_TextType.TextType.B1012),
         isRed: badge => badge.hasMultiMatchModeRed,
-    },
-    {
-        menu: "Mrr",
-        modeId: GameModes_Constants.ModeId.RankedMatch,
-        getLabel: t => t(Lang_TextType.TextType.B0404),
-        isRed: badge => badge.hasRankedModeRed,
     },
     {
         menu: "Atr",

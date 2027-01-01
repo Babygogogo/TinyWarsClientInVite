@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type RefObject } from "react";
 import { Eye, EyeOff, HelpCircle, UserPlus } from "lucide-react";
 import {
     AppSessions_AuthController,
@@ -23,12 +23,16 @@ export interface RegisterFormProps {
     readonly onSuccess?: () => void;
     readonly onCancel?: () => void;
     readonly compact?: boolean;
+    readonly hideActions?: boolean;
+    readonly submitRef?: RefObject<(() => void) | null>;
 }
 
 export function RegisterForm({
     onSuccess,
     onCancel,
     compact = false,
+    hideActions = false,
+    submitRef,
 }: RegisterFormProps) {
     const authPhase = useExternalStoreSelector(_authControllerAdapter, s => s.phase);
     const { t } = useLang();
@@ -48,8 +52,7 @@ export function RegisterForm({
         });
     };
 
-    const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-        event.preventDefault();
+    const submitForm = useCallback(async (): Promise<void> => {
         if (isSubmitting) {
             return;
         }
@@ -73,6 +76,23 @@ export function RegisterForm({
         if ((res.reason === "validation") && (res.field != null) && (res.validationText != null)) {
             setFieldErrors({ [res.field]: res.validationText });
         }
+    }, [account, isSubmitting, nickname, onSuccess, password0, password1]);
+
+    useEffect(() => {
+        if (submitRef == null) {
+            return;
+        }
+        submitRef.current = () => {
+            void submitForm();
+        };
+        return () => {
+            submitRef.current = null;
+        };
+    }, [submitForm, submitRef]);
+
+    const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+        event.preventDefault();
+        void submitForm();
     };
 
     const passwordToggle = (
@@ -157,42 +177,46 @@ export function RegisterForm({
                 />
             </div>
 
-            <div className="mt-1 flex items-center justify-end gap-2">
-                {onCancel != null && (
+            {hideActions ? (
+                <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+            ) : (
+                <div className="mt-1 flex items-center justify-end gap-2">
+                    {onCancel != null && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            sfx="cancel"
+                            disabled={isSubmitting}
+                            onClick={onCancel}
+                        >
+                            {t(Lang_TextType.TextType.B0154)}
+                        </Button>
+                    )}
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        size={submitSize}
+                        sfx="confirm"
+                        loading={isSubmitting}
+                        leftIcon={<UserPlus className="size-4" aria-hidden="true" />}
+                        className={onCancel != null ? undefined : "flex-1"}
+                    >
+                        {t(Lang_TextType.TextType.B0174)}
+                    </Button>
                     <Button
                         type="button"
                         variant="secondary"
-                        sfx="cancel"
+                        size={submitSize}
+                        aria-label={t(Lang_TextType.TextType.B0143)}
+                        title={t(Lang_TextType.TextType.B0143)}
                         disabled={isSubmitting}
-                        onClick={onCancel}
+                        onClick={handleOpenHelp}
+                        className="shrink-0"
                     >
-                        {t(Lang_TextType.TextType.B0154)}
+                        <HelpCircle className="size-4" aria-hidden="true" />
                     </Button>
-                )}
-                <Button
-                    type="submit"
-                    variant="primary"
-                    size={submitSize}
-                    sfx="confirm"
-                    loading={isSubmitting}
-                    leftIcon={<UserPlus className="size-4" aria-hidden="true" />}
-                    className={onCancel != null ? undefined : "flex-1"}
-                >
-                    {t(Lang_TextType.TextType.B0174)}
-                </Button>
-                <Button
-                    type="button"
-                    variant="secondary"
-                    size={submitSize}
-                    aria-label={t(Lang_TextType.TextType.B0143)}
-                    title={t(Lang_TextType.TextType.B0143)}
-                    disabled={isSubmitting}
-                    onClick={handleOpenHelp}
-                    className="shrink-0"
-                >
-                    <HelpCircle className="size-4" aria-hidden="true" />
-                </Button>
-            </div>
+                </div>
+            )}
         </form>
     );
 }

@@ -455,4 +455,79 @@ describe("ReactAppUiBridge global dialogs & queue settlement", () => {
 
         uninstall();
     });
+
+    it("prevents click-through on CommonHelpPanel and CommonErrorPanel scrims and stacks Help above IntegerInputDialog", () => {
+        seedCommonText();
+        const uninstall = installReactAppUiBridge(reactAppUiBridge);
+        render(<GlobalOverlayHost controller={reactAppUiBridge} />);
+
+        const modalRoot = document.getElementById("tw-modal-root")!;
+
+        // 1. CommonHelpPanel stays open on pointerDown/mouseDown/mouseUp and closes on click.
+        act(() => {
+            UiBridges_AppUiBridge.showHelp({
+                getTitle: () => "Scrim Help",
+                getContent: () => "Help body",
+            });
+        });
+        const helpOverlay = modalRoot.querySelector("[data-panel-id='CommonHelpPanel']")!.closest("[data-tw-overlay='modal']") as HTMLElement;
+        const helpScrim = helpOverlay.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        expect(helpOverlay).toHaveClass("z-[36]");
+        fireEvent.pointerDown(helpScrim, { button: 0 });
+        fireEvent.mouseDown(helpScrim, { button: 0 });
+        fireEvent.mouseUp(helpScrim, { button: 0 });
+        expect(screen.getByText("Scrim Help")).toBeInTheDocument();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+        fireEvent.pointerUp(helpScrim, { button: 0 });
+        fireEvent.click(helpScrim, { button: 0 });
+        expect(screen.queryByText("Scrim Help")).not.toBeInTheDocument();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+
+        // 2. CommonErrorPanel stays open on pointerDown/mouseDown/mouseUp and closes on click.
+        const onErrorClose = vi.fn();
+        act(() => {
+            UiBridges_AppUiBridge.showError("Scrim Error", onErrorClose);
+        });
+        const errorOverlay = modalRoot.querySelector("[data-panel-id='CommonErrorPanel']")!.closest("[data-tw-overlay='modal']") as HTMLElement;
+        const errorScrim = errorOverlay.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        fireEvent.pointerDown(errorScrim, { button: 0 });
+        fireEvent.mouseDown(errorScrim, { button: 0 });
+        fireEvent.mouseUp(errorScrim, { button: 0 });
+        expect(screen.getByText("Scrim Error")).toBeInTheDocument();
+        expect(onErrorClose).not.toHaveBeenCalled();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+        fireEvent.pointerUp(errorScrim, { button: 0 });
+        fireEvent.click(errorScrim, { button: 0 });
+        expect(screen.queryByText("Scrim Error")).not.toBeInTheDocument();
+        expect(onErrorClose).toHaveBeenCalledTimes(1);
+
+        // 3. CommonHelpPanel opened over IntegerInputDialog stacks above z-30 and scrim click closes only Help.
+        act(() => {
+            UiBridges_AppUiBridge.inputInteger({
+                getTitle: () => "Value With Help",
+                currentValue: 10,
+                minValue: 0,
+                maxValue: 20,
+                getHelpText: () => "Integer help text",
+                callback: () => {},
+            });
+        });
+        const intOverlay = modalRoot.querySelector("[data-panel-id='CommonInputIntegerPanel']")!.closest("[data-tw-overlay='modal']") as HTMLElement;
+        expect(intOverlay).toHaveClass("z-30");
+
+        fireEvent.click(screen.getByRole("button", { name: "Help" }));
+        expect(screen.getByText("Integer help text")).toBeInTheDocument();
+        const stackedHelpOverlay = modalRoot.querySelector("[data-panel-id='CommonHelpPanel']")!.closest("[data-tw-overlay='modal']") as HTMLElement;
+        const stackedHelpScrim = stackedHelpOverlay.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        expect(stackedHelpOverlay).toHaveClass("z-[36]");
+
+        fireEvent.pointerDown(stackedHelpScrim, { button: 0 });
+        fireEvent.pointerUp(stackedHelpScrim, { button: 0 });
+        fireEvent.click(stackedHelpScrim, { button: 0 });
+        expect(screen.queryByText("Integer help text")).not.toBeInTheDocument();
+        expect(screen.getByText("Value With Help")).toBeInTheDocument();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+
+        uninstall();
+    });
 });

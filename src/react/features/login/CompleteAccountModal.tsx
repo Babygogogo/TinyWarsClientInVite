@@ -81,6 +81,7 @@ export function CompleteAccountModal({
             scope="global"
             size="md"
             title={t(Lang_TextType.TextType.B1486)}
+            closeButtonLabel={t(Lang_TextType.TextType.B0204)}
             footer={(
                 <>
                     <Button

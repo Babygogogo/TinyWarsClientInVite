@@ -107,6 +107,7 @@ export function ForgotPasswordModal({
             scope="route"
             size="md"
             title={t(Lang_TextType.TextType.B1336)}
+            closeButtonLabel={t(Lang_TextType.TextType.B0204)}
             footer={(
                 <>
                     <Button

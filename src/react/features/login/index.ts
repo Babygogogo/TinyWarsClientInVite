@@ -1,6 +1,7 @@
 export { LoginPage } from "./LoginPage.tsx";
 export { LoginSliceModalHost } from "./LoginSliceModalHost.tsx";
 export { ForgotPasswordModal, type ForgotPasswordModalProps } from "./ForgotPasswordModal.tsx";
+export { GuestLoginSection, type GuestLoginSectionProps } from "./GuestLoginSection.tsx";
 export { CompleteAccountModal, type CompleteAccountModalProps } from "./CompleteAccountModal.tsx";
 export { RegisterModal, type RegisterModalProps } from "./RegisterModal.tsx";
 export { RegisterForm, type RegisterFormProps } from "./RegisterForm.tsx";

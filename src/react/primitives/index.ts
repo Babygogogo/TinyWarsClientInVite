@@ -3,7 +3,13 @@ export { Panel, type PanelPadding, type PanelProps, type PanelVariant } from "./
 export { Badge, OnlineIndicator, type BadgeProps, type BadgeSize, type BadgeVariant, type OnlineIndicatorProps } from "./Badge.tsx";
 export { FactionChip, type FactionChipProps, type FactionChipVariant } from "./FactionChip.tsx";
 export { SpriteIcon, type SpriteIconProps } from "./SpriteIcon.tsx";
-export { OverlayPortal, getOverlayPortalContainer, stopCanvasPointerEvent, stopCanvasWheelEvent } from "./OverlayPortal.tsx";
+export {
+    OverlayPortal,
+    getOverlayPortalContainer,
+    stopCanvasMouseEvent,
+    stopCanvasPointerEvent,
+    stopCanvasWheelEvent,
+} from "./OverlayPortal.tsx";
 export { Modal, type ModalProps, type ModalSize } from "./Modal.tsx";
 export { Drawer, type DrawerProps } from "./Drawer.tsx";
 export { AdaptiveOverlay, BottomSheet, type AdaptiveOverlayProps, type BottomSheetProps } from "./BottomSheet.tsx";

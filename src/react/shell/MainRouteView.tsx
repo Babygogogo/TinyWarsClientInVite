@@ -149,7 +149,7 @@ export function MainRouteView({
             data-current-route={currentRoute.type}
             data-route-owner="react"
             className={cn(
-                "flex h-full w-full flex-col",
+                "flex h-full w-full flex-col overflow-hidden",
                 meta.isWarRoute ? "pointer-events-none bg-transparent" : "pointer-events-auto bg-surface-0",
             )}
         >
@@ -162,11 +162,11 @@ export function MainRouteView({
             )}
             <main
                 className={cn(
-                    "min-h-0 flex-1",
-                    meta.isWarRoute ? "pointer-events-none overflow-hidden" : "overflow-y-auto",
+                    "min-h-0 flex-1 overflow-hidden",
+                    meta.isWarRoute && "pointer-events-none",
                 )}
             >
-                <div className={cn(_renderLayoutWidthClass(meta.layoutWidth), "h-full")}>
+                <div className={cn(_renderLayoutWidthClass(meta.layoutWidth), "h-full min-h-0 overflow-hidden")}>
                     {renderer(currentRoute)}
                 </div>
             </main>

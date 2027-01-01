@@ -66,6 +66,7 @@ export function ApkScreenOrientationModal({ open, onClose }: ApkScreenOrientatio
             scope="route"
             size="sm"
             title={t(Lang_TextType.TextType.B0159)}
+            closeButtonLabel={t(Lang_TextType.TextType.B0204)}
             footer={(
                 <>
                     <Button variant="secondary" sfx="cancel" onClick={onClose}>

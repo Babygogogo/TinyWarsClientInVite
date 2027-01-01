@@ -2,7 +2,12 @@ import { AppSessions_BlockStore } from "../../internal.ts";
 import { useExternalStoreSelector } from "../hooks/useExternalStoreSelector.ts";
 import { useModalBlocker } from "../hooks/useModalBlocker.ts";
 import { Spinner } from "../primitives/EmptyState.tsx";
-import { OverlayPortal, stopCanvasPointerEvent, stopCanvasWheelEvent } from "../primitives/OverlayPortal.tsx";
+import {
+    OverlayPortal,
+    stopCanvasMouseEvent,
+    stopCanvasPointerEvent,
+    stopCanvasWheelEvent,
+} from "../primitives/OverlayPortal.tsx";
 import { APP_GLOBAL_SLICE_ID, useIsSliceEnabled } from "./ReactPanelRegistry.ts";
 
 const _blockStoreAdapter = {
@@ -31,8 +36,12 @@ export function BlockOverlay() {
                 aria-busy="true"
                 aria-label={activeEntry.title || activeEntry.content}
                 onPointerDown={stopCanvasPointerEvent}
+                onPointerUp={stopCanvasPointerEvent}
+                onMouseDown={stopCanvasMouseEvent}
+                onMouseUp={stopCanvasMouseEvent}
+                onClick={stopCanvasMouseEvent}
                 onWheel={stopCanvasWheelEvent}
-                className="tw-react-root pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-surface-scrim p-4"
+                className="tw-react-root pointer-events-auto fixed inset-0 z-40 flex touch-none items-center justify-center bg-surface-scrim p-4"
             >
                 <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-panel border border-border-strong bg-surface-3 px-6 py-5 text-center shadow-2xl">
                     <Spinner size="lg" label={activeEntry.title || activeEntry.content} />

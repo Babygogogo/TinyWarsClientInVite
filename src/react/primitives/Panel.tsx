@@ -108,7 +108,7 @@ export const Panel = forwardRef<HTMLDivElement, PanelProps>(function PanelImpl(p
             {...rest}
         >
             {header != null && (
-                <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5">
+                <div className="flex min-h-9 items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-1.5">
                     {header}
                 </div>
             )}
@@ -118,7 +118,7 @@ export const Panel = forwardRef<HTMLDivElement, PanelProps>(function PanelImpl(p
                 children
             )}
             {footer != null && (
-                <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-3.5 py-2.5">
+                <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-3.5 py-1.5">
                     {footer}
                 </div>
             )}

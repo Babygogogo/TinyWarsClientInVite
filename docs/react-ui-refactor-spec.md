@@ -121,6 +121,13 @@
 - **轻量交互**（Alert / Confirm / Help / 单项输入）：三端统一居中弹窗。
 - **中重度弹层**（造兵、筛选、各类复合选择器、单位/CO 详情、设置）：桌面端用居中中大号弹窗或右侧抽屉；手机竖屏用 **Bottom Sheet（`max-h-[85dvh]`）** 或 **全屏页（`100dvh`，用于复杂表单/多层列表）**。
 - **手机矮横屏**：所有中重度弹层统一采用 **满高宽浮层（约 `94dvh`，固定头尾栏 sticky、中间内容区滚动）**，避免确认按钮被挤出视口。
+- **统一弹层与面板顶底栏紧凑 Chrome 约束（以 `CommonHelpPanel` / `Modal` 为唯一基准）**：
+  - 全部弹层容器（`Modal`、`Drawer`、`BottomSheet`、`AdaptiveOverlay`）必须复用共享 `OverlayChrome`（`OverlayHeader` / `OverlayFooter` / `getOverlayBodyClassName`，位于 `src/react/primitives/OverlayChrome.tsx`），禁止在单个弹层内手写 `py-2.5` / `py-3` 顶底栏，也禁止在 `BottomSheet` 顶部添加无交互的纯装饰拖拽手柄条。
+  - **顶栏（`data-tw-overlay-header="true"`）**：`sticky top-0`，桌面/竖屏 `px-4 py-1.5` + `text-base` 标题 + `size-8` 关闭按钮（约 `45px`）；关闭按钮采用 `min-h-0 min-w-0 p-0 -mr-1 before:content-[''] before:absolute before:-inset-1.5` 外扩伪元素触控热区（保持 `44×44px` 可点击热区而不撑高顶栏）。矮横屏（`mobileLandscapeShort`）收紧为 `px-3.5 py-1` + `text-sm` + `size-7`（约 `37px`）。
+  - **正文区**：`min-h-0 flex-1 overflow-y-auto`，桌面/竖屏 `px-4 py-3`（矮横屏 `px-3.5 py-2.5`）。
+  - **底栏（`data-tw-overlay-footer="true"`）**：`sticky bottom-0`，统一 `px-4 py-1.5`（矮横屏 `px-3.5 py-1.5`），并在 `mobileLandscapeShort` 下为对话框容器挂上 `data-tw-modal-compact="true"`，使触屏粗指针控件高度收紧至 `2.125rem`（桌面/矮横屏约 `47px`，粗指针竖屏约 `57px` + 安全区）。
+  - **业务弹层接入纪律**：所有业务弹层的主/次操作按钮必须放入 `footer` 槽位（不得堆放在可滚动正文内），并传入本地化 `closeButtonLabel={t(Lang_TextType.TextType.B0204)}` 与 `panelId`（输出 `data-panel-id`）。
+  - **内联卡片 `Panel`**：带 `header` / `footer` 槽位的 `Panel` 原语同步采用紧凑内边距（`header`：`min-h-9 px-3.5 py-1.5`；`footer`：`px-3.5 py-1.5`）。
 
 ### D2.6 重型创作与管理界面（133 / 361 面板）
 - 涵盖 `mapEditors`（36）、`warEvent`（86）、`mapManagement`（10）、`gm`（1）。
@@ -247,4 +254,4 @@
      - `MainRouteView` 外层 `<main>` 锁定 `overflow-hidden` 且 `main.scrollHeight <= main.clientHeight`；
      - A 类固定结构页：全部常驻模块与底栏边界完整落于视口内（`bottom <= window.innerHeight`，零裁切、零整页滚动）；
      - B 类长内容/列表页：外层壳体与头/筛选/底栏固定不动，仅受边界约束的内部数据或表单容器滚动。
-   - 交互核验：无控制台报错、指针与滚轮无 Canvas 穿透、快捷键隔离正常、断线/WebGL 异常降级正常。
+   - 交互核验：无控制台报错、指针与滚轮无 Canvas 穿透、快捷键隔离正常、断线/WebGL 异常降级正常；并在 `3 视口 × 3 语言` 下核验各弹层 `[data-tw-overlay-header="true"]` / `[data-tw-overlay-footer="true"]` 高度与 `CommonHelpPanel` 严格一致（无重复拖柄、无过厚顶底栏、主操作按钮固定在底栏）。

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -9,13 +9,17 @@ import {
     VisualAssets_SpriteManifest,
 } from "../../src/internal.ts";
 import {
+    AdaptiveOverlay,
     BottomSheet,
+    Button,
     Drawer,
     FactionChip,
     Input,
     Modal,
     NumberInput,
     OnlineIndicator,
+    Panel,
+    Popover,
     Select,
     SpriteIcon,
     Switch,
@@ -90,6 +94,526 @@ describe("Overlay primitives (Modal, Drawer, BottomSheet)", () => {
             expect(AppSessions_NavigationBackController.requestBack("escape")).toBe("consumed");
         });
         expect(onClose).toHaveBeenCalledWith("escape");
+    });
+
+    it("renders blocking Popover with scrim backdrop in #tw-modal-root, blocks input, and closes once on outside click", async () => {
+        const onOpenChange = vi.fn();
+        render(
+            <Popover
+                blocking
+                panelId="TestBlockingPopover"
+                onOpenChange={onOpenChange}
+                title="Info"
+                trigger={<Button>Open</Button>}
+            >
+                <p>Popover body</p>
+            </Popover>,
+        );
+
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(onOpenChange).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).toHaveBeenLastCalledWith(true);
+
+        const backdrop = modalRoot.querySelector("[data-tw-popover-backdrop='true']") as HTMLElement;
+        expect(backdrop).not.toBeNull();
+        expect(backdrop).toHaveClass("pointer-events-auto", "fixed", "inset-0", "bg-surface-scrim");
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+        expect(Keyboard_KbManager.isBlocked()).toBe(true);
+        expect(AppSessions_NavigationStore.getOverlayStack().length).toBe(1);
+        expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
+
+        // Clicking inside keeps it open.
+        fireEvent.click(screen.getByText("Popover body"));
+        expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).not.toBeNull();
+        expect(onOpenChange).toHaveBeenCalledTimes(1);
+
+        // Clicking backdrop closes it once and releases blockers/overlay state.
+        fireEvent.click(backdrop);
+        await waitFor(() => {
+            expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+        });
+        expect(onOpenChange).toHaveBeenCalledTimes(2);
+        expect(onOpenChange).toHaveBeenLastCalledWith(false);
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+        expect(Keyboard_KbManager.isBlocked()).toBe(false);
+        expect(AppSessions_NavigationStore.getOverlayStack().length).toBe(0);
+    });
+
+    it("keeps blocking Popover mounted on touch mousedown and closes once on click", async () => {
+        const onOpenChange = vi.fn();
+        render(
+            <Popover
+                blocking
+                onOpenChange={onOpenChange}
+                title="Touch Info"
+                trigger={<Button>Open Touch</Button>}
+            >
+                <p>Touch body</p>
+            </Popover>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Open Touch" }));
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const backdrop = modalRoot.querySelector("[data-tw-popover-backdrop='true']") as HTMLElement;
+        expect(backdrop).not.toBeNull();
+        onOpenChange.mockClear();
+
+        fireEvent.pointerDown(backdrop, { pointerType: "touch", button: 0 });
+        fireEvent.mouseDown(backdrop, { button: 0 });
+        expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).not.toBeNull();
+        expect(screen.getByText("Touch body")).toBeInTheDocument();
+        expect(onOpenChange).not.toHaveBeenCalled();
+
+        fireEvent.mouseUp(backdrop, { button: 0 });
+        fireEvent.click(backdrop, { button: 0 });
+        await waitFor(() => {
+            expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+        });
+        expect(onOpenChange).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).toHaveBeenLastCalledWith(false);
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+    });
+
+    it("closes blocking Popover via NavigationBackController escape and apkBack", async () => {
+        render(
+            <Popover
+                blocking
+                panelId="BackPopover"
+                title="Back Info"
+                trigger={<Button>Open Back</Button>}
+            >
+                <p>Back body</p>
+            </Popover>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Open Back" }));
+        expect(screen.getByText("Back body")).toBeInTheDocument();
+        act(() => {
+            expect(AppSessions_NavigationBackController.requestBack("escape")).toBe("consumed");
+        });
+        await waitFor(() => {
+            expect(screen.queryByText("Back body")).not.toBeInTheDocument();
+        });
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Open Back" }));
+        expect(screen.getByText("Back body")).toBeInTheDocument();
+        act(() => {
+            expect(AppSessions_NavigationBackController.requestBack("apkBack")).toBe("consumed");
+        });
+        await waitFor(() => {
+            expect(screen.queryByText("Back body")).not.toBeInTheDocument();
+        });
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+    });
+
+    it("keeps non-blocking Popover free of backdrop and input blockers by default", () => {
+        render(
+            <Popover title="Plain Info" trigger={<Button>Open Plain</Button>}>
+                <p>Plain body</p>
+            </Popover>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Open Plain" }));
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        expect(screen.getByText("Plain body")).toBeInTheDocument();
+        expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+        expect(Keyboard_KbManager.isBlocked()).toBe(false);
+        expect(AppSessions_NavigationStore.getOverlayStack().length).toBe(0);
+    });
+
+    it("closes Modal only on clean scrim click, stops propagation, and ignores drag-out/drag-in", () => {
+        const onClose = vi.fn();
+        const onParentClick = vi.fn();
+        const { rerender } = render(
+            <div onClick={onParentClick}>
+                <Modal open onClose={onClose} title="Help Dialog" panelId="TestScrimModal">
+                    <p>Modal content</p>
+                </Modal>
+            </div>,
+        );
+
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const overlay = modalRoot.querySelector("[data-tw-overlay='modal']") as HTMLElement;
+        const scrim = modalRoot.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        const dialog = screen.getByRole("dialog");
+        const content = screen.getByText("Modal content");
+        expect(scrim).not.toBeNull();
+        expect(scrim).toHaveClass("touch-none", "bg-surface-scrim");
+        expect(dialog).not.toHaveClass("touch-none");
+
+        // Pressing and releasing on scrim must NOT close before click.
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.mouseDown(scrim, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.mouseUp(scrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+        expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+        // Drag-out: press inside dialog, release & click on scrim -> ignored.
+        fireEvent.pointerDown(content, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.click(scrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onParentClick).not.toHaveBeenCalled();
+
+        // Drag-in: press on scrim, release inside dialog, click on overlay -> ignored.
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.pointerUp(content, { button: 0 });
+        fireEvent.click(overlay, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onParentClick).not.toHaveBeenCalled();
+
+        // Clean scrim click closes once and stops propagation.
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.mouseDown(scrim, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.mouseUp(scrim, { button: 0 });
+        fireEvent.click(scrim, { button: 0 });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledWith("close");
+        expect(onParentClick).not.toHaveBeenCalled();
+
+        // closeOnScrimClick={false} keeps modal open on scrim click.
+        onClose.mockClear();
+        rerender(
+            <div onClick={onParentClick}>
+                <Modal open onClose={onClose} closeOnScrimClick={false} title="Sticky Dialog" panelId="StickyModal">
+                    <p>Sticky content</p>
+                </Modal>
+            </div>,
+        );
+        const stickyScrim = modalRoot.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        fireEvent.pointerDown(stickyScrim, { button: 0 });
+        fireEvent.pointerUp(stickyScrim, { button: 0 });
+        fireEvent.click(stickyScrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onParentClick).not.toHaveBeenCalled();
+    });
+
+    it("closes blocking Drawer only on clean scrim click and ignores drag-out", () => {
+        const onClose = vi.fn();
+        render(
+            <Drawer open onClose={onClose} title="Drawer Title" blocking panelId="ScrimDrawer">
+                <p>Drawer body</p>
+            </Drawer>,
+        );
+
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const scrim = modalRoot.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        const body = screen.getByText("Drawer body");
+        expect(scrim).not.toBeNull();
+        expect(scrim).toHaveClass("touch-none");
+
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.mouseDown(scrim, { button: 0 });
+        fireEvent.mouseUp(scrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+
+        // Drag-out from inside dialog onto scrim is ignored.
+        fireEvent.pointerDown(body, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.click(scrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+
+        // Clean click closes once.
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.click(scrim, { button: 0 });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledWith("close");
+    });
+
+    it("closes blocking BottomSheet only on clean scrim click and ignores drag-out", () => {
+        const onClose = vi.fn();
+        render(
+            <BottomSheet open onClose={onClose} title="Sheet Title" blocking panelId="ScrimSheet">
+                <p>Sheet content</p>
+            </BottomSheet>,
+        );
+
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const scrim = modalRoot.querySelector("[data-tw-overlay-scrim='true']") as HTMLElement;
+        const content = screen.getByText("Sheet content");
+        expect(scrim).not.toBeNull();
+        expect(scrim).toHaveClass("touch-none");
+
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.mouseDown(scrim, { button: 0 });
+        fireEvent.mouseUp(scrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+
+        // Drag-out from inside dialog onto scrim is ignored.
+        fireEvent.pointerDown(content, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.click(scrim, { button: 0 });
+        expect(onClose).not.toHaveBeenCalled();
+
+        // Clean click closes once.
+        fireEvent.pointerDown(scrim, { button: 0 });
+        fireEvent.pointerUp(scrim, { button: 0 });
+        fireEvent.click(scrim, { button: 0 });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledWith("close");
+    });
+
+    it("unifies compact header/footer chrome across Modal, Drawer, BottomSheet, AdaptiveOverlay, and Panel", () => {
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        try {
+            // Desktop (1440x900)
+            Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+
+            const { unmount: uModal } = render(
+                <Modal
+                    open
+                    onClose={() => {}}
+                    panelId="ChromeModal"
+                    title="Title"
+                    description="Desc"
+                    closeButtonLabel="Cerrar"
+                    footer={<Button>OK</Button>}
+                >
+                    <p>Body</p>
+                </Modal>,
+            );
+            const modalDialog = modalRoot.querySelector("[data-panel-id='ChromeModal']") as HTMLElement;
+            const modalHeader = modalDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const modalFooter = modalDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            const modalClose = within(modalHeader).getByRole("button", { name: "Cerrar" });
+            expect(modalHeader).toHaveClass("px-4", "py-1.5");
+            expect(modalFooter).toHaveClass("px-4", "py-1.5");
+            expect(modalClose).toHaveClass("size-8", "min-h-0", "min-w-0", "p-0", "before:-inset-1.5");
+            expect(modalHeader).toHaveTextContent("Desc");
+            expect(modalDialog).not.toHaveAttribute("data-tw-modal-compact");
+            uModal();
+
+            const { unmount: uDrawer } = render(
+                <Drawer
+                    open
+                    onClose={() => {}}
+                    panelId="ChromeDrawer"
+                    title="Drawer Title"
+                    description="Drawer Desc"
+                    closeButtonLabel="Cerrar"
+                    footer={<Button>OK</Button>}
+                >
+                    <p>Body</p>
+                </Drawer>,
+            );
+            const drawerDialog = modalRoot.querySelector("[data-panel-id='ChromeDrawer']") as HTMLElement;
+            const drawerHeader = drawerDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const drawerFooter = drawerDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            const drawerClose = within(drawerHeader).getByRole("button", { name: "Cerrar" });
+            expect(drawerHeader).toHaveClass("px-4", "py-1.5");
+            expect(drawerFooter).toHaveClass("px-4", "py-1.5");
+            expect(drawerClose).toHaveClass("size-8", "min-h-0", "min-w-0", "p-0", "before:-inset-1.5");
+            expect(drawerHeader).toHaveTextContent("Drawer Desc");
+            uDrawer();
+
+            // Mobile portrait (375x812) - no decorative drag handle on BottomSheet
+            Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 812, configurable: true });
+
+            const { unmount: uSheet } = render(
+                <BottomSheet
+                    open
+                    onClose={() => {}}
+                    panelId="ChromeSheet"
+                    title="Sheet Title"
+                    description="Sheet Desc"
+                    closeButtonLabel="关闭"
+                    footer={<Button>OK</Button>}
+                >
+                    <p>Body</p>
+                </BottomSheet>,
+            );
+            const sheetDialog = modalRoot.querySelector("[data-panel-id='ChromeSheet']") as HTMLElement;
+            const sheetHeader = sheetDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const sheetFooter = sheetDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            const sheetClose = within(sheetHeader).getByRole("button", { name: "关闭" });
+            expect(sheetHeader).toHaveClass("px-4", "py-1.5");
+            expect(sheetFooter).toHaveClass("px-4", "py-1.5");
+            expect(sheetClose).toHaveClass("size-8", "min-h-0", "min-w-0", "p-0", "before:-inset-1.5");
+            expect(sheetHeader).toHaveTextContent("Sheet Desc");
+            expect(sheetDialog.querySelector(".w-10")).toBeNull();
+            expect(sheetDialog.firstElementChild).toBe(sheetHeader);
+            uSheet();
+
+            // Short landscape (844x390) - compact chrome & data-tw-modal-compact forwarded via AdaptiveOverlay
+            Object.defineProperty(window, "innerWidth", { value: 844, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 390, configurable: true });
+
+            const { unmount: uAdaptive } = render(
+                <AdaptiveOverlay
+                    open
+                    onClose={() => {}}
+                    panelId="ChromeAdaptive"
+                    title="Adaptive Title"
+                    description="Adaptive Desc"
+                    closeButtonLabel="Close"
+                    className="custom-overlay"
+                    bodyClassName="custom-body"
+                    footer={<Button>OK</Button>}
+                >
+                    <p>Body</p>
+                </AdaptiveOverlay>,
+            );
+            const adaptiveDialog = modalRoot.querySelector("[data-panel-id='ChromeAdaptive']") as HTMLElement;
+            const adaptiveHeader = adaptiveDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            const adaptiveFooter = adaptiveDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            const adaptiveClose = within(adaptiveHeader).getByRole("button", { name: "Close" });
+            expect(adaptiveDialog).toHaveAttribute("data-tw-modal-compact", "true");
+            expect(adaptiveDialog).toHaveClass("custom-overlay");
+            expect(adaptiveHeader).toHaveClass("px-3.5", "py-1");
+            expect(adaptiveHeader).toHaveTextContent("Adaptive Desc");
+            expect(adaptiveFooter).toHaveClass("px-3.5", "py-1.5");
+            expect(adaptiveClose).toHaveClass("size-7", "min-h-0", "min-w-0", "p-0", "before:-inset-1.5");
+            expect(adaptiveDialog.querySelector(".custom-body")).not.toBeNull();
+            uAdaptive();
+
+            // Desktop AdaptiveOverlay (drawer variant) forwards description & closeButtonLabel
+            Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+            const { unmount: uAdaptiveDrawer } = render(
+                <AdaptiveOverlay
+                    open
+                    onClose={() => {}}
+                    desktopVariant="drawer"
+                    panelId="ChromeAdaptiveDrawer"
+                    title="AD"
+                    description="AD Desc"
+                    closeButtonLabel="Cerrar"
+                >
+                    <p>Body</p>
+                </AdaptiveOverlay>,
+            );
+            const adDialog = modalRoot.querySelector("[data-panel-id='ChromeAdaptiveDrawer']") as HTMLElement;
+            const adHeader = adDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            expect(adHeader).toHaveTextContent("AD Desc");
+            expect(within(adHeader).getByRole("button", { name: "Cerrar" })).toHaveClass("size-8");
+            uAdaptiveDrawer();
+
+            // Inline Panel compact header/footer
+            const { container: panelContainer } = render(
+                <Panel header={<span>Header</span>} footer={<Button>Save</Button>}>
+                    <span>Content</span>
+                </Panel>,
+            );
+            const panelHeader = panelContainer.querySelector(".border-b") as HTMLElement;
+            const panelFooter = panelContainer.querySelector(".border-t") as HTMLElement;
+            expect(panelHeader).toHaveClass("min-h-9", "px-3.5", "py-1.5");
+            expect(panelFooter).toHaveClass("px-3.5", "py-1.5");
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
+    });
+
+    it("keeps blocking Popover mounted on touch touchMove/touchEnd jitter before closing once on click", async () => {
+        const onOpenChange = vi.fn();
+        render(
+            <Popover
+                blocking
+                onOpenChange={onOpenChange}
+                title="Touch Jitter"
+                trigger={<Button>Open Jitter</Button>}
+            >
+                <p>Jitter body</p>
+            </Popover>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Open Jitter" }));
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const backdrop = modalRoot.querySelector("[data-tw-popover-backdrop='true']") as HTMLElement;
+        expect(backdrop).not.toBeNull();
+        onOpenChange.mockClear();
+
+        fireEvent.touchStart(backdrop, { touches: [{ clientX: 10, clientY: 10 }] });
+        fireEvent.touchMove(backdrop, { touches: [{ clientX: 30, clientY: 10 }] });
+        fireEvent.touchEnd(backdrop, { changedTouches: [{ clientX: 30, clientY: 10 }] });
+        expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).not.toBeNull();
+        expect(screen.getByText("Jitter body")).toBeInTheDocument();
+        expect(onOpenChange).not.toHaveBeenCalled();
+
+        fireEvent.click(backdrop, { button: 0 });
+        await waitFor(() => {
+            expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+        });
+        expect(onOpenChange).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it("blocks outside interactions for open Select, ignores trailing trigger click, and closes on backdrop click or apkBack", async () => {
+        const onValueChange = vi.fn();
+        render(
+            <Select
+                label="Terrain"
+                value="plain"
+                onValueChange={onValueChange}
+                options={[
+                    { value: "plain", label: "Plain" },
+                    { value: "woods", label: "Woods" },
+                ]}
+            />,
+        );
+
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const trigger = screen.getByRole("combobox");
+        expect(modalRoot.querySelector("[data-tw-select-backdrop='true']")).toBeNull();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+
+        fireEvent.mouseDown(trigger, { button: 0 });
+        const backdrop = await waitFor(() => {
+            const el = modalRoot.querySelector("[data-tw-select-backdrop='true']") as HTMLElement | null;
+            expect(el).not.toBeNull();
+            return el!;
+        });
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+        expect(Keyboard_KbManager.isBlocked()).toBe(true);
+
+        // Trailing synthetic click (detail: 1) without prior backdrop press must NOT dismiss.
+        fireEvent.click(backdrop, { button: 0, detail: 1 });
+        expect(modalRoot.querySelector("[data-tw-select-backdrop='true']")).not.toBeNull();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+
+        // Pressing on backdrop stays open until click.
+        fireEvent.pointerDown(backdrop, { button: 0 });
+        fireEvent.mouseDown(backdrop, { button: 0 });
+        expect(modalRoot.querySelector("[data-tw-select-backdrop='true']")).not.toBeNull();
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+
+        fireEvent.pointerUp(backdrop, { button: 0 });
+        fireEvent.mouseUp(backdrop, { button: 0 });
+        fireEvent.click(backdrop, { button: 0, detail: 1 });
+        await waitFor(() => {
+            expect(modalRoot.querySelector("[data-tw-select-backdrop='true']")).toBeNull();
+        });
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+        expect(Keyboard_KbManager.isBlocked()).toBe(false);
+
+        // Re-open and close via apkBack.
+        fireEvent.mouseDown(trigger, { button: 0 });
+        await waitFor(() => {
+            expect(modalRoot.querySelector("[data-tw-select-backdrop='true']")).not.toBeNull();
+        });
+        act(() => {
+            expect(AppSessions_NavigationBackController.requestBack("apkBack")).toBe("consumed");
+        });
+        await waitFor(() => {
+            expect(modalRoot.querySelector("[data-tw-select-backdrop='true']")).toBeNull();
+        });
+        expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
     });
 });
 

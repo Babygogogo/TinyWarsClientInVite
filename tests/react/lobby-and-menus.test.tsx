@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AppSessions_AuthUserStore,
+    AppSessions_NavigationBackController,
     AppSessions_NavigationStore,
     AutoTourneys_Mains_Provider,
     GameVersions_Constants,
     Helpers_AppEnv,
     Helpers_GameFlow,
+    Helpers_InputGate,
     Lang_CommonText,
     Lang_TextType,
     Lobby_BadgeController,
@@ -50,6 +52,7 @@ function seedCommonText(): void {
         [Lang_TextType.TextType.B0170, "Account"],
         [Lang_TextType.TextType.B0171, "Password"],
         [Lang_TextType.TextType.B0175, "Nickname"],
+        [Lang_TextType.TextType.B0204, "Close"],
         [Lang_TextType.TextType.B0206, "Spectate Wars"],
         [Lang_TextType.TextType.B0207, "Make Request"],
         [Lang_TextType.TextType.B0208, "Handle Request"],
@@ -102,6 +105,7 @@ function seedCommonText(): void {
         [Lang_TextType.TextType.A0198, "Free mode cannot create room"],
         [Lang_TextType.TextType.A0403, "No active registration"],
         [Lang_TextType.TextType.A0797, "Versus help text"],
+        [Lang_TextType.TextType.A0798, "Ranked help text"],
         [Lang_TextType.TextType.A0833, "Tactical turn-based strategy"],
         [Lang_TextType.TextType.F0065, "Open %s?"],
         [Lang_TextType.TextType.RogueLike, "RogueLike"],
@@ -112,6 +116,7 @@ function seedCommonText(): void {
         [Lang_TextType.TextType.ContinueSinglePlayer, "Continue Single Player"],
         [Lang_TextType.TextType.GuestAccountBadge, "Guest Account"],
         [Lang_TextType.TextType.GuestAccountUpgradeHint, "Upgrade hint"],
+        [Lang_TextType.TextType.LobbyCommunityLinks, "Community & Links"],
         [Lang_TextType.TextType.ModeHelpTooltip, "Mode Info"],
         [Lang_TextType.TextType.FormatYourTurnWars, "Your Turn · %d"],
         [Lang_TextType.TextType.FormatActionableRooms, "Rooms Ready · %d"],
@@ -216,6 +221,13 @@ describe("LobbyPage", () => {
             expect(screen.getByText("GuestHero")).toBeInTheDocument();
             expect(screen.getByText("ID: 77")).toBeInTheDocument();
             expect(screen.getByText("Guest Account")).toBeInTheDocument();
+            const avatarFrame = document.querySelector("[data-lobby-avatar-frame]");
+            expect(avatarFrame).not.toBeNull();
+            expect(avatarFrame).toHaveClass("rounded-full");
+            expect(avatarFrame).not.toHaveClass("rounded-panel");
+            const silentDot = document.querySelector("[data-red-dot='account-silent']");
+            expect(silentDot).not.toBeNull();
+            expect(avatarFrame!.contains(silentDot)).toBe(false);
             expect(document.querySelector("[data-lobby-continue-strip]")).toHaveAttribute("data-lobby-continue-strip", "calm");
             expect(screen.getByRole("button", { name: "Continue Multiplayer" })).toBeInTheDocument();
             expect(screen.getByRole("button", { name: "Continue Single Player" })).toBeInTheDocument();
@@ -298,10 +310,243 @@ describe("LobbyPage", () => {
         showConfirm.mock.calls[0][0].callback();
         expect(windowOpenSpy).toHaveBeenCalled();
     });
+
+    it("folds Community & Links into a popover and shows clamped mode subtitles on mobile viewports", async () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+        const showConfirm = vi.fn();
+        UiBridges_AppUiBridge.setBaseHandler({ showConfirm });
+
+        const expectedSubtitles = [
+            "Versus Mode · Coop Mode · Unranked Match · Regular Tournament",
+            "Preview Maps · Set Number of Games · Set Game Timer",
+            "Campaign · RogueLike · War Room · Custom Mode",
+        ];
+
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        try {
+            Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 812, configurable: true });
+
+            const { container, unmount } = render(<LobbyPage />);
+            expect(container.querySelector("[data-lobby-community]")).toBeNull();
+            const portraitSubtitles = Array.from(container.querySelectorAll("[data-lobby-mode-subtitle]"));
+            expect(portraitSubtitles).toHaveLength(3);
+            expect(portraitSubtitles.map(el => el.textContent)).toEqual(expectedSubtitles);
+            for (const el of portraitSubtitles) {
+                expect(el).toHaveClass("line-clamp-2");
+            }
+
+            const trigger = container.querySelector("[data-lobby-community-trigger]");
+            expect(trigger).not.toBeNull();
+            fireEvent.click(trigger!);
+
+            expect(screen.queryByText("Welcome to TinyWars")).not.toBeInTheDocument();
+            expect(screen.queryByText("Tactical turn-based strategy")).not.toBeInTheDocument();
+            expect(screen.getByText("QQ Group: 368142455")).toBeInTheDocument();
+            expect(screen.getByRole("button", { name: "GitHub" })).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole("button", { name: "Discord" }));
+            await waitFor(() => {
+                expect(screen.queryByText("QQ Group: 368142455")).not.toBeInTheDocument();
+            });
+            expect(showConfirm).toHaveBeenCalledTimes(1);
+            expect(showConfirm.mock.calls[0][0].getContent()).toBe("Open Discord?");
+            unmount();
+
+            Object.defineProperty(window, "innerWidth", { value: 844, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 390, configurable: true });
+            const landscapeRender = render(<LobbyPage />);
+            expect(landscapeRender.container.querySelector("[data-lobby-community]")).toBeNull();
+            const landscapeSubtitles = Array.from(landscapeRender.container.querySelectorAll("[data-lobby-mode-subtitle]"));
+            expect(landscapeSubtitles).toHaveLength(3);
+            expect(landscapeSubtitles.map(el => el.textContent)).toEqual(expectedSubtitles);
+            for (const el of landscapeSubtitles) {
+                expect(el).toHaveClass("line-clamp-2");
+            }
+            landscapeRender.unmount();
+
+            Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+            const desktopRender = render(<LobbyPage />);
+            const desktopSubtitles = Array.from(desktopRender.container.querySelectorAll("[data-lobby-mode-subtitle]"));
+            expect(desktopSubtitles).toHaveLength(3);
+            expect(desktopSubtitles.map(el => el.textContent)).toEqual(expectedSubtitles);
+            for (const el of desktopSubtitles) {
+                expect(el).not.toHaveClass("line-clamp-2");
+            }
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
+    });
+
+    it("blocks outside interactions when mobile Community popover is open and dismisses on backdrop click or back", async () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+        const openLobbyMenuSpy = vi.spyOn(Helpers_GameFlow, "openLobbyMenu").mockImplementation(() => {});
+
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        try {
+            Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 812, configurable: true });
+
+            const { container } = render(<LobbyPage />);
+            const trigger = container.querySelector("[data-lobby-community-trigger]") as HTMLElement;
+            expect(trigger).not.toBeNull();
+
+            fireEvent.click(trigger);
+            const modalRoot = document.getElementById("tw-modal-root")!;
+            const backdrop = modalRoot.querySelector("[data-tw-popover-backdrop='true']") as HTMLElement;
+            expect(backdrop).not.toBeNull();
+            expect(backdrop).toHaveClass("pointer-events-auto", "fixed", "inset-0");
+            expect(Helpers_InputGate.isPointerBlocked()).toBe(true);
+            expect(AppSessions_NavigationStore.getOverlayStack().some(o => o.panelId === "LobbyCommunityPopover")).toBe(true);
+
+            // Clicking inside keeps the popover open.
+            fireEvent.click(screen.getByText("QQ Group: 368142455"));
+            expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).not.toBeNull();
+
+            // Clicking outside (backdrop) closes the popover without triggering lobby buttons.
+            fireEvent.click(backdrop);
+            await waitFor(() => {
+                expect(screen.queryByText("QQ Group: 368142455")).not.toBeInTheDocument();
+                expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+            });
+            expect(openLobbyMenuSpy).not.toHaveBeenCalled();
+            expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+            expect(AppSessions_NavigationStore.getOverlayStack()).toHaveLength(0);
+
+            // Re-open and close via apkBack.
+            fireEvent.click(trigger);
+            expect(screen.getByText("QQ Group: 368142455")).toBeInTheDocument();
+            act(() => {
+                expect(AppSessions_NavigationBackController.requestBack("apkBack")).toBe("consumed");
+            });
+            await waitFor(() => {
+                expect(screen.queryByText("QQ Group: 368142455")).not.toBeInTheDocument();
+                expect(modalRoot.querySelector("[data-tw-popover-backdrop='true']")).toBeNull();
+            });
+            expect(Helpers_InputGate.isPointerBlocked()).toBe(false);
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
+    });
+
+    it("unifies account summary and calm continue actions inside command bar on desktop and mobile landscape", () => {
+        seedCommonText();
+        seedUser({ userId: 88, nickname: "GuestCmdr", isSilent: true });
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        try {
+            // Desktop (1440×900)
+            Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+            const { container, unmount } = render(<LobbyPage />);
+            const desktopBar = container.querySelector("[data-lobby-command-bar]");
+            expect(desktopBar).not.toBeNull();
+            expect(desktopBar!.querySelector("[data-lobby-account-summary]")).not.toBeNull();
+            expect(desktopBar!.querySelector("[data-lobby-continue-strip='calm']")).not.toBeNull();
+            expect(desktopBar!.querySelector("[data-lobby-guest-strip]")).not.toBeNull();
+            const desktopCommunity = container.querySelector("[data-lobby-community]");
+            expect(desktopCommunity).not.toBeNull();
+            expect(desktopCommunity).toHaveTextContent("Welcome to TinyWars");
+            expect(desktopCommunity).not.toHaveTextContent("Tactical turn-based strategy");
+            expect(container.querySelector("[data-lobby-community-trigger]")).toBeNull();
+            expect(screen.getAllByRole("button", { name: "Continue Single Player" })).toHaveLength(1);
+            unmount();
+
+            // Mobile short landscape (844×390)
+            Object.defineProperty(window, "innerWidth", { value: 844, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 390, configurable: true });
+            const landscape = render(<LobbyPage />);
+            const landscapeBar = landscape.container.querySelector("[data-lobby-command-bar]");
+            expect(landscapeBar).not.toBeNull();
+            expect(landscapeBar!.querySelector("[data-lobby-account-summary]")).not.toBeNull();
+            expect(landscapeBar!.querySelector("[data-lobby-continue-strip='calm']")).not.toBeNull();
+            expect(landscapeBar!.querySelector("[data-lobby-guest-strip]")).not.toBeNull();
+            expect(landscapeBar!.querySelector("[data-lobby-community-trigger]")).not.toBeNull();
+            expect(landscape.container.querySelector("[data-lobby-community]")).toBeNull();
+            expect(screen.getAllByRole("button", { name: "Continue Single Player" })).toHaveLength(1);
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
+    });
+
+    it("places urgent continue strip below command bar and keeps a single Continue Single Player button across viewports", () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+
+        act(() => {
+            Lobby_BadgeStore.applyServerSummary({
+                myTurnWarArray: [{ warId: 1, warType: WarTypes_Constants.WarTypeId.McwStd }],
+                mcrActionableRoomIdArray: [],
+                ccrActionableRoomIdArray: [],
+                mfrActionableRoomIdArray: [],
+                mrrActionableRoomIdArray: [],
+                mmrActionableRoomIdArray: [],
+                atrActionableRoomIdArray: [],
+                watchRequestedWarIdArray: [],
+                registrationTourneyIdArray: [],
+                reviewingMapCount: 0,
+            }, Date.now());
+        });
+
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        try {
+            const viewports = [
+                { width: 1440, height: 900, expectInCommandBar: true },
+                { width: 844, height: 390, expectInCommandBar: true },
+                { width: 375, height: 812, expectInCommandBar: false },
+            ] as const;
+
+            for (const vp of viewports) {
+                Object.defineProperty(window, "innerWidth", { value: vp.width, configurable: true });
+                Object.defineProperty(window, "innerHeight", { value: vp.height, configurable: true });
+                const { container, unmount } = render(<LobbyPage />);
+                const topSection = container.querySelector("[data-lobby-top-section]");
+                const commandBar = container.querySelector("[data-lobby-command-bar]");
+                const urgentStrip = container.querySelector("[data-lobby-continue-strip='urgent']");
+
+                expect(topSection).not.toBeNull();
+                expect(commandBar).not.toBeNull();
+                expect(urgentStrip).not.toBeNull();
+                expect(topSection!.contains(commandBar)).toBe(true);
+                expect(topSection!.contains(urgentStrip)).toBe(true);
+                expect(commandBar!.contains(urgentStrip)).toBe(false);
+
+                const continueSingleButtons = screen.getAllByRole("button", { name: "Continue Single Player" });
+                expect(continueSingleButtons).toHaveLength(1);
+                expect(commandBar!.contains(continueSingleButtons[0])).toBe(vp.expectInCommandBar);
+                expect(urgentStrip!.contains(continueSingleButtons[0])).toBe(!vp.expectInCommandBar);
+                if (vp.width === 844) {
+                    expect(commandBar!.querySelector("[data-lobby-community-trigger]")).not.toBeNull();
+                } else if (vp.width === 375) {
+                    expect(commandBar!.querySelector("[data-lobby-account-summary] [data-lobby-community-trigger]")).not.toBeNull();
+                } else {
+                    expect(commandBar!.querySelector("[data-lobby-community-trigger]")).toBeNull();
+                }
+                unmount();
+            }
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
+    });
 });
 
 describe("LobbyMenuPage", () => {
-    it("switches multiplayer 6 modes inline with 0 legacy modal calls and shows mode help via React bridge", () => {
+    it("switches multiplayer 5 modes inline without Ranked Match and shows mode help via React bridge", () => {
         seedCommonText();
         seedUser();
         vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
@@ -312,6 +557,12 @@ describe("LobbyMenuPage", () => {
 
         render(<LobbyMenuPage menu="Mcr" />);
 
+        const tabs = screen.getAllByRole("tab");
+        expect(tabs).toHaveLength(5);
+        expect(tabs.map(tab => tab.getAttribute("data-mode-tab"))).toEqual(["Mcr", "Ccr", "Mfr", "Mmr", "Atr"]);
+        expect(screen.queryByRole("tab", { name: "Ranked Match" })).toBeNull();
+        expect(document.querySelector("[data-mode-tab='Mrr']")).toBeNull();
+
         fireEvent.click(screen.getByRole("tab", { name: "Coop Mode" }));
         expect(replaceSpy).toHaveBeenCalledWith("Ccr");
         expect(openLegacySpy).not.toHaveBeenCalled();
@@ -319,6 +570,43 @@ describe("LobbyMenuPage", () => {
         fireEvent.click(screen.getByRole("button", { name: "Mode Info" }));
         expect(showHelp).toHaveBeenCalledTimes(1);
         expect(showHelp.mock.calls[0][0].getContent()).toBe("Versus help text");
+    });
+
+    it("hides multiplayer submode bar on Mrr and places Mode Info action card after Preview Maps", () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+        const replaceSpy = vi.spyOn(Helpers_GameFlow, "replaceLobbyMenu").mockImplementation(() => {});
+        const showHelp = vi.fn();
+        UiBridges_AppUiBridge.setBaseHandler({ showHelp });
+
+        const { container } = render(<LobbyMenuPage menu="Mrr" />);
+
+        expect(screen.queryByRole("tablist")).toBeNull();
+        expect(container.querySelector("[data-mode-tab]")).toBeNull();
+
+        const grid = container.querySelector("[data-lobby-menu-grid]");
+        expect(grid).not.toBeNull();
+        const actionIds = Array.from(grid!.querySelectorAll("[data-menu-action]")).map(el => (
+            el.getAttribute("data-menu-action")
+        ));
+        expect(actionIds).toEqual([
+            "mrr-set-count",
+            "mrr-ban-map",
+            "mrr-set-timer",
+            "mrr-my-rooms",
+            "mrr-continue",
+            "mrr-preview-maps",
+            "mrr-mode-help",
+        ]);
+
+        fireEvent.click(grid!.querySelector("[data-menu-action='mrr-mode-help']")!);
+        expect(showHelp).toHaveBeenCalledTimes(1);
+        expect(showHelp.mock.calls[0][0].getTitle()).toBe("Ranked Match");
+        expect(showHelp.mock.calls[0][0].getContent()).toBe("Ranked help text");
+
+        fireEvent.click(screen.getByRole("button", { name: "Multi Player" }));
+        expect(replaceSpy).toHaveBeenCalledWith("Mcr");
     });
 
     it("covers Mfr create toast, Atr empty & populated registration, and Ww back navigation", async () => {
@@ -377,10 +665,20 @@ describe("LobbyMenuPage", () => {
         expect(screen.queryByText("Pending Clear")).not.toBeInTheDocument();
         unmount();
 
-        // Regular player sees pending clear badge
+        // Regular player sees pending clear badge (once, no duplicate description)
         seedUser({ userId: 200 });
-        render(<LobbyMenuPage menu="Spm" />);
-        expect((await screen.findAllByText("Pending Clear")).length).toBeGreaterThanOrEqual(1);
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        try {
+            Object.defineProperty(window, "innerWidth", { value: 844, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 390, configurable: true });
+            const { container } = render(<LobbyMenuPage menu="Spm" />);
+            expect(await screen.findAllByText("Pending Clear")).toHaveLength(1);
+            expect(container.querySelector("[data-lobby-menu-grid]")).toHaveClass("grid-cols-3");
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
     });
 });
 
@@ -413,6 +711,11 @@ describe("QuickJumpOverlay & disabledReactSlices hot rollback for lobby", () => 
                 void override!.open(undefined, { panelId: "LobbyStartPanel", layer: 0, notifyClosed });
             });
             expect(screen.getByText("Quick Jump")).toBeInTheDocument();
+            const quickJumpDialog = document.getElementById("tw-modal-root")!.querySelector("[data-panel-id='LobbyStartPanel']") as HTMLElement;
+            expect(quickJumpDialog).not.toBeNull();
+            const quickJumpHeader = quickJumpDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
+            expect(quickJumpHeader).toHaveClass("px-4", "py-1.5");
+            expect(quickJumpHeader.querySelector("button[aria-label='Close']")).not.toBeNull();
 
             // Disable lobby slice -> hot rollback closes QuickJump and returns ownership to legacy
             act(() => {
@@ -432,6 +735,41 @@ describe("QuickJumpOverlay & disabledReactSlices hot rollback for lobby", () => 
                 openQuickJump();
             });
             expect(screen.getByText("Quick Jump")).toBeInTheDocument();
+        } finally {
+            uninstall();
+        }
+    });
+
+    it("includes RogueLike under Single Player and navigates to RlwCampaignList", () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+        const gotoRlwSpy = vi.spyOn(Helpers_GameFlow, "gotoRlwCampaignListPanel").mockImplementation(() => {});
+        const uninstall = installLobbySlice();
+        try {
+            render(<LobbySliceOverlayHost />);
+            act(() => {
+                openQuickJump();
+            });
+
+            const quickJumpDialog = document.getElementById("tw-modal-root")!.querySelector("[data-panel-id='LobbyStartPanel']") as HTMLElement;
+            expect(quickJumpDialog).not.toBeNull();
+            const spIds = Array.from(quickJumpDialog.querySelectorAll("[data-quick-jump-item^='sp-']"))
+                .map(el => el.getAttribute("data-quick-jump-item"));
+            expect(spIds).toEqual([
+                "sp-campaign",
+                "sp-roguelike",
+                "sp-war-room",
+                "sp-sandbox",
+                "sp-continue",
+            ]);
+
+            const rogueLikeButton = quickJumpDialog.querySelector("[data-quick-jump-item='sp-roguelike']") as HTMLElement;
+            expect(rogueLikeButton).toHaveTextContent("RogueLike");
+
+            fireEvent.click(rogueLikeButton);
+            expect(gotoRlwSpy).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText("Quick Jump")).not.toBeInTheDocument();
         } finally {
             uninstall();
         }

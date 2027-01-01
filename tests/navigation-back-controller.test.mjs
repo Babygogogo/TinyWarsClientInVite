@@ -25,8 +25,11 @@ async function createBackControllerEnv() {
   const events = []
   const timers = new Map()
   let nextTimerId = 1
+  let nowMs = 1_000_000
   let popStateHandler = null
   let popStateListenerCount = 0
+  let swipeGuardHandlers = null
+  let swipeGuardListenerCount = 0
   let windowBackHook = null
   let windowBackBindCount = 0
   let windowBackUnbindCount = 0
@@ -45,6 +48,16 @@ async function createBackControllerEnv() {
         --popStateListenerCount
       }
     },
+    addSwipeGuardListeners: handlers => {
+      swipeGuardHandlers = handlers
+      ++swipeGuardListenerCount
+      return () => {
+        if (swipeGuardHandlers === handlers) {
+          swipeGuardHandlers = null
+        }
+        --swipeGuardListenerCount
+      }
+    },
     bindWindowBackHook: handler => {
       windowBackHook = handler
       ++windowBackBindCount
@@ -55,6 +68,7 @@ async function createBackControllerEnv() {
         }
       }
     },
+    getNow: () => nowMs,
     setTimer: (callback, delayMs) => {
       const id = nextTimerId++
       timers.set(id, { callback, delayMs })
@@ -79,6 +93,46 @@ async function createBackControllerEnv() {
 
   function firePopState() {
     popStateHandler?.()
+  }
+
+  function makeTouchEvent(touches, options = {}) {
+    let prevented = false
+    return {
+      touches,
+      changedTouches: options.changedTouches ?? touches,
+      target: options.target ?? null,
+      cancelable: options.cancelable ?? true,
+      preventDefault() {
+        prevented = true
+      },
+      get prevented() {
+        return prevented
+      },
+    }
+  }
+
+  function fireTouchStart(touches, options) {
+    const ev = makeTouchEvent(touches, options)
+    swipeGuardHandlers?.onTouchStart(ev)
+    return ev
+  }
+
+  function fireTouchMove(touches, options) {
+    const ev = makeTouchEvent(touches, options)
+    swipeGuardHandlers?.onTouchMove(ev)
+    return ev
+  }
+
+  function fireTouchEnd(touches = [], options) {
+    const ev = makeTouchEvent(touches, options)
+    swipeGuardHandlers?.onTouchEnd(ev)
+    return ev
+  }
+
+  function fireTouchCancel(touches = [], options) {
+    const ev = makeTouchEvent(touches, options)
+    swipeGuardHandlers?.onTouchCancel(ev)
+    return ev
   }
 
   function fireNextTimer() {
@@ -107,9 +161,17 @@ async function createBackControllerEnv() {
     DisplayLayerId,
     events,
     timers,
+    advanceNow: deltaMs => {
+      nowMs += deltaMs
+    },
     firePopState,
+    fireTouchStart,
+    fireTouchMove,
+    fireTouchEnd,
+    fireTouchCancel,
     fireNextTimer,
     getPopStateListenerCount: () => popStateListenerCount,
+    getSwipeGuardListenerCount: () => swipeGuardListenerCount,
     getWindowBackHook: () => windowBackHook,
     getWindowBackBindCount: () => windowBackBindCount,
     getWindowBackUnbindCount: () => windowBackUnbindCount,
@@ -343,6 +405,7 @@ test('NavigationBackController popstate single-sentinel state machine handles re
     assert.equal(env.back.getSentinelState(), 'armed')
     assert.equal(env.back.isBrowserBackSentinelInstalled(), true)
     assert.equal(env.getPopStateListenerCount(), 1)
+    assert.equal(env.getSwipeGuardListenerCount(), 1)
     assert.deepEqual(env.events, [['pushSentinel', env.back.SENTINEL_STATE]])
 
     // 2. Non-root popstate consumes route, plays SFX, and immediately re-pushes sentinel.
@@ -412,6 +475,7 @@ test('NavigationBackController popstate single-sentinel state machine handles re
     u1()
     assert.equal(env.back.isBrowserBackSentinelInstalled(), false)
     assert.equal(env.getPopStateListenerCount(), 0)
+    assert.equal(env.getSwipeGuardListenerCount(), 0)
   } finally {
     env.cleanup()
   }
@@ -627,6 +691,7 @@ test('NavigationBackController integrates with real WarInputController across Es
         if (popStateHandler === listener) popStateHandler = null
       }
     },
+    addSwipeGuardListeners: () => () => {},
     bindWindowBackHook: () => () => {},
     setTimer: () => 1,
     clearTimer: () => {},
@@ -1132,6 +1197,216 @@ test('NavigationBackController.handleDomEscape ignores Ctrl/Alt/Meta Escape comb
     assert.equal(plain.prevented, true)
     assert.equal(plain.stopped, true)
     assert.equal(env.nav.getOverlayStack().length, 0)
+  } finally {
+    env.cleanup()
+  }
+})
+
+function makeElementTarget({ tagName = 'DIV', matchedSelectors = [], scrollWidth = 100, clientWidth = 100, scrollLeft = 0, parentElement = null } = {}) {
+  const matchSet = new Set(matchedSelectors)
+  return {
+    tagName,
+    scrollWidth,
+    clientWidth,
+    scrollLeft,
+    parentElement,
+    closest(selector) {
+      const parts = selector.split(',').map(s => s.trim())
+      for (const part of parts) {
+        if (matchSet.has(part)) {
+          return this
+        }
+      }
+      return parentElement?.closest?.(selector) ?? null
+    },
+  }
+}
+
+test('NavigationBackController swipe guard prevents left-edge touchstart and horizontal right touchmove while preserving controls and scrolling', async () => {
+  const env = await createBackControllerEnv()
+  try {
+    env.back.installBrowserBackSentinel()
+
+    const divTarget = makeElementTarget({ tagName: 'DIV' })
+    const canvasTarget = makeElementTarget({ tagName: 'CANVAS' })
+    const buttonTarget = makeElementTarget({ tagName: 'BUTTON', matchedSelectors: ['button'] })
+    const textInsideButton = { parentElement: buttonTarget }
+    const inputTarget = makeElementTarget({ tagName: 'INPUT', matchedSelectors: ['input'] })
+    const tabTarget = makeElementTarget({ tagName: 'BUTTON', matchedSelectors: ['button', '[role="tab"]'] })
+    const sliderControl = makeElementTarget({ tagName: 'DIV', matchedSelectors: ['[role="slider"]', '[data-tw-allow-horizontal-drag="true"]'] })
+    const scrolledParent = makeElementTarget({
+      tagName: 'DIV',
+      scrollWidth: 400,
+      clientWidth: 200,
+      scrollLeft: 40,
+    })
+    const childInScrolledParent = makeElementTarget({ tagName: 'DIV', parentElement: scrolledParent })
+    const unscrolledParent = makeElementTarget({
+      tagName: 'DIV',
+      scrollWidth: 400,
+      clientWidth: 200,
+      scrollLeft: 0,
+    })
+    const childInUnscrolledParent = makeElementTarget({ tagName: 'DIV', parentElement: unscrolledParent })
+
+    // Left-edge touchstart (<= 24px) prevents default on plain div and canvas.
+    assert.equal(env.fireTouchStart([{ identifier: 1, clientX: 10, clientY: 200 }], { target: divTarget }).prevented, true)
+    env.fireTouchEnd()
+    assert.equal(env.fireTouchStart([{ identifier: 1, clientX: 24, clientY: 200 }], { target: canvasTarget }).prevented, true)
+    env.fireTouchEnd()
+
+    // Left-edge touchstart does NOT prevent default on interactive controls, text inside button, clientX > 24, or multi-touch.
+    for (const target of [buttonTarget, textInsideButton, inputTarget, tabTarget, sliderControl, childInScrolledParent]) {
+      assert.equal(env.fireTouchStart([{ identifier: 1, clientX: 10, clientY: 200 }], { target }).prevented, false)
+      env.fireTouchEnd()
+    }
+    assert.equal(env.fireTouchStart([{ identifier: 1, clientX: 25, clientY: 200 }], { target: divTarget }).prevented, false)
+    env.fireTouchEnd()
+    assert.equal(
+      env.fireTouchStart([
+        { identifier: 1, clientX: 10, clientY: 200 },
+        { identifier: 2, clientX: 15, clientY: 240 },
+      ], { target: divTarget }).prevented,
+      false,
+    )
+    env.fireTouchEnd()
+
+    // Rightward touchmove prevents default on non-exempt targets (including scrollLeft === 0).
+    env.fireTouchStart([{ identifier: 1, clientX: 120, clientY: 200 }], { target: divTarget })
+    assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 130, clientY: 202 }], { target: divTarget }).prevented, true)
+    env.fireTouchEnd()
+
+    env.fireTouchStart([{ identifier: 1, clientX: 120, clientY: 200 }], { target: childInUnscrolledParent })
+    assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 132, clientY: 201 }], { target: childInUnscrolledParent }).prevented, true)
+    env.fireTouchEnd()
+
+    // Vertical scroll is NOT prevented.
+    env.fireTouchStart([{ identifier: 1, clientX: 120, clientY: 200 }], { target: divTarget })
+    assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 122, clientY: 215 }], { target: divTarget }).prevented, false)
+    assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 160, clientY: 215 }], { target: divTarget }).prevented, false)
+    env.fireTouchEnd()
+
+    // Leftward swipe is NOT prevented.
+    env.fireTouchStart([{ identifier: 1, clientX: 200, clientY: 200 }], { target: divTarget })
+    assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 185, clientY: 200 }], { target: divTarget }).prevented, false)
+    env.fireTouchEnd()
+
+    // Exempt controls & horizontally scrolled ancestor (scrollLeft > 0) are NOT prevented.
+    for (const target of [inputTarget, sliderControl, childInScrolledParent]) {
+      env.fireTouchStart([{ identifier: 1, clientX: 120, clientY: 200 }], { target })
+      assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 150, clientY: 200 }], { target }).prevented, false)
+      env.fireTouchEnd()
+    }
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('NavigationBackController swipe guard suppresses swipe-correlated popstate and apkBack while preserving system Back button', async () => {
+  const env = await createBackControllerEnv()
+  try {
+    const divTarget = makeElementTarget({ tagName: 'DIV' })
+    const canvasTarget = makeElementTarget({ tagName: 'CANVAS' })
+    const uninstall = env.back.installBrowserBackSentinel()
+
+    // 1. Non-root right swipe + popstate within 350ms is silently suppressed and re-pushes sentinel.
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    env.events.length = 0
+    env.fireTouchStart([{ identifier: 1, clientX: 100, clientY: 200 }], { target: divTarget })
+    env.fireTouchMove([{ identifier: 1, clientX: 140, clientY: 202 }], { target: divTarget })
+    env.fireTouchEnd()
+    env.advanceNow(200)
+    env.firePopState()
+    assert.equal(env.nav.getCurrentRoute().type, 'LobbyMenu')
+    assert.equal(env.back.getSentinelState(), 'armed')
+    assert.equal(env.timers.size, 0)
+    assert.deepEqual(env.events, [['pushSentinel', env.back.SENTINEL_STATE]])
+
+    // Immediately after suppression is cleared, system Back button pops LobbyMenu -> Lobby.
+    env.events.length = 0
+    env.firePopState()
+    assert.equal(env.nav.getCurrentRoute().type, 'Lobby')
+    assert.equal(env.back.getSentinelState(), 'armed')
+    assert.equal(env.events.filter(e => e[0] === 'playCancelSfx').length, 1)
+
+    // 2. Left-edge touchstart (<= 40px) -> touchcancel (without touchmove) suppresses popstate within 800ms on root and non-root.
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    env.events.length = 0
+    env.fireTouchStart([{ identifier: 1, clientX: 32, clientY: 200 }], { target: divTarget })
+    env.fireTouchCancel()
+    env.advanceNow(600)
+    env.firePopState()
+    assert.equal(env.nav.getCurrentRoute().type, 'LobbyMenu')
+    assert.equal(env.back.getSentinelState(), 'armed')
+    assert.deepEqual(env.events, [['pushSentinel', env.back.SENTINEL_STATE]])
+
+    env.nav.resetRoute({ type: 'Lobby' })
+    env.events.length = 0
+    env.fireTouchStart([{ identifier: 1, clientX: 16, clientY: 200 }], { target: divTarget })
+    env.fireTouchCancel()
+    env.advanceNow(799)
+    env.firePopState()
+    assert.equal(env.back.getSentinelState(), 'armed')
+    assert.equal(env.timers.size, 0)
+    assert.deepEqual(env.events, [['pushSentinel', env.back.SENTINEL_STATE]])
+
+    // After suppress window expires (> 800ms), system Back button at root triggers A0194 toast + 2s exit window.
+    env.fireTouchStart([{ identifier: 1, clientX: 16, clientY: 200 }], { target: divTarget })
+    env.fireTouchCancel()
+    env.advanceNow(900)
+    env.events.length = 0
+    env.firePopState()
+    assert.equal(env.back.getSentinelState(), 'awaitingSecondExit')
+    assert.equal(env.events[0][0], 'showToast')
+    assert.equal(env.events[0][1], 'A0194:PressBackAgainToExit')
+    env.fireNextTimer()
+
+    // Also verify end suppress window expires after 350ms.
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    env.fireTouchStart([{ identifier: 1, clientX: 100, clientY: 200 }], { target: divTarget })
+    env.fireTouchMove([{ identifier: 1, clientX: 140, clientY: 200 }], { target: divTarget })
+    env.fireTouchEnd()
+    env.advanceNow(400)
+    env.firePopState()
+    assert.equal(env.nav.getCurrentRoute().type, 'Lobby')
+
+    // 3. Mid-screen canvas pan: touchmove prevents default, clean touchend does NOT suppress immediate system Back;
+    // touchcancel after rightward canvas drag DOES suppress popstate.
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    env.fireTouchStart([{ identifier: 1, clientX: 200, clientY: 200 }], { target: canvasTarget })
+    assert.equal(env.fireTouchMove([{ identifier: 1, clientX: 260, clientY: 200 }], { target: canvasTarget }).prevented, true)
+    env.fireTouchEnd()
+    env.firePopState()
+    assert.equal(env.nav.getCurrentRoute().type, 'Lobby')
+
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    env.events.length = 0
+    env.fireTouchStart([{ identifier: 1, clientX: 200, clientY: 200 }], { target: canvasTarget })
+    env.fireTouchMove([{ identifier: 1, clientX: 260, clientY: 200 }], { target: canvasTarget })
+    env.fireTouchCancel()
+    env.advanceNow(100)
+    env.firePopState()
+    assert.equal(env.nav.getCurrentRoute().type, 'LobbyMenu')
+    assert.deepEqual(env.events, [['pushSentinel', env.back.SENTINEL_STATE]])
+
+    // 4. handleNativeBack() suppresses right-swipe touchcancel (returns true without popping),
+    // while normal system Back press pops non-root (true) and allows root exit (false).
+    env.fireTouchStart([{ identifier: 1, clientX: 12, clientY: 200 }], { target: divTarget })
+    env.fireTouchCancel()
+    assert.equal(env.back.handleNativeBack(), true)
+    assert.equal(env.nav.getCurrentRoute().type, 'LobbyMenu')
+
+    assert.equal(env.back.handleNativeBack(), true)
+    assert.equal(env.nav.getCurrentRoute().type, 'Lobby')
+    assert.equal(env.back.handleNativeBack(), false)
+
+    // 5. Uninstall removes swipe guard listeners and clears suppression state.
+    env.fireTouchStart([{ identifier: 1, clientX: 12, clientY: 200 }], { target: divTarget })
+    env.fireTouchCancel()
+    uninstall()
+    assert.equal(env.getSwipeGuardListenerCount(), 0)
+    assert.equal(env.getPopStateListenerCount(), 0)
+    assert.equal(env.back.handleNativeBack(), false)
   } finally {
     env.cleanup()
   }

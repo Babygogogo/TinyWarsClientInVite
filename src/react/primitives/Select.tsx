@@ -1,9 +1,16 @@
-import { useId, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
+import { useModalBlocker } from "../hooks/useModalBlocker.ts";
+import { useOverlayRegistration } from "../hooks/useOverlayRegistration.ts";
 import { cn } from "../utils/cn.ts";
 import { playUiSfx, type UiSfxKind } from "../utils/sfx.ts";
-import { getOverlayPortalContainer, stopCanvasPointerEvent, stopCanvasWheelEvent } from "./OverlayPortal.tsx";
+import {
+    getOverlayPortalContainer,
+    stopCanvasMouseEvent,
+    stopCanvasPointerEvent,
+    stopCanvasWheelEvent,
+} from "./OverlayPortal.tsx";
 
 export interface SelectOption<T extends string | number> {
     readonly value: T;
@@ -46,6 +53,52 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
 
     const generatedId = useId();
     const selectId = id ?? generatedId;
+    const [isOpen, setIsOpen] = useState(false);
+    const actionsRef = useRef<BaseSelect.Root.Actions | null>(null);
+    const lastCloseEventRef = useRef<Event | null>(null);
+    const backdropPressStartedRef = useRef(false);
+
+    const requestClose = (): void => {
+        if (actionsRef.current != null) {
+            actionsRef.current.close();
+            return;
+        }
+        setIsOpen(false);
+    };
+
+    const handleOpenChange = (
+        nextOpen: boolean,
+        eventDetails: BaseSelect.Root.ChangeEventDetails,
+    ): void => {
+        if (
+            !nextOpen
+            && (eventDetails.reason === "outside-press")
+            && (eventDetails.event?.type !== "click")
+        ) {
+            eventDetails.cancel();
+            return;
+        }
+
+        if (!nextOpen) {
+            lastCloseEventRef.current = eventDetails.event ?? null;
+            backdropPressStartedRef.current = false;
+        }
+
+        setIsOpen(nextOpen);
+    };
+
+    useModalBlocker(isOpen);
+    useOverlayRegistration({
+        open: isOpen,
+        panelId: "ReactSelect",
+        blocking: true,
+        dismissibleByEscape: true,
+        scope: "route",
+        onClose: () => {
+            requestClose();
+        },
+    });
+
     const portalContainer = getOverlayPortalContainer();
     const items = options.map(opt => ({
         value: opt.value,
@@ -60,12 +113,14 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
                 </label>
             )}
             <BaseSelect.Root<T>
+                actionsRef={actionsRef}
                 id={selectId}
                 name={name}
                 value={value}
                 items={items}
                 disabled={disabled}
                 modal={false}
+                onOpenChange={handleOpenChange}
                 onValueChange={nextValue => {
                     if (nextValue != null) {
                         playUiSfx(sfx);
@@ -89,6 +144,35 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
                     </BaseSelect.Icon>
                 </BaseSelect.Trigger>
                 <BaseSelect.Portal container={portalContainer}>
+                    {isOpen && (
+                        <BaseSelect.Backdrop
+                            data-tw-select-backdrop="true"
+                            className="tw-react-root pointer-events-auto fixed inset-0 z-[calc(var(--tw-z-modal-root)+9)] touch-none bg-transparent"
+                            onPointerDown={event => {
+                                stopCanvasPointerEvent(event);
+                                backdropPressStartedRef.current = true;
+                            }}
+                            onPointerUp={stopCanvasPointerEvent}
+                            onMouseDown={event => {
+                                stopCanvasMouseEvent(event);
+                                backdropPressStartedRef.current = true;
+                            }}
+                            onMouseUp={stopCanvasMouseEvent}
+                            onWheel={stopCanvasWheelEvent}
+                            onClick={event => {
+                                stopCanvasMouseEvent(event);
+                                const hadPress = backdropPressStartedRef.current;
+                                backdropPressStartedRef.current = false;
+                                if (!hadPress && (event.detail !== 0)) {
+                                    return;
+                                }
+                                if (lastCloseEventRef.current === event.nativeEvent) {
+                                    return;
+                                }
+                                requestClose();
+                            }}
+                        />
+                    )}
                     <BaseSelect.Positioner
                         sideOffset={4}
                         alignItemWithTrigger={false}
@@ -96,6 +180,9 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
                     >
                         <BaseSelect.Popup
                             onPointerDown={stopCanvasPointerEvent}
+                            onPointerUp={stopCanvasPointerEvent}
+                            onMouseDown={stopCanvasMouseEvent}
+                            onMouseUp={stopCanvasMouseEvent}
                             onWheel={stopCanvasWheelEvent}
                             className={cn(
                                 "pointer-events-auto max-h-64 min-w-[var(--anchor-width)] overflow-y-auto rounded-panel border border-border-strong bg-surface-3 p-1 text-text-primary shadow-xl outline-none",

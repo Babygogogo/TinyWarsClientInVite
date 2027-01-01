@@ -48,6 +48,7 @@ const enum CommandType {
     C0_Chat,
 
     C1_Sp_Campaign,
+    C1_Sp_RogueLike,
     C1_Sp_WarRoom,
     C1_Sp_Sandbox,
     C1_Sp_Continue,
@@ -208,6 +209,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             callback        : () => {
                                 this.closePanel();
                                 Helpers_GameFlow.gotoCampaignCreateCampaigns();
+                            },
+                        },
+                        {
+                            commandType     : CommandType.C1_Sp_RogueLike,
+                            isExpandVisible : false,
+                            callback        : () => {
+                                this.closePanel();
+                                Helpers_GameFlow.gotoRlwCampaignListPanel();
                             },
                         },
                         {
@@ -739,6 +748,7 @@ function getCommandName(commandType: CommandType): string | null {
         case CommandType.C0_MapEditor                   : return Lang_Utils.getText(Lang_TextType.TextType.B0271);
         case CommandType.C1_Sp_Campaign                 : return Lang_Utils.getText(Lang_TextType.TextType.B1135);
         case CommandType.C1_Sp_Continue                 : return Lang_Utils.getText(Lang_TextType.TextType.B0024);
+        case CommandType.C1_Sp_RogueLike                : return Lang_Utils.getText(Lang_TextType.TextType.RogueLike);
         case CommandType.C1_Sp_Sandbox                  : return Lang_Utils.getText(Lang_TextType.TextType.B1262);
         case CommandType.C1_Sp_WarRoom                  : return Lang_Utils.getText(Lang_TextType.TextType.B0614);
         case CommandType.C1_Mp_AutoTourneyMode          : return Lang_Utils.getText(Lang_TextType.TextType.B1022);

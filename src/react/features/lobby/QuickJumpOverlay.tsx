@@ -9,6 +9,7 @@ import {
     DoorOpen,
     Eye,
     Film,
+    Flame,
     Gamepad2,
     Hash,
     Info,
@@ -137,6 +138,12 @@ export function QuickJumpOverlay({ open, onClose }: QuickJumpOverlayProps) {
             label: t(Lang_TextType.TextType.B1135),
             icon: <Compass className="size-4" aria-hidden="true" />,
             onClick: () => Helpers_GameFlow.gotoCampaignCreateCampaigns(),
+        },
+        {
+            id: "sp-roguelike",
+            label: t(Lang_TextType.TextType.RogueLike),
+            icon: <Flame className="size-4" aria-hidden="true" />,
+            onClick: () => Helpers_GameFlow.gotoRlwCampaignListPanel(),
         },
         {
             id: "sp-war-room",
@@ -400,6 +407,7 @@ export function QuickJumpOverlay({ open, onClose }: QuickJumpOverlayProps) {
             mobileVariant="sheet"
             panelId="LobbyStartPanel"
             scope="route"
+            closeButtonLabel={t(Lang_TextType.TextType.B0204)}
             title={(
                 <span className="inline-flex items-center gap-2">
                     <Trophy className="size-4 text-accent-gold" aria-hidden="true" />

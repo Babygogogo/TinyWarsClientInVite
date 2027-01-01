@@ -10,6 +10,7 @@
         -moz-osx-font-smoothing: grayscale;
         box-sizing: border-box;
         -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
     }
 
     .tw-react-root *,
@@ -86,7 +87,7 @@
 
     @media (pointer: coarse) {
         [data-tw-modal-compact="true"] {
-            --tw-control-height-sm: 1.875rem;
+            --tw-control-height-sm: 2rem;
             --tw-control-height-md: 2.125rem;
             --tw-control-height-lg: 2.375rem;
         }

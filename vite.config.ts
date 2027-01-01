@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type ProxyOptions } from "vite";
 import { inlineConstantMapsPlugin } from "./utils/vite/inlineConstantMaps.ts";
+import { preserveStateOnHmrReconnectPlugin } from "./utils/vite/preserveStateOnHmrReconnect.ts";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const srcDir = path.join(rootDir, "src");
@@ -76,7 +77,7 @@ function createProdServerProxy(prefix: string, target: string, allowedOrigin: st
 }
 
 export default defineConfig({
-    plugins : [inlineConstantMapsPlugin(srcDir), tailwindcss(), react()],
+    plugins : [inlineConstantMapsPlugin(srcDir), preserveStateOnHmrReconnectPlugin(), tailwindcss(), react()],
     server  : {
         proxy : {
             "^/__prod_ws/legacy(?=/|\\?|$)"  : createProdServerProxy("/__prod_ws/legacy",  "https://ws_legacy.tinywars.online",  "https://classic.tinywars.online"),

@@ -67,6 +67,7 @@ export function Slider(props: SliderProps) {
                 className="w-full"
             >
                 <BaseSlider.Control
+                    data-tw-allow-horizontal-drag="true"
                     className={cn(
                         "flex min-h-[var(--tw-control-height-sm)] w-full touch-none select-none items-center",
                         disabled ? "cursor-not-allowed" : "cursor-pointer",

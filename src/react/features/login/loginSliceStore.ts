@@ -12,7 +12,7 @@ export const LOGIN_OVERRIDE_PANEL_IDS = [
     "UserSetPasswordWithEmailPanel",
 ] as const;
 
-export type LoginTabId = "login" | "register";
+export type LoginTabId = "login" | "register" | "guest";
 
 export interface LoginSliceSnapshot {
     readonly activeTab: LoginTabId;

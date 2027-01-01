@@ -83,7 +83,7 @@ export function ReactAppRoot({
     }, [manageRuntimeLifecycle]);
 
     return (
-        <div className="tw-react-root pointer-events-none fixed inset-0 flex flex-col">
+        <div className="tw-react-root pointer-events-none fixed inset-0 flex h-[100dvh] w-[100vw] flex-col overflow-hidden">
             <MainRouteView
                 routeRenderers={mergedRouteRenderers}
                 onOpenChat={onOpenChat}

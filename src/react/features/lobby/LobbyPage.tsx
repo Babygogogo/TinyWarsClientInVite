@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
     BarChart3,
     ChevronRight,
@@ -7,6 +7,7 @@ import {
     ExternalLink,
     Eye,
     Gamepad2,
+    Info,
     Map,
     Play,
     ShieldAlert,
@@ -31,6 +32,7 @@ import { useLang } from "../../hooks/useLang.ts";
 import { useViewportMode } from "../../hooks/useViewportMode.ts";
 import { Badge } from "../../primitives/Badge.tsx";
 import { Button } from "../../primitives/Button.tsx";
+import { Popover } from "../../primitives/Popover.tsx";
 import { SpriteIcon } from "../../primitives/SpriteIcon.tsx";
 import { TacticalBackdrop } from "../../shell/TacticalBackdrop.tsx";
 import { cn } from "../../utils/cn.ts";
@@ -75,10 +77,19 @@ export function LobbyPage() {
     const { t, tf } = useLang();
     const { mode } = useViewportMode();
     const isShortLandscape = mode === "mobileLandscapeShort";
+    const isPortraitMobile = mode === "mobilePortrait";
+    const isMobile = isPortraitMobile || isShortLandscape;
+    const [communityOpen, setCommunityOpen] = useState(false);
 
     useEffect(() => {
         void Lobby_BadgeController.ensureHydrated();
     }, []);
+
+    useEffect(() => {
+        if (!isMobile) {
+            setCommunityOpen(false);
+        }
+    }, [isMobile]);
 
     const counts = getLobbyBadgeCounts(badge);
     const hasUrgentActions = counts.totalActionableCount > 0;
@@ -150,75 +161,236 @@ export function LobbyPage() {
         },
     ] as const;
 
+    const avatarSize = isShortLandscape ? 36 : (isPortraitMobile ? 40 : 44);
+
+    const communityPopover = (
+        <Popover
+            open={communityOpen}
+            onOpenChange={setCommunityOpen}
+            side="bottom"
+            align="end"
+            blocking
+            panelId="LobbyCommunityPopover"
+            title={t(Lang_TextType.TextType.LobbyCommunityLinks)}
+            trigger={(
+                <Button
+                    data-lobby-community-trigger="true"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t(Lang_TextType.TextType.LobbyCommunityLinks)}
+                    title={t(Lang_TextType.TextType.LobbyCommunityLinks)}
+                    className="shrink-0"
+                >
+                    <Info className="size-4" aria-hidden="true" />
+                </Button>
+            )}
+        >
+            <div className="flex flex-col gap-2">
+                <span className="tw-tabular w-fit rounded-control border border-border-subtle bg-surface-2 px-2 py-1 font-mono text-xs text-text-secondary">
+                    {`${t(Lang_TextType.TextType.B0537)}: ${QQ_GROUP_NUMBER}`}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        rightIcon={<ExternalLink className="size-3" aria-hidden="true" />}
+                        onClick={() => {
+                            setCommunityOpen(false);
+                            confirmOpenExternalUrl("Discord", Urls_Constants.Constants.DiscordUrl);
+                        }}
+                    >
+                        {t(Lang_TextType.TextType.B0538)}
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        rightIcon={<ExternalLink className="size-3" aria-hidden="true" />}
+                        onClick={() => {
+                            setCommunityOpen(false);
+                            confirmOpenExternalUrl("GitHub", Urls_Constants.Constants.GithubUrl);
+                        }}
+                    >
+                        {t(Lang_TextType.TextType.B0539)}
+                    </Button>
+                </div>
+            </div>
+        </Popover>
+    );
+
     return (
         <TacticalBackdrop variant="lobby">
             <div
                 data-lobby-page="true"
+                data-tw-modal-compact={isMobile ? "true" : undefined}
                 className={cn(
-                    "mx-auto flex w-full max-w-6xl flex-col",
+                    "mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden",
                     "pl-[calc(var(--tw-safe-left)+0.75rem)] pr-[calc(var(--tw-safe-right)+0.75rem)]",
                     "sm:pl-[calc(var(--tw-safe-left)+1.25rem)] sm:pr-[calc(var(--tw-safe-right)+1.25rem)]",
                     isShortLandscape
-                        ? "gap-2.5 py-2.5 pb-[calc(var(--tw-safe-bottom)+0.75rem)]"
-                        : "gap-4 py-4 sm:gap-5 sm:py-6 pb-[calc(var(--tw-safe-bottom)+1.25rem)]",
+                        ? "gap-2 pt-2 pb-[calc(var(--tw-safe-bottom)+0.5rem)]"
+                        : isPortraitMobile
+                            ? "gap-2.5 pt-2.5 pb-[calc(var(--tw-safe-bottom)+0.625rem)]"
+                            : "gap-4 pt-4 sm:gap-5 sm:pt-5 pb-[calc(var(--tw-safe-bottom)+1rem)]",
                 )}
             >
-                {/* Section 1: Account Summary + State-Aware Continue War Strip */}
-                <section className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+                {/* Section 1: Unified Command Banner + Conditional Full-Width Urgent Strip */}
+                <section
+                    data-lobby-top-section="true"
+                    className={cn(
+                        "flex shrink-0 flex-col",
+                        isShortLandscape ? "gap-1.5" : "gap-2 sm:gap-2.5",
+                    )}
+                >
                     <div
-                        data-lobby-account-summary="true"
-                        className={cn(
-                            "tw-surface-card-alpha flex flex-col justify-between gap-2.5 rounded-panel border border-border-default",
-                            isShortLandscape ? "p-2.5" : "p-3.5",
-                        )}
+                        data-lobby-command-bar="true"
+                        className="tw-surface-card-alpha overflow-hidden rounded-panel border border-border-default"
                     >
-                        <button
-                            type="button"
-                            onClick={handleOpenProfile}
-                            className="group flex min-w-0 cursor-pointer items-center gap-3 rounded-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                        <div
+                            className={cn(
+                                "flex flex-col md:flex-row md:items-center md:justify-between",
+                                isShortLandscape
+                                    ? "gap-2 px-2.5 py-2"
+                                    : isPortraitMobile
+                                        ? "gap-2 p-2.5"
+                                        : "gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3 md:gap-4",
+                            )}
                         >
-                            <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-panel border border-border-default bg-surface-2">
-                                <SpriteIcon
-                                    spriteKey={Helpers_ImageSource.getUserAvatar(avatarId ?? 1)}
-                                    width={44}
-                                    height={44}
-                                    alt={nickname ?? ""}
-                                />
-                                {isSilentAccount && (
-                                    <RedDot
-                                        testId="account-silent"
-                                        className="absolute right-0.5 top-0.5 size-2 ring-1"
-                                    />
-                                )}
+                            <div
+                                data-lobby-account-summary="true"
+                                className="flex min-w-0 items-center gap-2 md:flex-1"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={handleOpenProfile}
+                                    className={cn(
+                                        "group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-control text-left transition-colors duration-[var(--tw-duration-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:gap-3",
+                                        isPortraitMobile
+                                            ? "flex-1"
+                                            : "-mx-1.5 -my-1 max-w-full px-1.5 py-1 hover:bg-surface-2/60",
+                                    )}
+                                >
+                                    <div
+                                        className={cn(
+                                            "relative shrink-0",
+                                            isShortLandscape ? "size-9" : (isPortraitMobile ? "size-10" : "size-11"),
+                                        )}
+                                    >
+                                        <div
+                                            data-lobby-avatar-frame="true"
+                                            className="flex size-full items-center justify-center overflow-hidden rounded-full border border-border-default bg-surface-2 transition-colors duration-[var(--tw-duration-fast)] group-hover:border-border-strong"
+                                        >
+                                            <SpriteIcon
+                                                spriteKey={Helpers_ImageSource.getUserAvatar(avatarId ?? 1)}
+                                                width={avatarSize - 2}
+                                                height={avatarSize - 2}
+                                                alt={nickname ?? ""}
+                                                className="rounded-full border-0"
+                                            />
+                                        </div>
+                                        {isSilentAccount && (
+                                            <RedDot
+                                                testId="account-silent"
+                                                className="absolute right-0.5 top-0.5 size-2 ring-1"
+                                            />
+                                        )}
+                                    </div>
+                                    <div className={cn("min-w-0", isPortraitMobile && "flex-1")}>
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                            {showMedalId != null && (
+                                                <SpriteIcon
+                                                    spriteKey={Helpers_ImageSource.getMedal(showMedalId)}
+                                                    width={20}
+                                                    height={20}
+                                                    className="shrink-0"
+                                                />
+                                            )}
+                                            <span className="truncate text-sm font-semibold leading-tight text-text-primary group-hover:text-focus-ring sm:text-base">
+                                                {nickname ?? "—"}
+                                            </span>
+                                            {isSilentAccount && (
+                                                <Badge variant="warning" size="sm" className="shrink-0">
+                                                    {t(Lang_TextType.TextType.GuestAccountBadge)}
+                                                </Badge>
+                                            )}
+                                        </div>
+                                        <p className="tw-tabular mt-0.5 font-mono text-xs text-text-muted">
+                                            {`ID: ${userId ?? "—"}`}
+                                        </p>
+                                    </div>
+                                    <ChevronRight className="size-4 shrink-0 text-text-muted transition-transform duration-[var(--tw-duration-fast)] group-hover:translate-x-0.5 group-hover:text-text-primary" aria-hidden="true" />
+                                </button>
+                                {isPortraitMobile && communityPopover}
                             </div>
-                            <div className="min-w-0 flex-1">
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                    {showMedalId != null && (
-                                        <SpriteIcon
-                                            spriteKey={Helpers_ImageSource.getMedal(showMedalId)}
-                                            width={20}
-                                            height={20}
-                                            className="shrink-0"
-                                        />
+
+                            {!hasUrgentActions ? (
+                                <div
+                                    data-lobby-continue-strip="calm"
+                                    role="group"
+                                    aria-label={t(Lang_TextType.TextType.B0024)}
+                                    className={cn(
+                                        isPortraitMobile
+                                            ? "flex flex-col items-stretch gap-1.5 border-t border-border-subtle pt-2"
+                                            : "flex shrink-0 items-center gap-1.5 border-t border-border-subtle pt-2 md:border-l md:border-t-0 md:pl-3 md:pt-0 lg:gap-2 lg:pl-4",
                                     )}
-                                    <span className="truncate text-base font-semibold leading-tight text-text-primary group-hover:text-focus-ring">
-                                        {nickname ?? "—"}
-                                    </span>
-                                    {isSilentAccount && (
-                                        <Badge variant="warning" size="sm" className="shrink-0">
-                                            {t(Lang_TextType.TextType.GuestAccountBadge)}
-                                        </Badge>
-                                    )}
+                                >
+                                    <div
+                                        className={cn(
+                                            "grid flex-1 gap-1.5 md:flex md:flex-initial md:items-center",
+                                            isPortraitMobile ? "grid-cols-1" : "grid-cols-2 lg:gap-2",
+                                        )}
+                                    >
+                                        <Button
+                                            variant="secondary"
+                                            size={isShortLandscape ? "sm" : "md"}
+                                            leftIcon={<Swords className="size-4 text-focus-ring" aria-hidden="true" />}
+                                            onClick={() => Helpers_GameFlow.openMpwMyWarList()}
+                                            className={isPortraitMobile ? "w-full justify-between" : "w-full md:w-auto"}
+                                            rightIcon={isPortraitMobile ? <ChevronRight className="size-4 text-text-muted" aria-hidden="true" /> : undefined}
+                                        >
+                                            {t(Lang_TextType.TextType.ContinueMultiPlayer)}
+                                        </Button>
+                                        <Button
+                                            variant="secondary"
+                                            size={isShortLandscape ? "sm" : "md"}
+                                            leftIcon={<Gamepad2 className="size-4 text-status-success" aria-hidden="true" />}
+                                            onClick={() => Helpers_GameFlow.openSpmWarList()}
+                                            className={isPortraitMobile ? "w-full justify-between" : "w-full md:w-auto"}
+                                            rightIcon={isPortraitMobile ? <ChevronRight className="size-4 text-text-muted" aria-hidden="true" /> : undefined}
+                                        >
+                                            {t(Lang_TextType.TextType.ContinueSinglePlayer)}
+                                        </Button>
+                                    </div>
+                                    {isShortLandscape && communityPopover}
                                 </div>
-                                <p className="tw-tabular mt-0.5 font-mono text-xs text-text-muted">
-                                    {`ID: ${userId ?? "—"}`}
-                                </p>
-                            </div>
-                            <ChevronRight className="size-4 shrink-0 text-text-muted transition-transform duration-[var(--tw-duration-fast)] group-hover:translate-x-0.5 group-hover:text-text-primary" aria-hidden="true" />
-                        </button>
+                            ) : (
+                                !isPortraitMobile && (
+                                    <div className="flex shrink-0 items-center justify-end gap-1.5 border-t border-border-subtle pt-2 md:border-l md:border-t-0 md:pl-3 md:pt-0 lg:pl-4">
+                                        <Button
+                                            variant="secondary"
+                                            size={isShortLandscape ? "sm" : "md"}
+                                            leftIcon={<Gamepad2 className="size-4 text-status-success" aria-hidden="true" />}
+                                            onClick={() => Helpers_GameFlow.openSpmWarList()}
+                                        >
+                                            {t(Lang_TextType.TextType.ContinueSinglePlayer)}
+                                        </Button>
+                                        {isShortLandscape && communityPopover}
+                                    </div>
+                                )
+                            )}
+                        </div>
 
                         {isSilentAccount && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-accent-gold-border bg-accent-gold-subtle px-2.5 py-1.5">
+                            <div
+                                data-lobby-guest-strip="true"
+                                className={cn(
+                                    "flex flex-wrap items-center justify-between gap-2 border-t border-accent-gold-border bg-accent-gold-subtle",
+                                    isShortLandscape
+                                        ? "px-2.5 py-1"
+                                        : isPortraitMobile
+                                            ? "px-2.5 py-1.5"
+                                            : "px-3.5 py-1.5 sm:px-4",
+                                )}
+                            >
                                 <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-xs leading-snug text-text-primary">
                                     <ShieldAlert className="size-3.5 shrink-0 text-accent-gold" aria-hidden="true" />
                                     <span>{t(Lang_TextType.TextType.GuestAccountUpgradeHint)}</span>
@@ -236,15 +408,19 @@ export function LobbyPage() {
                         )}
                     </div>
 
-                    {hasUrgentActions ? (
+                    {hasUrgentActions && (
                         <div
                             data-lobby-continue-strip="urgent"
                             className={cn(
-                                "flex flex-col justify-between gap-2.5 rounded-panel border border-accent-gold-border border-l-4 border-l-accent-gold bg-surface-1",
-                                isShortLandscape ? "p-2.5" : "p-3.5",
+                                "flex flex-col rounded-panel border border-accent-gold-border border-l-4 border-l-accent-gold bg-surface-1 md:flex-row md:items-center md:justify-between",
+                                isShortLandscape
+                                    ? "gap-1.5 px-2.5 py-1.5"
+                                    : isPortraitMobile
+                                        ? "gap-1.5 p-2.5"
+                                        : "gap-2.5 px-3.5 py-2.5 sm:px-4",
                             )}
                         >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                                     <Play className="size-4 text-accent-gold" aria-hidden="true" />
                                     <span>{t(Lang_TextType.TextType.B0024)}</span>
@@ -254,11 +430,11 @@ export function LobbyPage() {
                                 </Badge>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className={cn("flex flex-wrap items-center md:justify-end", isMobile ? "gap-1.5" : "gap-2")}>
                                 {counts.myTurnWarCount > 0 && (
                                     <Button
                                         variant="primary"
-                                        size={isShortLandscape ? "sm" : "md"}
+                                        size={isMobile ? "sm" : "md"}
                                         leftIcon={<Swords className="size-4" aria-hidden="true" />}
                                         onClick={() => Helpers_GameFlow.openMpwMyWarList()}
                                         className="tw-tabular"
@@ -269,7 +445,7 @@ export function LobbyPage() {
                                 {counts.actionableRoomCount > 0 && (
                                     <Button
                                         variant={counts.myTurnWarCount > 0 ? "secondary" : "primary"}
-                                        size={isShortLandscape ? "sm" : "md"}
+                                        size={isMobile ? "sm" : "md"}
                                         leftIcon={<DoorOpen className="size-4" aria-hidden="true" />}
                                         onClick={() => Helpers_GameFlow.openMpwMyRoomList()}
                                         className="tw-tabular"
@@ -280,7 +456,7 @@ export function LobbyPage() {
                                 {counts.watchRequestCount > 0 && (
                                     <Button
                                         variant="secondary"
-                                        size={isShortLandscape ? "sm" : "md"}
+                                        size={isMobile ? "sm" : "md"}
                                         leftIcon={<Eye className="size-4" aria-hidden="true" />}
                                         onClick={() => Helpers_GameFlow.openWatchWar("HandleRequest")}
                                         className="tw-tabular"
@@ -288,47 +464,15 @@ export function LobbyPage() {
                                         {tf(Lang_TextType.TextType.FormatWatchRequests, counts.watchRequestCount)}
                                     </Button>
                                 )}
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => Helpers_GameFlow.openSpmWarList()}
-                                >
-                                    {t(Lang_TextType.TextType.ContinueSinglePlayer)}
-                                </Button>
-                            </div>
-                        </div>
-                    ) : (
-                        <div
-                            data-lobby-continue-strip="calm"
-                            className={cn(
-                                "tw-surface-card-alpha flex flex-col justify-center gap-2 rounded-panel border border-border-default",
-                                isShortLandscape ? "p-2.5" : "p-3.5",
-                            )}
-                        >
-                            <span className="text-xs font-medium text-text-muted">
-                                {t(Lang_TextType.TextType.B0024)}
-                            </span>
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <Button
-                                    variant="secondary"
-                                    size={isShortLandscape ? "sm" : "md"}
-                                    leftIcon={<Swords className="size-4 text-focus-ring" aria-hidden="true" />}
-                                    onClick={() => Helpers_GameFlow.openMpwMyWarList()}
-                                    className="w-full justify-between"
-                                    rightIcon={<ChevronRight className="size-4 text-text-muted" aria-hidden="true" />}
-                                >
-                                    {t(Lang_TextType.TextType.ContinueMultiPlayer)}
-                                </Button>
-                                <Button
-                                    variant="secondary"
-                                    size={isShortLandscape ? "sm" : "md"}
-                                    leftIcon={<Gamepad2 className="size-4 text-status-success" aria-hidden="true" />}
-                                    onClick={() => Helpers_GameFlow.openSpmWarList()}
-                                    className="w-full justify-between"
-                                    rightIcon={<ChevronRight className="size-4 text-text-muted" aria-hidden="true" />}
-                                >
-                                    {t(Lang_TextType.TextType.ContinueSinglePlayer)}
-                                </Button>
+                                {isPortraitMobile && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => Helpers_GameFlow.openSpmWarList()}
+                                    >
+                                        {t(Lang_TextType.TextType.ContinueSinglePlayer)}
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     )}
@@ -337,7 +481,12 @@ export function LobbyPage() {
                 {/* Section 2: 3 Primary Tactical Mode Cards */}
                 <section
                     aria-label={t(Lang_TextType.TextType.B1013)}
-                    className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                    className={cn(
+                        "grid",
+                        isMobile
+                            ? "min-h-0 flex-1 grid-cols-1 grid-rows-3 gap-2 sm:grid-cols-3 sm:grid-rows-1"
+                            : "shrink-0 grid-cols-1 gap-3 sm:grid-cols-3",
+                    )}
                 >
                     {modeCards.map(card => (
                         <button
@@ -346,42 +495,92 @@ export function LobbyPage() {
                             data-lobby-mode-card={card.id}
                             onClick={card.onClick}
                             className={cn(
-                                "tw-surface-card-alpha group relative flex cursor-pointer flex-col justify-between gap-2 rounded-panel border border-l-[3px] border-border-default text-left",
+                                "tw-surface-card-alpha group relative flex min-h-0 min-w-0 cursor-pointer rounded-panel border border-l-[3px] border-border-default text-left",
                                 "transition-[border-color,background-color,transform] duration-[var(--tw-duration-fast)]",
                                 "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
                                 card.accentClass,
-                                isShortLandscape ? "min-h-[4.75rem] p-3" : "min-h-[6.5rem] p-4 sm:min-h-[7.5rem]",
+                                isPortraitMobile
+                                    ? "flex-row items-center justify-between gap-3 px-3 py-2"
+                                    : isShortLandscape
+                                        ? "flex-col justify-between gap-1.5 p-2.5"
+                                        : "min-h-[7.5rem] flex-col justify-between gap-2 p-4",
                             )}
                         >
-                            <div className="flex items-start justify-between gap-2">
-                                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-control border border-border-subtle bg-surface-2">
-                                    {card.icon}
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                    {card.isRed && <RedDot testId={`mode-${card.id}`} />}
-                                    <ChevronRight
-                                        className="size-4 text-text-muted transition-transform duration-[var(--tw-duration-fast)] group-hover:translate-x-0.5 group-hover:text-text-primary"
-                                        aria-hidden="true"
-                                    />
-                                </div>
-                            </div>
-                            <div className="flex flex-col gap-1">
-                                <h2 className="whitespace-normal break-words text-base font-semibold leading-snug text-text-primary">
-                                    {card.title}
-                                </h2>
-                                <p className="text-xs leading-snug text-text-secondary">
-                                    {card.subtitle}
-                                </p>
-                            </div>
+                            {isPortraitMobile ? (
+                                <>
+                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-control border border-border-subtle bg-surface-2">
+                                            {card.icon}
+                                        </span>
+                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <h2 className="whitespace-normal break-words text-sm font-semibold leading-snug text-text-primary">
+                                                {card.title}
+                                            </h2>
+                                            <p
+                                                data-lobby-mode-subtitle="true"
+                                                className="line-clamp-2 text-xs leading-snug text-text-secondary"
+                                            >
+                                                {card.subtitle}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                        {card.isRed && <RedDot testId={`mode-${card.id}`} />}
+                                        <ChevronRight
+                                            className="size-4 text-text-muted transition-transform duration-[var(--tw-duration-fast)] group-hover:translate-x-0.5 group-hover:text-text-primary"
+                                            aria-hidden="true"
+                                        />
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <span
+                                            className={cn(
+                                                "inline-flex shrink-0 items-center justify-center rounded-control border border-border-subtle bg-surface-2",
+                                                isShortLandscape ? "size-8" : "size-9",
+                                            )}
+                                        >
+                                            {card.icon}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            {card.isRed && <RedDot testId={`mode-${card.id}`} />}
+                                            <ChevronRight
+                                                className="size-4 text-text-muted transition-transform duration-[var(--tw-duration-fast)] group-hover:translate-x-0.5 group-hover:text-text-primary"
+                                                aria-hidden="true"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className={cn("flex min-w-0 flex-col", isShortLandscape ? "gap-0.5" : "gap-1")}>
+                                        <h2
+                                            className={cn(
+                                                "whitespace-normal break-words font-semibold leading-snug text-text-primary",
+                                                isShortLandscape ? "text-sm" : "text-base",
+                                            )}
+                                        >
+                                            {card.title}
+                                        </h2>
+                                        <p
+                                            data-lobby-mode-subtitle="true"
+                                            className={cn(
+                                                "text-xs leading-snug text-text-secondary",
+                                                isShortLandscape && "line-clamp-2",
+                                            )}
+                                        >
+                                            {card.subtitle}
+                                        </p>
+                                    </div>
+                                </>
+                            )}
                         </button>
                     ))}
                 </section>
 
-                {/* Section 3: Utility Shortcuts + Compact Community Strip */}
-                <section className="flex flex-col gap-3">
+                {/* Section 3: Utility Shortcuts + Desktop-only Community Strip */}
+                <section className={cn("flex shrink-0 flex-col gap-3", !isMobile && "flex-1")}>
                     <div
                         data-lobby-utility-grid="true"
-                        className="grid grid-cols-1 auto-rows-fr gap-2 sm:grid-cols-3 sm:gap-3"
+                        className="grid grid-cols-1 auto-rows-fr gap-1.5 sm:grid-cols-3 sm:gap-3"
                     >
                         <Button
                             variant="secondary"
@@ -420,37 +619,37 @@ export function LobbyPage() {
                         </div>
                     </div>
 
-                    <footer
-                        data-lobby-community="true"
-                        className="tw-surface-card-alpha flex flex-col gap-2 rounded-panel border border-border-subtle px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div className="min-w-0 text-xs leading-snug text-text-secondary">
-                            <span className="font-medium text-text-primary">{t(Lang_TextType.TextType.A0195)}</span>
-                            <span className="mx-2 text-border-strong">·</span>
-                            <span className="text-text-muted">{t(Lang_TextType.TextType.A0833)}</span>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
-                            <span className="tw-tabular rounded-control border border-border-subtle bg-surface-2 px-2 py-1 font-mono text-text-secondary">
-                                {`${t(Lang_TextType.TextType.B0537)}: ${QQ_GROUP_NUMBER}`}
-                            </span>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                rightIcon={<ExternalLink className="size-3" aria-hidden="true" />}
-                                onClick={() => confirmOpenExternalUrl("Discord", Urls_Constants.Constants.DiscordUrl)}
-                            >
-                                {t(Lang_TextType.TextType.B0538)}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                rightIcon={<ExternalLink className="size-3" aria-hidden="true" />}
-                                onClick={() => confirmOpenExternalUrl("GitHub", Urls_Constants.Constants.GithubUrl)}
-                            >
-                                {t(Lang_TextType.TextType.B0539)}
-                            </Button>
-                        </div>
-                    </footer>
+                    {!isMobile && (
+                        <footer
+                            data-lobby-community="true"
+                            className="tw-surface-card-alpha mt-auto flex flex-col gap-2 rounded-panel border border-border-subtle px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                            <div className="min-w-0 text-xs font-medium leading-snug text-text-primary">
+                                {t(Lang_TextType.TextType.A0195)}
+                            </div>
+                            <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
+                                <span className="tw-tabular rounded-control border border-border-subtle bg-surface-2 px-2 py-1 font-mono text-text-secondary">
+                                    {`${t(Lang_TextType.TextType.B0537)}: ${QQ_GROUP_NUMBER}`}
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    rightIcon={<ExternalLink className="size-3" aria-hidden="true" />}
+                                    onClick={() => confirmOpenExternalUrl("Discord", Urls_Constants.Constants.DiscordUrl)}
+                                >
+                                    {t(Lang_TextType.TextType.B0538)}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    rightIcon={<ExternalLink className="size-3" aria-hidden="true" />}
+                                    onClick={() => confirmOpenExternalUrl("GitHub", Urls_Constants.Constants.GithubUrl)}
+                                >
+                                    {t(Lang_TextType.TextType.B0539)}
+                                </Button>
+                            </div>
+                        </footer>
+                    )}
                 </section>
             </div>
         </TacticalBackdrop>

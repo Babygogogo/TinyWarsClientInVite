@@ -810,6 +810,7 @@ export function ReactAppUiDialogs({ controller = reactAppUiBridge }: ReactAppUiD
                     overlayId={`app-alert-${activeAlert.id}`}
                     scope="global"
                     layer={Graphics_Constants.DisplayLayerId.Notify0}
+                    containerClassName="z-[35]"
                     preserveOnLoginReset={Boolean(activeAlert.options.preserveOnLoginReset)}
                     closeOnScrimClick={false}
                     dismissibleByEscape
@@ -841,6 +842,7 @@ export function ReactAppUiDialogs({ controller = reactAppUiBridge }: ReactAppUiD
                     overlayId={`app-confirm-${activeConfirm.id}`}
                     scope="global"
                     layer={Graphics_Constants.DisplayLayerId.Notify0}
+                    containerClassName="z-[35]"
                     preserveOnLoginReset={Boolean(activeConfirm.options.preserveOnLoginReset)}
                     closeOnScrimClick={false}
                     showCloseButton={Boolean(activeConfirm.options.showButtonClose)}
@@ -880,6 +882,7 @@ export function ReactAppUiDialogs({ controller = reactAppUiBridge }: ReactAppUiD
                     overlayId={`app-help-${activeHelp.id}`}
                     scope="global"
                     layer={Graphics_Constants.DisplayLayerId.Notify0}
+                    containerClassName="z-[36]"
                     closeOnScrimClick
                     dismissibleByEscape
                     showCloseButton
