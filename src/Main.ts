@@ -173,7 +173,21 @@ async function _startDefaultShell(core: CoreBarrel): Promise<void> {
     }
 }
 
+function _isDevGalleryRequested(): boolean {
+    if ((typeof window === "undefined") || (window.location == null)) {
+        return false;
+    }
+    const params = new URLSearchParams(window.location.search);
+    return (params.get("gallery") === "1") || (params.get("ui") === "gallery");
+}
+
 async function bootstrapApp(): Promise<void> {
+    if ((typeof import.meta.env !== "undefined") && import.meta.env.DEV && _isDevGalleryRequested()) {
+        const { mountDevGallery } = await import("./react/dev/mountDevGallery.tsx");
+        await mountDevGallery();
+        return;
+    }
+
     let core: CoreBarrel;
     try {
         core = await _loadCore();

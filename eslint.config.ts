@@ -24,9 +24,18 @@ export default defineConfig([
         },
     },
     {
-        files           : ["vite.config.ts", "eslint.config.ts", "utils/vite/**/*.ts", "tests/**/*.{js,mjs,ts}"],
+        files           : ["vite.config.ts", "vitest.config.ts", "eslint.config.ts", "utils/vite/**/*.ts", "tests/**/*.{js,mjs,ts,tsx}"],
         languageOptions : {
             globals : globals.node,
+        },
+    },
+    {
+        files           : ["tests/react/**/*.{ts,tsx}"],
+        languageOptions : {
+            globals : {
+                ...globals.browser,
+                ...globals.node,
+            },
         },
     },
     {
@@ -86,7 +95,7 @@ export default defineConfig([
         },
     },
     {
-        files : ["tests/**/*.{js,mjs,ts}"],
+        files : ["tests/**/*.{js,mjs,ts,tsx}"],
         rules : {
             "indent"                  : "off",
             "semi"                    : "off",

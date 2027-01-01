@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { inlineConstantMapsPlugin } from "./utils/vite/inlineConstantMaps.ts";
 
@@ -28,9 +30,18 @@ const coreFiles = loadBarrelModuleSet("internal.ts");
 const boardFiles = loadBarrelModuleSet("internalBoard.ts");
 const legacyFiles = loadBarrelModuleSet("internalLegacy.ts");
 const protoPrefix = `${normalizeId(path.join(srcDir, "proto"))}/`;
+const reactPrefix = `${normalizeId(path.join(srcDir, "react"))}/`;
+const reactEditorPrefix = `${reactPrefix}features/editor/`;
+const reactWarEventPrefix = `${reactPrefix}features/warEvent/`;
+const reactAdminPrefix = `${reactPrefix}features/admin/`;
+const reactWarHudPrefix = `${reactPrefix}features/warHud/`;
+const reactRoomsPrefix = `${reactPrefix}features/rooms/`;
+const reactWatchReplayPrefix = `${reactPrefix}features/watchReplay/`;
+const reactSpmPrefix = `${reactPrefix}features/spm/`;
+const reactVendorRegex = /\/node_modules\/(?:react|react-dom|scheduler|@base-ui|lucide-react|clsx|tailwind-merge|@tanstack)\//;
 
 export default defineConfig({
-    plugins : [inlineConstantMapsPlugin(srcDir)],
+    plugins : [inlineConstantMapsPlugin(srcDir), tailwindcss(), react()],
     build   : {
         outDir          : "dist",
         sourcemap       : "hidden",
@@ -38,6 +49,71 @@ export default defineConfig({
             output : {
                 codeSplitting : {
                     groups : [
+                        {
+                            name     : "react-vendor",
+                            priority : 40,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                return reactVendorRegex.test(normalizeId(id));
+                            },
+                        },
+                        {
+                            name     : "react-editor",
+                            priority : 36,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                const normalized = normalizeId(id);
+                                return normalized.startsWith(reactEditorPrefix)
+                                    || normalized.startsWith(reactWarEventPrefix)
+                                    || normalized.startsWith(reactAdminPrefix);
+                            },
+                        },
+                        {
+                            name     : "react-war-hud",
+                            priority : 35,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                return normalizeId(id).startsWith(reactWarHudPrefix);
+                            },
+                        },
+                        {
+                            name     : "react-rooms",
+                            priority : 34,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                const normalized = normalizeId(id);
+                                return normalized.startsWith(reactRoomsPrefix)
+                                    || normalized.startsWith(reactWatchReplayPrefix);
+                            },
+                        },
+                        {
+                            name     : "react-spm",
+                            priority : 33,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                return normalizeId(id).startsWith(reactSpmPrefix);
+                            },
+                        },
+                        {
+                            name     : "react-shell",
+                            priority : 32,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                return normalizeId(id).startsWith(reactPrefix);
+                            },
+                        },
                         {
                             name     : "core",
                             priority : 30,
