@@ -1224,6 +1224,7 @@ const COMMON_BLOCK_PANEL_ALLOWLIST = new Set([
   'src/uiBridges/LegacyUiShell.ts',
   'src/uiBridges/PanelOpenDataMap.ts',
   'src/internalLegacy.ts',
+  'src/react/bridge/ReactPanelRegistry.ts',
 ])
 
 function findForbiddenCommonBlockPanelReferences(sourceFile, rel) {
@@ -1260,7 +1261,7 @@ function findForbiddenCommonBlockPanelReferences(sourceFile, rel) {
   return violations
 }
 
-test('src files outside the 8-file infrastructure allowlist contain zero CommonBlockPanel references', () => {
+test('src files outside the 9-file infrastructure allowlist contain zero CommonBlockPanel references', () => {
   const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
   assert.equal(config.error, undefined)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)

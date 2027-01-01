@@ -3639,6 +3639,16 @@ export const TextType = {
     RlwStage : 2668,
     RlwConfirmSwitchBranch : 1074,
     LoginSavedPasswordPrompt : 2669,
+    WebGlContextLostHint : 1086,
+    WebGlContextUnrecoverableDesc : 1087,
+    LegacyModuleLoadFailed : 1088,
+    WebGlContextUnrecoverableTitle : 2674,
+    RefreshToRecover : 2675,
+    LoadingInterfaceModule : 2676,
+    RetryAction : 2677,
+    MapPreviewTitle : 2678,
+    NetworkConnecting : 2679,
+    NetworkReconnecting : 2680,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

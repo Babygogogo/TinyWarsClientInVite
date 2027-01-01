@@ -173,6 +173,41 @@ async function _startDefaultShell(core: CoreBarrel): Promise<void> {
     }
 }
 
+async function _startReactShell(core: CoreBarrel): Promise<void> {
+    while (true) {
+        try {
+            const { startReactApp } = await import("./react/shell/mountReactApp.tsx");
+            await startReactApp();
+            return;
+        } catch (error) {
+            console.error("Failed to start React application.", error);
+            try {
+                core.AppSessions_ClientErrorReporter.reportBootstrapError("reactShellStart", error);
+            } catch {
+                // Ignore telemetry errors so the retry UI still renders.
+            }
+            const shouldRetry = await _waitForStage2Retry(
+                core,
+                "Failed to load application. Please retry.",
+            );
+            if (!shouldRetry) {
+                return;
+            }
+        }
+    }
+}
+
+function _resolveUiEntryMode(): "legacy" | "react" {
+    if ((typeof window === "undefined") || (window.location == null) || (typeof URLSearchParams !== "function")) {
+        return "legacy";
+    }
+    const mode = new URLSearchParams(window.location.search).get("ui")?.trim().toLowerCase();
+    if (mode === "react") {
+        return "react";
+    }
+    return "legacy";
+}
+
 function _isDevGalleryRequested(): boolean {
     if ((typeof window === "undefined") || (window.location == null)) {
         return false;
@@ -200,6 +235,10 @@ async function bootstrapApp(): Promise<void> {
     }
 
     _registerRuntimeLoaders(core);
+    if (_resolveUiEntryMode() === "react") {
+        await _startReactShell(core);
+        return;
+    }
     await _startDefaultShell(core);
 }
 

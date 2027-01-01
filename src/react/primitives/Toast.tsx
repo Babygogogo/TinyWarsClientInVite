@@ -146,7 +146,7 @@ export function ToastViewport({ store = _defaultToastStore }: ToastViewportProps
                 aria-live="polite"
                 aria-relevant="additions text"
                 className={cn(
-                    "tw-react-root pointer-events-none fixed inset-x-0 top-0 flex flex-col items-center gap-2",
+                    "tw-react-root pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2",
                     "pt-[calc(var(--tw-safe-top)+0.75rem)] pl-[calc(var(--tw-safe-left)+0.75rem)] pr-[calc(var(--tw-safe-right)+0.75rem)]",
                 )}
             >

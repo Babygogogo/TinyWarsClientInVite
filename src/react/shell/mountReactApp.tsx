@@ -1,0 +1,158 @@
+import { StrictMode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import {
+    AppSessions_AppCore,
+    AppSessions_BlockStore,
+    AppSessions_NavigationBackController,
+    AppSessions_NavigationStore,
+    AppSessions_NetworkStore,
+    Broadcasts_Store,
+    Helpers_InputGate,
+    Keyboard_KbManager,
+    Lang_Utils,
+    Stages_DomHost,
+    UiBridges_AppUiBridge,
+    UiBridges_CanvasSurfaceBridge,
+    UiBridges_LegacyRuntime,
+    UiBridges_MapPreviewBridge,
+    UiBridges_PanelOverrideRegistry,
+} from "../../internal.ts";
+import "../styles/base.css";
+import {
+    installAppGlobalPanelOverrides,
+    installReactAppUiBridge,
+    reactAppUiBridge,
+} from "../bridge/index.ts";
+import { ReactAppRoot } from "./ReactAppRoot.tsx";
+
+const HTTP_BOOTSTRAP_TIMEOUT_MS = 800;
+
+let _mountedRoot: Root | null = null;
+let _mountedContainer: HTMLElement | null = null;
+let _isRuntimeWired = false;
+let _uninstallLazyFallback: (() => void) | null = null;
+let _uninstallBridge: (() => void) | null = null;
+let _uninstallOverrides: (() => void) | null = null;
+let _uninstallHybridSync: (() => void) | null = null;
+
+interface DevReactShellHandle {
+    readonly AppUiBridge: typeof UiBridges_AppUiBridge;
+    readonly BlockStore: typeof AppSessions_BlockStore;
+    readonly BroadcastsStore: typeof Broadcasts_Store;
+    readonly CanvasSurfaceBridge: typeof UiBridges_CanvasSurfaceBridge;
+    readonly InputGate: typeof Helpers_InputGate;
+    readonly KeyboardManager: typeof Keyboard_KbManager;
+    readonly LangUtils: typeof Lang_Utils;
+    readonly MapPreviewBridge: typeof UiBridges_MapPreviewBridge;
+    readonly NavigationBackController: typeof AppSessions_NavigationBackController;
+    readonly NavigationStore: typeof AppSessions_NavigationStore;
+    readonly NetworkStore: typeof AppSessions_NetworkStore;
+    readonly PanelOverrideRegistry: typeof UiBridges_PanelOverrideRegistry;
+    readonly DomHost: typeof Stages_DomHost;
+    readonly reactAppUiBridge: typeof reactAppUiBridge;
+}
+
+function _attachDevHandleIfDev(): void {
+    if ((typeof import.meta.env !== "undefined") && import.meta.env.DEV && (typeof window !== "undefined")) {
+        const handle: DevReactShellHandle = {
+            AppUiBridge: UiBridges_AppUiBridge,
+            BlockStore: AppSessions_BlockStore,
+            BroadcastsStore: Broadcasts_Store,
+            CanvasSurfaceBridge: UiBridges_CanvasSurfaceBridge,
+            InputGate: Helpers_InputGate,
+            KeyboardManager: Keyboard_KbManager,
+            LangUtils: Lang_Utils,
+            MapPreviewBridge: UiBridges_MapPreviewBridge,
+            NavigationBackController: AppSessions_NavigationBackController,
+            NavigationStore: AppSessions_NavigationStore,
+            NetworkStore: AppSessions_NetworkStore,
+            PanelOverrideRegistry: UiBridges_PanelOverrideRegistry,
+            DomHost: Stages_DomHost,
+            reactAppUiBridge,
+        };
+        (window as unknown as Record<string, unknown>).__TW_REACT_SHELL_DEV__ = handle;
+    }
+}
+
+export function resetReactAppMountForTest(): void {
+    _mountedRoot?.unmount();
+    _mountedRoot = null;
+    _mountedContainer = null;
+
+    _uninstallHybridSync?.();
+    _uninstallHybridSync = null;
+    _uninstallOverrides?.();
+    _uninstallOverrides = null;
+    _uninstallBridge?.();
+    _uninstallBridge = null;
+    _uninstallLazyFallback?.();
+    _uninstallLazyFallback = null;
+
+    _isRuntimeWired = false;
+}
+
+export async function startReactApp(): Promise<void> {
+    if (!Stages_DomHost.isInstalled()) {
+        Stages_DomHost.install({ enableWebGlFallbackOverlay: false });
+    } else {
+        Stages_DomHost.setWebGlFallbackOverlayEnabled(false);
+    }
+
+    const uiRoot = Stages_DomHost.getUiRoot();
+    if (uiRoot == null) {
+        throw new Error("ReactApp: missing #tw-ui-root container.");
+    }
+
+    try {
+        if (!_isRuntimeWired) {
+            Stages_DomHost.applyCanvasVisibility(false);
+            _uninstallLazyFallback = UiBridges_LegacyRuntime.installLazyBridgeFallback();
+            _uninstallBridge = installReactAppUiBridge(reactAppUiBridge);
+            _uninstallOverrides = installAppGlobalPanelOverrides(reactAppUiBridge);
+        }
+
+        if ((_mountedRoot == null) || (_mountedContainer !== uiRoot)) {
+            _mountedRoot?.unmount();
+            _mountedContainer = uiRoot;
+            _mountedRoot = createRoot(uiRoot);
+        }
+
+        _mountedRoot.render(
+            <StrictMode>
+                <ReactAppRoot manageRuntimeLifecycle={false} />
+            </StrictMode>,
+        );
+
+        if (!_isRuntimeWired) {
+            _uninstallHybridSync = UiBridges_LegacyRuntime.installHybridSceneSync();
+            _attachDevHandleIfDev();
+            _isRuntimeWired = true;
+        }
+    } catch (error) {
+        if (!_isRuntimeWired) {
+            resetReactAppMountForTest();
+        }
+        throw error;
+    }
+
+    let didLangTextFail = false;
+    await AppSessions_AppCore.bootstrap({
+        requireUiReadyForLobby: false,
+        awaitHttpBootstrapTimeoutMs: HTTP_BOOTSTRAP_TIMEOUT_MS,
+        onLangTextError: error => {
+            didLangTextFail = true;
+            console.error("Failed to load CommonText.", error);
+            const didRender = Stages_DomHost.showLoadingReloadRetry("Failed to load language resources. Please retry.");
+            if (!didRender) {
+                throw error;
+            }
+        },
+        onBeforeFirstLoginScene: () => {
+            Stages_DomHost.dismissLoadingOverlay();
+        },
+    });
+
+    if (didLangTextFail) {
+        return;
+    }
+}

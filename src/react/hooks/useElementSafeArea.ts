@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 export interface ElementSafeAreaInsets {
     readonly top: number;
@@ -51,6 +51,9 @@ export function useElementSafeArea(
     onChange?: (insets: ElementSafeAreaInsets) => void,
 ): ElementSafeAreaInsets {
     const [insets, setInsets] = useState<ElementSafeAreaInsets>(_ZERO_INSETS);
+    const lastInsetsRef = useRef<ElementSafeAreaInsets>(_ZERO_INSETS);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
     const topRef = refs.topRef;
     const rightRef = refs.rightRef;
     const bottomRef = refs.bottomRef;
@@ -64,14 +67,13 @@ export function useElementSafeArea(
                 bottomRef,
                 leftRef,
             });
-            setInsets(prev => {
-                if (_areInsetsEqual(prev, next)) {
-                    return prev;
-                }
-                const frozen = Object.freeze(next);
-                onChange?.(frozen);
-                return frozen;
-            });
+            if (_areInsetsEqual(lastInsetsRef.current, next)) {
+                return;
+            }
+            const frozen = Object.freeze(next);
+            lastInsetsRef.current = frozen;
+            setInsets(frozen);
+            onChangeRef.current?.(frozen);
         };
 
         update();
@@ -83,21 +85,29 @@ export function useElementSafeArea(
             leftRef?.current,
         ].filter((el): el is HTMLElement => el != null);
 
-        if ((typeof ResizeObserver === "undefined") || (targets.length === 0)) {
-            return;
+        const hasWindow = typeof window !== "undefined";
+        if (hasWindow) {
+            window.addEventListener("resize", update, false);
         }
 
-        const observer = new ResizeObserver(() => {
-            update();
-        });
-        for (const target of targets) {
-            observer.observe(target);
+        let observer: ResizeObserver | null = null;
+        if ((typeof ResizeObserver !== "undefined") && (targets.length > 0)) {
+            observer = new ResizeObserver(() => {
+                update();
+            });
+            for (const target of targets) {
+                observer.observe(target);
+            }
         }
 
         return () => {
-            observer.disconnect();
+            if (hasWindow) {
+                window.removeEventListener("resize", update, false);
+            }
+            observer?.disconnect();
+            lastInsetsRef.current = _ZERO_INSETS;
         };
-    }, [topRef, rightRef, bottomRef, leftRef, onChange]);
+    }, [topRef, rightRef, bottomRef, leftRef]);
 
     return insets;
 }
