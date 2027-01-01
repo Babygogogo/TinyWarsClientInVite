@@ -1295,9 +1295,14 @@ test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFram
     assert.equal(labelState.visible, true)
     assert.equal(labelState.text, 'Hover: x0 y0, Loc: --')
 
-    // 4. Location mutation refreshes label
+    // 4. Location mutation refreshes label (foreign-war event is ignored)
+    tileLocations.set('0,0', [9])
+    panel._onNotifyBwTileLocationFlatSet({ tile: { getWar: () => ({}) } })
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x0 y0, Loc: --')
+
     tileLocations.set('0,0', [5])
-    panel._onNotifyBwTileLocationFlatSet()
+    panel._onNotifyBwTileLocationFlatSet({ tile: { getWar: () => currentWar } })
     assert.equal(labelState.visible, true)
     assert.equal(labelState.text, 'Hover: x0 y0, Loc: 5')
 
