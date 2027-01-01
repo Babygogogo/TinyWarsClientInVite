@@ -1022,3 +1022,78 @@ test('getServerUrl() applies VITE_DEV_SERVER_URL only when isViteDev && isDevelo
     appEnv.resetForTest()
   }
 })
+
+test('getServerUrl() resolves relative VITE_DEV_SERVER_URL against pageLocation only in dev mode', async () => {
+  const env = await createRpcEnv({ devLog: false })
+  const appEnv = await env.load(path.join(srcDir, 'helpers', 'AppEnv.ts'))
+  const gameVersionsUtils = await env.load(path.join(srcDir, 'gameVersions', 'Utils.ts'))
+  const urlsUtils = await env.load(path.join(srcDir, 'urls', 'Utils.ts'))
+  const defaultUrl = gameVersionsUtils.getCurrentGameEssentialConfig().serverUrl
+
+  try {
+    // Non-develop client ignores relative path even when isViteDev=true.
+    env.manager.setDevServerUrlOverrideForTest({
+      isViteDev: true,
+      url: '/__prod_ws',
+      pageLocation: { protocol: 'http:', host: '192.168.31.148:5173' },
+    })
+    assert.equal(env.manager.getServerUrl(), defaultUrl)
+
+    // Develop client with isViteDev=false ignores relative path.
+    appEnv.setEnvForTest({ clientVersion: 'DEVELOP' })
+    env.manager.setDevServerUrlOverrideForTest({
+      isViteDev: false,
+      url: '/__prod_ws',
+      pageLocation: { protocol: 'http:', host: '192.168.31.148:5173' },
+    })
+    assert.equal(env.manager.getServerUrl(), defaultUrl)
+
+    // HTTP page resolves to ws:// and preserves prefix for derived HTTP URLs.
+    env.manager.setDevServerUrlOverrideForTest({
+      isViteDev: true,
+      url: '  /__prod_ws  ',
+      pageLocation: { protocol: 'http:', host: '192.168.31.148:5173' },
+    })
+    assert.equal(env.manager.getServerUrl(), 'ws://192.168.31.148:5173/__prod_ws')
+    assert.equal(
+      urlsUtils.deriveServerHttpUrl(env.manager.getServerUrl(), '/api/bootstrap'),
+      'http://192.168.31.148:5173/__prod_ws/api/bootstrap',
+    )
+
+    // HTTPS page resolves to wss://.
+    env.manager.setDevServerUrlOverrideForTest({
+      isViteDev: true,
+      url: '/__prod_ws/test',
+      pageLocation: { protocol: 'https:', host: 'dev.example.com' },
+    })
+    assert.equal(env.manager.getServerUrl(), 'wss://dev.example.com/__prod_ws/test')
+
+    // Invalid page locations fall back to defaultUrl.
+    for (const badLocation of [
+      null,
+      { protocol: 'file:', host: 'localhost:5173' },
+      { protocol: 'http:', host: '' },
+      { protocol: 'http:', host: '   ' },
+    ]) {
+      env.manager.setDevServerUrlOverrideForTest({
+        isViteDev: true,
+        url: '/__prod_ws',
+        pageLocation: badLocation,
+      })
+      assert.equal(env.manager.getServerUrl(), defaultUrl, `Expected fallback for location ${JSON.stringify(badLocation)}`)
+    }
+
+    // Protocol-relative or whitespace-containing paths fall back to defaultUrl.
+    for (const invalidPath of ['//evil.example/ws', '/__prod ws']) {
+      env.manager.setDevServerUrlOverrideForTest({
+        isViteDev: true,
+        url: invalidPath,
+        pageLocation: { protocol: 'http:', host: '192.168.31.148:5173' },
+      })
+      assert.equal(env.manager.getServerUrl(), defaultUrl, `Expected fallback for path ${JSON.stringify(invalidPath)}`)
+    }
+  } finally {
+    env.manager.setDevServerUrlOverrideForTest(null)
+    appEnv.resetForTest()
+  }
+})

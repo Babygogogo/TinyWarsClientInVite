@@ -24,6 +24,7 @@ const RECONNECT_MIN_DELAY_MS      = 100;
 const RECONNECT_JITTER_FACTOR     = 0.15;
 const DEFAULT_RPC_TIMEOUT_MS      = 15_000;
 const DEV_WS_URL_REGEX            = /^wss?:\/\/\S+$/i;
+const DEV_WS_RELATIVE_PATH_REGEX  = /^\/(?!\/)\S*$/;
 
 let _reconnectRandomForTest: (() => number) | null = null;
 
@@ -42,8 +43,12 @@ function _computeReconnectDelayMs(attemptCount: number): number {
 }
 
 export interface DevServerUrlOverrideForTest {
-    readonly isViteDev? : boolean;
-    readonly url?       : string | null;
+    readonly isViteDev?    : boolean;
+    readonly url?          : string | null;
+    readonly pageLocation? : {
+        readonly protocol? : string;
+        readonly host?     : string;
+    } | null;
 }
 
 let _devServerUrlOverrideForTest: DevServerUrlOverrideForTest | null = null;
@@ -68,7 +73,28 @@ function _resolveDevServerUrlOverride(): string | null {
         return null;
     }
     const trimmed = rawUrl.trim();
-    return DEV_WS_URL_REGEX.test(trimmed) ? trimmed : null;
+    if (DEV_WS_URL_REGEX.test(trimmed)) {
+        return trimmed;
+    }
+    if (DEV_WS_RELATIVE_PATH_REGEX.test(trimmed)) {
+        const loc = (_devServerUrlOverrideForTest !== null) && (_devServerUrlOverrideForTest.pageLocation !== undefined)
+            ? _devServerUrlOverrideForTest.pageLocation
+            : (typeof window !== "undefined" ? window.location : null);
+        const host = typeof loc?.host === "string" ? loc.host.trim() : "";
+        if (host.length === 0) {
+            return null;
+        }
+        let wsProtocol: string;
+        if (loc?.protocol === "https:") {
+            wsProtocol = "wss:";
+        } else if (loc?.protocol === "http:") {
+            wsProtocol = "ws:";
+        } else {
+            return null;
+        }
+        return `${wsProtocol}//${host}${trimmed}`;
+    }
+    return null;
 }
 
 // 此函数严格来说不应该放在这里，但目前放在这里比较方便
