@@ -322,6 +322,8 @@ function createNoSleepHarness(options = {}) {
     console,
     Promise,
     navigator: options.navigator,
+    document: options.document,
+    window: options.window,
     require(specifier) {
       assert.match(specifier, /\/internal(?:\.ts)?$/)
       return internal
@@ -568,6 +570,212 @@ test('Helpers_NoSleep uses Screen Wake Lock API, silently degrades on errors, re
   await flushAsync()
   assert.equal(lateSentinel.releaseCalls, 1)
   assert.equal(h.noSleep.isActive(), false)
+  assert.equal(h.getListenerCount('GameShown'), 0)
+})
+
+test('Helpers_NoSleep handles DOM visibility/focus recovery, stale sentinels, mid-flight hide, and gesture retries', async () => {
+  function createFakeSentinel() {
+    const listeners = new Set()
+    let released = false
+    let releaseCalls = 0
+    return {
+      get released() { return released },
+      get releaseCalls() { return releaseCalls },
+      addEventListener(type, fn) {
+        if (type === 'release') listeners.add(fn)
+      },
+      removeEventListener(type, fn) {
+        if (type === 'release') listeners.delete(fn)
+      },
+      async release() {
+        ++releaseCalls
+        if (!released) {
+          released = true
+          for (const fn of Array.from(listeners)) {
+            fn()
+          }
+        }
+      },
+      markReleasedWithoutEvent() {
+        released = true
+      },
+      emitRelease() {
+        released = true
+        for (const fn of Array.from(listeners)) {
+          fn()
+        }
+      },
+    }
+  }
+
+  function createFakeEventTarget() {
+    const map = new Map()
+    return {
+      addEventListener(type, fn) {
+        if (!map.has(type)) {
+          map.set(type, new Set())
+        }
+        map.get(type).add(fn)
+      },
+      removeEventListener(type, fn) {
+        map.get(type)?.delete(fn)
+      },
+      dispatch(type) {
+        for (const fn of Array.from(map.get(type) ?? [])) {
+          fn()
+        }
+      },
+      listenerCount(type) {
+        return map.get(type)?.size ?? 0
+      },
+      totalListenerCount() {
+        let total = 0
+        for (const set of map.values()) {
+          total += set.size
+        }
+        return total
+      },
+    }
+  }
+
+  const docTarget = createFakeEventTarget()
+  const winTarget = createFakeEventTarget()
+  const fakeDocument = {
+    visibilityState: 'visible',
+    hidden: false,
+    addEventListener: docTarget.addEventListener,
+    removeEventListener: docTarget.removeEventListener,
+  }
+  const fakeWindow = {
+    addEventListener: winTarget.addEventListener,
+    removeEventListener: winTarget.removeEventListener,
+  }
+
+  const sentinels = []
+  let requestCalls = 0
+  let nextRequest = async () => {
+    const s = createFakeSentinel()
+    sentinels.push(s)
+    return s
+  }
+  const h = createNoSleepHarness({
+    document: fakeDocument,
+    window: fakeWindow,
+    navigator: {
+      userAgent: '',
+      language: 'en-US',
+      wakeLock: {
+        request: type => {
+          assert.equal(type, 'screen')
+          ++requestCalls
+          return nextRequest()
+        },
+      },
+    },
+  })
+
+  // 1. Rejected initial request arms gesture retry listeners; gesture acquires & clears them.
+  nextRequest = async () => { throw new Error('NotAllowedError') }
+  h.noSleep.enable()
+  await flushAsync()
+  assert.equal(requestCalls, 1)
+  assert.equal(h.noSleep.isActive(), false)
+  assert.equal(docTarget.listenerCount('visibilitychange'), 1)
+  assert.equal(winTarget.listenerCount('focus'), 1)
+  for (const gesture of ['pointerdown', 'touchend', 'click', 'keydown']) {
+    assert.equal(docTarget.listenerCount(gesture), 1)
+  }
+
+  nextRequest = async () => {
+    const s = createFakeSentinel()
+    sentinels.push(s)
+    return s
+  }
+  docTarget.dispatch('pointerdown')
+  await flushAsync()
+  assert.equal(requestCalls, 2)
+  assert.equal(sentinels.length, 1)
+  assert.equal(h.noSleep.isActive(), true)
+  for (const gesture of ['pointerdown', 'touchend', 'click', 'keydown']) {
+    assert.equal(docTarget.listenerCount(gesture), 0)
+  }
+
+  // 2. External release while visible re-arms gesture retry listeners; click re-acquires.
+  sentinels[0].emitRelease()
+  assert.equal(h.noSleep.isActive(), false)
+  for (const gesture of ['pointerdown', 'touchend', 'click', 'keydown']) {
+    assert.equal(docTarget.listenerCount(gesture), 1)
+  }
+  docTarget.dispatch('click')
+  await flushAsync()
+  assert.equal(requestCalls, 3)
+  assert.equal(sentinels.length, 2)
+  assert.equal(h.noSleep.isActive(), true)
+  for (const gesture of ['pointerdown', 'touchend', 'click', 'keydown']) {
+    assert.equal(docTarget.listenerCount(gesture), 0)
+  }
+
+  // 3. Stale sentinel (released === true without release event) does not block visibilitychange / focus recovery.
+  sentinels[1].markReleasedWithoutEvent()
+  docTarget.dispatch('visibilitychange')
+  await flushAsync()
+  assert.equal(requestCalls, 4)
+  assert.equal(sentinels.length, 3)
+  assert.equal(h.noSleep.isActive(), true)
+
+  sentinels[2].markReleasedWithoutEvent()
+  winTarget.dispatch('focus')
+  await flushAsync()
+  assert.equal(requestCalls, 5)
+  assert.equal(sentinels.length, 4)
+  assert.equal(h.noSleep.isActive(), true)
+
+  // 4. document.visibilityState === 'hidden' defers acquisition without GameHidden.
+  h.noSleep.disable()
+  await flushAsync()
+  assert.equal(sentinels[3].releaseCalls, 1)
+  assert.equal(docTarget.totalListenerCount(), 0)
+  assert.equal(winTarget.totalListenerCount(), 0)
+  assert.equal(h.getListenerCount('GameShown'), 0)
+
+  fakeDocument.visibilityState = 'hidden'
+  fakeDocument.hidden = true
+  h.noSleep.enable()
+  await flushAsync()
+  assert.equal(requestCalls, 5)
+  docTarget.dispatch('visibilitychange')
+  winTarget.dispatch('focus')
+  await flushAsync()
+  assert.equal(requestCalls, 5)
+
+  // Visible again triggers direct visibilitychange recovery even without GameShown.
+  fakeDocument.visibilityState = 'visible'
+  fakeDocument.hidden = false
+  docTarget.dispatch('visibilitychange')
+  await flushAsync()
+  assert.equal(requestCalls, 6)
+  assert.equal(sentinels.length, 5)
+  assert.equal(h.noSleep.isActive(), true)
+
+  // 5. Transitioning to hidden mid-flight releases the newly acquired sentinel immediately.
+  h.noSleep.disable()
+  await flushAsync()
+  let resolveMidFlight
+  nextRequest = () => new Promise(resolve => { resolveMidFlight = resolve })
+  h.noSleep.enable()
+  fakeDocument.visibilityState = 'hidden'
+  fakeDocument.hidden = true
+  const midFlightSentinel = createFakeSentinel()
+  sentinels.push(midFlightSentinel)
+  resolveMidFlight(midFlightSentinel)
+  await flushAsync()
+  assert.equal(midFlightSentinel.releaseCalls, 1)
+  assert.equal(h.noSleep.isActive(), false)
+
+  // 6. disable() cleans up every listener cleanly.
+  h.noSleep.disable()
+  assert.equal(docTarget.totalListenerCount(), 0)
+  assert.equal(winTarget.totalListenerCount(), 0)
   assert.equal(h.getListenerCount('GameShown'), 0)
 })
 

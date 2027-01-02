@@ -524,6 +524,10 @@ test('WarView supports dynamic safe area padding (with clamp and null reset), de
     addContent() {}
     setContentScale(scale) { this._contentScale = scale }
     getContentScale() { return this._contentScale }
+    fitContentToBoundary() {}
+    getFitContentScale() { return 1 }
+    getMinContentScale() { return 1 }
+    getHasUserAdjustedScale() { return false }
     setContentX(x) {
       this._contentX = x
       this.setContentCalls.push(['x', x])
@@ -995,6 +999,18 @@ test('BoardHost.restoreCameraSnapshot flushes stale legacyScaled container bound
       expectedX: 97,
       expectedY: 398.5,
     },
+    {
+      name: 'viewport 0.5x fitScale zoom-out restore',
+      targetBounds: { width: 960, height: 540, left: 100, right: 100, top: 60, bottom: 60 },
+      staleBounds: { width: 960, height: 540, left: 100, right: 100, top: 60, bottom: 60 },
+      contentWidth: 480,
+      contentHeight: 360,
+      minScaleFactor: 0.5,
+      savedCamera: { contentScale: (760 / 480) > (420 / 360) ? (420 / 360) * 0.5 : (760 / 480) * 0.5, contentX: 340, contentY: 165 },
+      expectedScale: (420 / 360) * 0.5,
+      expectedX: 100 + (760 - 480 * (420 / 360) * 0.5) / 2,
+      expectedY: 60 + (420 - 360 * (420 / 360) * 0.5) / 2,
+    },
   ]
 
   for (const tc of cases) {
@@ -1010,7 +1026,7 @@ test('BoardHost.restoreCameraSnapshot flushes stale legacyScaled container bound
     const calcMinScale = () => {
       const bw = bounds.width - bounds.left - bounds.right
       const bh = bounds.height - bounds.top - bounds.bottom
-      return Math.min(bw / tc.contentWidth, bh / tc.contentHeight)
+      return Math.min(bw / tc.contentWidth, bh / tc.contentHeight) * (tc.minScaleFactor ?? 1)
     }
     const clampAxis = (val, contentLen, start, end, total) => {
       const bw = total - start - end

@@ -15,6 +15,11 @@ const FUNC_COLOR_REGEX = /\b(?:rgba?|hsla?)\s*\(/gi;
 const BACKDROP_FORBIDDEN_REGEX = /\bbackdrop-(?:blur|filter)\b/gi;
 const SMALL_TAILWIND_TEXT_REGEX = /\btext-\[(?:0*(?:[0-9]|10)(?:\.\d+)?px)\]/gi;
 const SMALL_CSS_FONT_SIZE_REGEX = /font-size\s*:\s*0*(?:[0-9]|10)(?:\.\d+)?px\b/gi;
+const HUD_MICRO_TEXT_ALLOWLIST = new Set([
+    path.resolve(reactDir, "features", "warHud", "WarHudBriefCard.tsx"),
+]);
+const HUD_MICRO_TAILWIND_TEXT_REGEX = /\btext-\[(?:0*[0-8](?:\.\d+)?px)\]/gi;
+const HUD_MICRO_CSS_FONT_SIZE_REGEX = /font-size\s*:\s*0*[0-8](?:\.\d+)?px\b/gi;
 const LEGACY_FLUORESCENT_HEX_REGEX = /#(?:00FF00|FFFF00|FF0000)\b/gi;
 
 const REQUIRED_TOKENS = [
@@ -97,6 +102,7 @@ function findLineNumber(text, index) {
 function scanReactDesignTokenViolations(filePath, rawText) {
     const isCss = filePath.endsWith(".css");
     const isTokensFile = path.resolve(filePath) === path.resolve(tokensCssPath);
+    const isHudMicroAllowed = HUD_MICRO_TEXT_ALLOWLIST.has(path.resolve(filePath));
     const text = stripComments(rawText, isCss);
     const violations = [];
 
@@ -104,8 +110,16 @@ function scanReactDesignTokenViolations(filePath, rawText) {
         ["hardcoded hex color", HEX_COLOR_REGEX, true],
         ["hardcoded rgb/hsl color", FUNC_COLOR_REGEX, true],
         ["forbidden backdrop blur/filter", BACKDROP_FORBIDDEN_REGEX, false],
-        ["font-size <= 10px (tailwind)", SMALL_TAILWIND_TEXT_REGEX, false],
-        ["font-size <= 10px (css)", SMALL_CSS_FONT_SIZE_REGEX, false],
+        [
+            isHudMicroAllowed ? "font-size <= 8px (hud micro)" : "font-size <= 10px (tailwind)",
+            isHudMicroAllowed ? HUD_MICRO_TAILWIND_TEXT_REGEX : SMALL_TAILWIND_TEXT_REGEX,
+            false,
+        ],
+        [
+            isHudMicroAllowed ? "font-size <= 8px (hud micro)" : "font-size <= 10px (css)",
+            isHudMicroAllowed ? HUD_MICRO_CSS_FONT_SIZE_REGEX : SMALL_CSS_FONT_SIZE_REGEX,
+            false,
+        ],
         ["legacy pure RGB fluorescent hex", LEGACY_FLUORESCENT_HEX_REGEX, false],
     ]) {
         if (skipForTokens && isTokensFile) {
@@ -172,6 +186,11 @@ test("scanReactDesignTokenViolations catches hex, rgb/rgba, backdrop-blur, <=10p
     assert.equal(scanReactDesignTokenViolations(tsFile, `<span className="text-[9px]" />`).length, 1);
     assert.equal(scanReactDesignTokenViolations(tsFile, `<span className="text-[11px]" />`).length, 0);
     assert.equal(scanReactDesignTokenViolations(tsFile, `const ok = "bg-surface-1 text-text-primary";`).length, 0);
+
+    const briefCardFile = path.join(reactDir, "features", "warHud", "WarHudBriefCard.tsx");
+    assert.equal(scanReactDesignTokenViolations(briefCardFile, `<span className="text-[9px] text-[10px]" />`).length, 0);
+    assert.equal(scanReactDesignTokenViolations(briefCardFile, `<span className="text-[8px]" />`).length, 1);
+    assert.equal(scanReactDesignTokenViolations(briefCardFile, `const c = "#123456";`).length, 1);
 
     const cssFile = path.join(reactDir, "styles", "sample.css");
     assert.equal(scanReactDesignTokenViolations(cssFile, `.a { backdrop-filter: blur(6px); }`).length, 1);

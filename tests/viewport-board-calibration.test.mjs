@@ -168,9 +168,9 @@ function createZoomableHarness({
             }, 
         },
         Geometries_Utils_Common : {
-            getPointDistance : function () {
-                return 1; 
-            }, 
+            getPointDistance : function (x1, y1, x2, y2) {
+                return Math.hypot(x2 - x1, y2 - y1);
+            },
         },
         Helpers_PointerInput          : { MouseStyleType : { Pointer : 0 }, PointerEventType : {} },
         Ui_Components_UiContainer     : { UiContainer : FakeContainerBase },
@@ -179,6 +179,9 @@ function createZoomableHarness({
 
     if (!omitStageManager) {
         internal.Stages_StageManager = {
+            getScreenAdapterMode : function () {
+                return state.mode;
+            },
             getViewportVisualScale : function () {
                 if (visualScaleOverride !== undefined) {
                     return visualScaleOverride;
@@ -338,6 +341,8 @@ function createWarViewHarness({
             this._contentX = 0;
             this._contentY = 0;
             this._contentScale = 1;
+            this._hasUserAdjustedScale = false;
+            this.fitCalls = 0;
             this.tweenCalls = [];
         }
         setBoundarySpacings(left, right, top, bottom) {
@@ -351,10 +356,24 @@ function createWarViewHarness({
         setContentSize() {}
         addContent() {}
         setContentScale(scale) {
+            this._hasUserAdjustedScale = true;
             this._contentScale = scale;
         }
         getContentScale() {
             return this._contentScale;
+        }
+        fitContentToBoundary() {
+            this._hasUserAdjustedScale = false;
+            this.fitCalls += 1;
+        }
+        getFitContentScale() {
+            return 1;
+        }
+        getMinContentScale() {
+            return 1;
+        }
+        getHasUserAdjustedScale() {
+            return this._hasUserAdjustedScale;
         }
         setContentX(x) {
             this._contentX = x;
@@ -1093,6 +1112,267 @@ test("WarView calibrates default padding, focus clamping, custom safe area, Stag
         assert.ok(Math.abs(last.verticalAlign.offset - 0.8 * 5 * expectedScale) < 1e-9);
         assert.ok(Math.abs(last.horizontalAlign.offset - -0.6 * 5 * expectedScale) < 1e-9);
     }
+});
+
+test("UiZoomableComponent relaxes min scale to 0.5x fitScale only in viewport mode and keeps initial fit", () => {
+    // 1. legacyScaled keeps min scale === fitScale across setContentScale, scroll, and pinch
+    const legacy = createZoomableHarness({ mode : "legacyScaled", stageWidth : 960, stageHeight : 540 });
+    legacy.zoomable.applySizeFromSizerInfo(800, 400);
+    legacy.zoomable.setContentSize(400, 200);
+    legacy.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(legacy.zoomable.getFitContentScale() - 2) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getMinContentScale() - 2) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getContentScale() - 2) < 1e-9);
+
+    legacy.zoomable.setContentScale(0.5, true);
+    assert.ok(Math.abs(legacy.zoomable.getContentScale() - 2) < 1e-9);
+    legacy.zoomable.setZoomByScroll(400, 200, -500);
+    assert.ok(Math.abs(legacy.zoomable.getContentScale() - 2) < 1e-9);
+    legacy.zoomable.setZoomByTouches(
+        new Map([[1, { x : 350, y : 200 }], [2, { x : 450, y : 200 }]]),
+        new Map([[1, { x : 200, y : 200 }], [2, { x : 600, y : 200 }]]),
+    );
+    assert.ok(Math.abs(legacy.zoomable.getContentScale() - 2) < 1e-9);
+
+    // 2. viewport mode fits to fitScale (2) initially, allows zoom-out to 0.5 * fitScale (1), clamps below, and centers
+    const vp = createZoomableHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    vp.zoomable.applySizeFromSizerInfo(800, 400);
+    vp.zoomable.setBoundarySpacings(100, 100, 50, 50); // boundary 600x300, content 400x200 => fit=1.5, min=0.75
+    vp.zoomable.setContentSize(400, 200);
+    vp.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(vp.zoomable.getFitContentScale() - 1.5) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getMinContentScale() - 0.75) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentScale() - 1.5) < 1e-9);
+    assert.equal(vp.zoomable.getHasUserAdjustedScale(), false);
+
+    // Scroll zoom out below fitScale down to 0.75 clamp
+    vp.zoomable.setZoomByScroll(400, 200, -500); // factor 0.5 => 0.75
+    assert.equal(vp.zoomable.getHasUserAdjustedScale(), true);
+    assert.ok(Math.abs(vp.zoomable.getContentScale() - 0.75) < 1e-9);
+    // Centered in boundary (left=100, width=600, content=400*0.75=300 => x=250; top=50, height=300, content=200*0.75=150 => y=125)
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 250) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 125) < 1e-9);
+
+    // Further scroll zoom out stays clamped at 0.75
+    vp.zoomable.setZoomByScroll(400, 200, -500);
+    assert.ok(Math.abs(vp.zoomable.getContentScale() - 0.75) < 1e-9);
+
+    // Pinch zoom out from fitScale reaches 0.75 and clamps there
+    vp.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(vp.zoomable.getContentScale() - 1.5) < 1e-9);
+    vp.zoomable.setZoomByTouches(
+        new Map([[1, { x : 350, y : 200 }], [2, { x : 450, y : 200 }]]),
+        new Map([[1, { x : 200, y : 200 }], [2, { x : 600, y : 200 }]]),
+    );
+    assert.ok(Math.abs(vp.zoomable.getContentScale() - 0.75) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 250) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 125) < 1e-9);
+
+    // setContentScale clamps below 0.75 to 0.75
+    vp.zoomable.setContentScale(0.1, true);
+    assert.ok(Math.abs(vp.zoomable.getContentScale() - 0.75) < 1e-9);
+
+    // 3. Deferred fitContentToBoundary before layout size arrives resolves to fitScale once sized
+    const deferred = createZoomableHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    deferred.zoomable.applySizeFromSizerInfo(0, 0);
+    deferred.zoomable.setBoundarySpacings(50, 50, 25, 25);
+    deferred.zoomable.setContentSize(200, 100);
+    deferred.zoomable.fitContentToBoundary();
+    deferred.zoomable.applySizeFromSizerInfo(500, 250); // boundary 400x200 => fit=2, min=1
+    assert.ok(Math.abs(deferred.zoomable.getContentScale() - 2) < 1e-9);
+    assert.ok(Math.abs(deferred.zoomable.getContentX() - 50) < 1e-9);
+    assert.ok(Math.abs(deferred.zoomable.getContentY() - 25) < 1e-9);
+
+    // Deferred fit is cancelled if setContentScale is invoked before valid bounds arrive
+    const cancelled = createZoomableHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    cancelled.zoomable.applySizeFromSizerInfo(0, 0);
+    cancelled.zoomable.setContentSize(200, 100);
+    cancelled.zoomable.fitContentToBoundary();
+    cancelled.zoomable.setContentScale(1.2, true);
+    cancelled.zoomable.applySizeFromSizerInfo(400, 200); // fit=2, min=1; manual scale 1.2 stays
+    assert.ok(Math.abs(cancelled.zoomable.getContentScale() - 1.2) < 1e-9);
+
+    // 4. Tiny map where fitScale > MAX_CONTENT_SCALE * visualScale still fits cleanly
+    const tiny = createZoomableHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    tiny.zoomable.applySizeFromSizerInfo(800, 400);
+    tiny.zoomable.setContentSize(20, 20); // fit=20 > 6
+    tiny.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(tiny.zoomable.getFitContentScale() - 20) < 1e-9);
+    assert.ok(Math.abs(tiny.zoomable.getMinContentScale() - 10) < 1e-9);
+    assert.ok(Math.abs(tiny.zoomable.getContentScale() - 20) < 1e-9);
+
+    // 5. Omitted Stages_StageManager falls back safely to legacy fitScale min limit
+    const omitted = createZoomableHarness({ omitStageManager : true });
+    omitted.zoomable.applySizeFromSizerInfo(800, 400);
+    omitted.zoomable.setContentSize(400, 200);
+    omitted.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(omitted.zoomable.getMinContentScale() - 2) < 1e-9);
+    omitted.zoomable.setContentScale(0.5, true);
+    assert.ok(Math.abs(omitted.zoomable.getContentScale() - 2) < 1e-9);
+});
+
+test("WarView fits on init and refits once on first custom safe area unless user adjusted scale", () => {
+    // Case A: default -> first custom refits once; second custom does NOT refit
+    const hA = createWarViewHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    const fieldA = hA.view.getFieldContainer();
+    hA.view.init(hA.makeWar(hA.FakeRwWarBase.prototype));
+    assert.equal(fieldA.fitCalls, 1);
+
+    hA.view.setSafeAreaPadding({
+        left : 40, right : 40, top : 60, bottom : 80,
+    });
+    assert.equal(fieldA.fitCalls, 2);
+
+    hA.view.setSafeAreaPadding({
+        left : 80, right : 80, top : 60, bottom : 80,
+    });
+    assert.equal(fieldA.fitCalls, 2);
+
+    // Case B: user adjusts scale before first custom safe area -> does NOT refit
+    const hB = createWarViewHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    const fieldB = hB.view.getFieldContainer();
+    hB.view.init(hB.makeWar(hB.FakeRwWarBase.prototype));
+    assert.equal(fieldB.fitCalls, 1);
+
+    fieldB.setContentScale(0.8, true);
+    hB.view.setSafeAreaPadding({
+        left : 40, right : 40, top : 60, bottom : 80,
+    });
+    assert.equal(fieldB.fitCalls, 1);
+    assert.equal(fieldB.getContentScale(), 0.8);
+
+    // Case C: custom safe area already set before init -> init marks it applied and later update does not refit
+    const hC = createWarViewHarness({ mode : "viewport", stageWidth : 960, stageHeight : 540 });
+    const fieldC = hC.view.getFieldContainer();
+    hC.view.setSafeAreaPadding({
+        left : 20, right : 20, top : 20, bottom : 20,
+    });
+    assert.equal(fieldC.fitCalls, 1);
+    hC.view.init(hC.makeWar(hC.FakeRwWarBase.prototype));
+    assert.equal(fieldC.fitCalls, 2);
+    hC.view.setSafeAreaPadding(null);
+    hC.view.setSafeAreaPadding({
+        left : 60, right : 60, top : 60, bottom : 60,
+    });
+    assert.equal(fieldC.fitCalls, 2);
+});
+
+test("UiZoomableComponent enforces 20% screen-edge pan margins (with vertical UI floor) and locks center below inner span in viewport mode", () => {
+    // 1. legacyScaled keeps flush clamping when content > boundary and locks center when content <= boundary
+    const legacy = createZoomableHarness({ mode : "legacyScaled", stageWidth : 960, stageHeight : 540 });
+    legacy.zoomable.applySizeFromSizerInfo(800, 400);
+    legacy.zoomable.setBoundarySpacings(100, 100, 50, 50); // boundary 600x300
+    legacy.zoomable.setContentSize(400, 200);
+    legacy.zoomable.setContentScale(2, true);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentX(-500) - (-100)) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentX(500) - 100) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentY(-500) - (-50)) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentY(500) - 50) < 1e-9);
+    legacy.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentX(-500) - 100) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentX(500) - 100) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentY(-500) - 50) < 1e-9);
+    assert.ok(Math.abs(legacy.zoomable.getRevisedContentY(500) - 50) < 1e-9);
+
+    // Omitted Stages_StageManager also stays strictly legacy
+    const omitted = createZoomableHarness({ omitStageManager : true });
+    omitted.zoomable.applySizeFromSizerInfo(800, 400);
+    omitted.zoomable.setBoundarySpacings(100, 100, 50, 50);
+    omitted.zoomable.setContentSize(400, 200);
+    omitted.zoomable.setContentScale(2, true);
+    assert.ok(Math.abs(omitted.zoomable.getRevisedContentX(500) - 100) < 1e-9);
+    omitted.zoomable.fitContentToBoundary();
+    assert.ok(Math.abs(omitted.zoomable.getRevisedContentX(500) - 100) < 1e-9);
+
+    // 2. viewport mode with normal UI spacings (< 20% of screen): stage 1000x500, asymmetric spacings (80, 120, 40, 60)
+    //    Horizontal ignores UI spacings -> marginX=200, panSpanW=600
+    //    Vertical uses 20% -> marginY=100, panSpanH=300
+    const vp = createZoomableHarness({ mode : "viewport", stageWidth : 1000, stageHeight : 500 });
+    vp.zoomable.applySizeFromSizerInfo(1000, 500);
+    vp.zoomable.setBoundarySpacings(80, 120, 40, 60);
+    vp.zoomable.setContentSize(400, 200);
+
+    // 2a. content > panSpan (scale=2 => content 800x400):
+    //     X in [1000 - 200 - 800, 200] = [0, 200]; Y in [500 - 100 - 400, 100] = [0, 100]
+    vp.zoomable.setContentScale(2, true);
+    vp.zoomable.setDragByTouches({ x : 1000, y : 1000 }, { x : 0, y : 0 });
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 200) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 100) < 1e-9);
+    vp.zoomable.setDragByTouches({ x : -2000, y : -2000 }, { x : 0, y : 0 });
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 0) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 0) < 1e-9);
+
+    // 2b. content <= panSpan (scale=1 => content 400x200 <= 600x300): locked centered at (300, 150)
+    vp.zoomable.setContentScale(1, true);
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 300) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 150) < 1e-9);
+    vp.zoomable.setDragByTouches({ x : 500, y : 500 }, { x : 0, y : 0 });
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 300) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 150) < 1e-9);
+    vp.zoomable.setDragByTouches({ x : -500, y : -500 }, { x : 0, y : 0 });
+    assert.ok(Math.abs(vp.zoomable.getContentX() - 300) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getContentY() - 150) < 1e-9);
+
+    // 2c. Continuity at exact boundary content === panSpan (scale=1.5 => content 600x300)
+    vp.zoomable.setContentScale(1.5, true);
+    assert.ok(Math.abs(vp.zoomable.getRevisedContentX(-500) - 200) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getRevisedContentX(500) - 200) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getRevisedContentY(-500) - 100) < 1e-9);
+    assert.ok(Math.abs(vp.zoomable.getRevisedContentY(500) - 100) < 1e-9);
+
+    // 3. viewport mode with tall mobile-portrait bottom UI (> 20% of screen height):
+    //    stage 400x800, spacings (0, 0, 50, 200); marginY=160 -> panTop=160, panBottom=200, panSpanH=440
+    const portrait = createZoomableHarness({ mode : "viewport", stageWidth : 400, stageHeight : 800 });
+    portrait.zoomable.applySizeFromSizerInfo(400, 800);
+    portrait.zoomable.setBoundarySpacings(0, 0, 50, 200); // safe boundary 400x550
+    portrait.zoomable.setContentSize(400, 550); // fitScale=1 -> fills [50, 600]
+    portrait.zoomable.fitContentToBoundary();
+    // minY = 800 - 200 - 550 = 50, maxY = 160; initial fit stays at y=50 (bottom edge at 600)
+    assert.ok(Math.abs(portrait.zoomable.getContentY() - 50) < 1e-9);
+    assert.ok(Math.abs(portrait.zoomable.getRevisedContentY(-500) - 50) < 1e-9);
+    assert.ok(Math.abs(portrait.zoomable.getRevisedContentY(500) - 160) < 1e-9);
+
+    // Shrunk below panSpanH=440 (contentHeight=300): locked centered at 160 + (440 - 300)/2 = 230
+    portrait.zoomable.setContentSize(400, 300);
+    portrait.zoomable.setContentScale(1, true);
+    assert.ok(Math.abs(portrait.zoomable.getRevisedContentY(-500) - 230) < 1e-9);
+    assert.ok(Math.abs(portrait.zoomable.getRevisedContentY(500) - 230) < 1e-9);
+
+    // 4. Deferred fitContentToBoundary centers inside safe area when content > panSpan, and locks centered when <= panSpan
+    const deferredWide = createZoomableHarness({ mode : "viewport", stageWidth : 1000, stageHeight : 500 });
+    deferredWide.zoomable.applySizeFromSizerInfo(0, 0);
+    deferredWide.zoomable.setBoundarySpacings(80, 120, 40, 60); // safe boundary 800x400
+    deferredWide.zoomable.setContentSize(400, 200); // fitScale=2 -> 800x400 > panSpan 600x300
+    deferredWide.zoomable.setContentX(-50, false);
+    deferredWide.zoomable.setContentY(-50, false);
+    deferredWide.zoomable.fitContentToBoundary();
+    deferredWide.zoomable.applySizeFromSizerInfo(1000, 500);
+    assert.ok(Math.abs(deferredWide.zoomable.getContentScale() - 2) < 1e-9);
+    assert.ok(Math.abs(deferredWide.zoomable.getContentX() - 80) < 1e-9);
+    assert.ok(Math.abs(deferredWide.zoomable.getContentY() - 40) < 1e-9);
+
+    const deferredNarrow = createZoomableHarness({ mode : "viewport", stageWidth : 800, stageHeight : 400 });
+    deferredNarrow.zoomable.applySizeFromSizerInfo(0, 0);
+    deferredNarrow.zoomable.setBoundarySpacings(100, 100, 50, 50); // safe boundary 600x300; panSpan 480x240
+    deferredNarrow.zoomable.setContentSize(100, 300); // fitScale=1 -> 100x300 (X locked at 350, Y in [20, 80] centered at 50)
+    deferredNarrow.zoomable.setContentX(0, false);
+    deferredNarrow.zoomable.setContentY(0, false);
+    deferredNarrow.zoomable.fitContentToBoundary();
+    deferredNarrow.zoomable.applySizeFromSizerInfo(800, 400);
+    assert.ok(Math.abs(deferredNarrow.zoomable.getContentScale() - 1) < 1e-9);
+    assert.ok(Math.abs(deferredNarrow.zoomable.getContentX() - 350) < 1e-9);
+    assert.ok(Math.abs(deferredNarrow.zoomable.getContentY() - 50) < 1e-9);
+
+    // 5. Degenerate vertical boundary (spacingTop + spacingBottom > stageHeight) stays finite with min <= max
+    const degen = createZoomableHarness({ mode : "viewport", stageWidth : 400, stageHeight : 100 });
+    degen.zoomable.applySizeFromSizerInfo(400, 100);
+    degen.zoomable.setBoundarySpacings(0, 0, 80, 80); // panSpanH = -60
+    degen.zoomable.setContentSize(200, 200);
+    const rx = degen.zoomable.getRevisedContentX(0);
+    const ry = degen.zoomable.getRevisedContentY(0);
+    assert.ok(Number.isFinite(rx) && Number.isFinite(ry));
+    assert.ok(degen.zoomable.getRevisedContentX(-1000) <= degen.zoomable.getRevisedContentX(1000));
+    assert.ok(degen.zoomable.getRevisedContentY(-1000) <= degen.zoomable.getRevisedContentY(1000));
 });
 
 test("Weathers_View normalizes rain, sandstorm, and snow particles and refreshes reused raindrop widths", () => {

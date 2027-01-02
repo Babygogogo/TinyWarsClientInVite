@@ -11,6 +11,7 @@ import {
     Broadcasts_Provider,
     Geometries_Constants,
     Helpers_InputGate,
+    Helpers_NoSleep,
     Keyboard_KbManager,
     Lang_CommonText,
     Lang_Constants,
@@ -586,6 +587,90 @@ describe("disabledReactSlices hot rollback for appGlobal", () => {
             resetReactAppMountForTest();
             bootstrapSpy.mockRestore();
             consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("enables Helpers_NoSleep on ReactAppRoot mount and startReactApp() before login, and disables on unmount/reset", async () => {
+        seedCommonText();
+        const sentinels: Array<{ readonly releaseCalls: number }> = [];
+        const createFakeSentinel = () => {
+            const listeners = new Set<() => void>();
+            let released = false;
+            const sentinel = {
+                get released() {
+                    return released;
+                },
+                releaseCalls: 0,
+                type: "screen" as WakeLockType,
+                onrelease: null,
+                addEventListener(type: string, fn: EventListenerOrEventListenerObject) {
+                    if (type === "release" && typeof fn === "function") {
+                        listeners.add(fn as () => void);
+                    }
+                },
+                removeEventListener(type: string, fn: EventListenerOrEventListenerObject) {
+                    if (type === "release" && typeof fn === "function") {
+                        listeners.delete(fn as () => void);
+                    }
+                },
+                dispatchEvent: () => true,
+                async release() {
+                    ++sentinel.releaseCalls;
+                    if (!released) {
+                        released = true;
+                        for (const fn of Array.from(listeners)) {
+                            fn();
+                        }
+                    }
+                },
+            };
+            sentinels.push(sentinel);
+            return sentinel as unknown as WakeLockSentinel;
+        };
+
+        const originalWakeLockDesc = Object.getOwnPropertyDescriptor(navigator, "wakeLock");
+        const requestMock = vi.fn(async () => createFakeSentinel());
+        Object.defineProperty(navigator, "wakeLock", {
+            value: { request: requestMock },
+            configurable: true,
+        });
+        const bootstrapSpy = vi.spyOn(AppSessions_AppCore, "bootstrap").mockResolvedValue(undefined);
+
+        try {
+            const { unmount } = render(<ReactAppRoot />);
+            expect(Helpers_NoSleep.isEnabled()).toBe(true);
+            expect(requestMock).toHaveBeenCalledWith("screen");
+            await waitFor(() => {
+                expect(Helpers_NoSleep.isActive()).toBe(true);
+            });
+
+            unmount();
+            expect(Helpers_NoSleep.isEnabled()).toBe(false);
+            expect(Helpers_NoSleep.isActive()).toBe(false);
+            expect(sentinels[sentinels.length - 1]?.releaseCalls).toBe(1);
+
+            const callsBeforeStart = requestMock.mock.calls.length;
+            await expect(startReactApp()).resolves.toBeUndefined();
+            await waitFor(() => {
+                expect(Helpers_NoSleep.isEnabled()).toBe(true);
+                expect(Helpers_NoSleep.isActive()).toBe(true);
+            });
+            expect(requestMock.mock.calls.length).toBeGreaterThan(callsBeforeStart);
+            expect(requestMock).toHaveBeenLastCalledWith("screen");
+
+            resetReactAppMountForTest();
+            expect(Helpers_NoSleep.isEnabled()).toBe(false);
+            expect(Helpers_NoSleep.isActive()).toBe(false);
+            expect(sentinels[sentinels.length - 1]?.releaseCalls).toBe(1);
+        } finally {
+            resetReactAppMountForTest();
+            Helpers_NoSleep.resetForTest();
+            bootstrapSpy.mockRestore();
+            if (originalWakeLockDesc != null) {
+                Object.defineProperty(navigator, "wakeLock", originalWakeLockDesc);
+            } else {
+                Reflect.deleteProperty(navigator as object, "wakeLock");
+            }
         }
     });
 });

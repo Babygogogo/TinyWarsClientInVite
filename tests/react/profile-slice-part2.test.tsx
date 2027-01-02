@@ -43,6 +43,8 @@ import { UserBriefInfo } from "../../src/proto/schema/CommonProto/User/UserBrief
 import { UserPublicInfo } from "../../src/proto/schema/CommonProto/User/UserPublicInfo.ts";
 import { openPanelOrLegacy, openPanelOrLegacyUnsafe } from "../../src/react/bridge/ReactPanelRegistry.ts";
 import {
+    CoEyeFrame,
+    CoEyeThumbnail,
     PROFILE_SLICE_ID,
     ProfileSliceOverlayHost,
     TileLayersSprite,
@@ -1649,15 +1651,40 @@ describe("profile Part 2 (1C-2)", () => {
             expect(dmgDialog.querySelector("[data-damage-chart-unit-list='true']")).not.toBeNull();
             expect(dmgDialog.querySelector("[data-damage-chart-unit-select='true']")).toBeNull();
 
+            const tablist = dmgDialog.querySelector("[role='tablist']") as HTMLElement;
+            expect(tablist).not.toBeNull();
+            expect(tablist).toHaveClass("shrink-0", "border-b");
+
+            const damageTab = dmgDialog.querySelector("[data-damage-chart-tab='damage']") as HTMLElement;
+            const moveCostTab = dmgDialog.querySelector("[data-damage-chart-tab='moveCost']") as HTMLElement;
+            expect(damageTab).toHaveClass("border-b-2", "data-[active]:border-accent-gold");
+            expect(moveCostTab).toHaveClass("border-b-2", "data-[active]:border-accent-gold");
+            expect(damageTab).toHaveAttribute("aria-selected", "true");
+            expect(damageTab).toHaveAttribute("data-active");
+            expect(moveCostTab).toHaveAttribute("aria-selected", "false");
+            expect(moveCostTab).not.toHaveAttribute("data-active");
+
             const damageTable = dmgDialog.querySelector("[data-damage-table='true']") as HTMLElement;
             expect(damageTable).not.toBeNull();
             expect(damageTable).toHaveClass("shrink-0", "overflow-x-auto");
-            expect(damageTable.parentElement).toHaveClass("flex-col", "overflow-y-auto");
+            const damagePanel = damageTable.parentElement as HTMLElement;
+            expect(damagePanel).toHaveAttribute("role", "tabpanel");
+            expect(damagePanel).toHaveClass("shrink-0");
+            const tabsRoot = damagePanel.parentElement as HTMLElement;
+            expect(tabsRoot).toHaveClass("shrink-0");
+            expect(tabsRoot.parentElement).toHaveClass("flex-col", "overflow-y-auto");
 
-            fireEvent.click(dmgDialog.querySelector("[data-damage-chart-tab='moveCost']") as HTMLElement);
+            fireEvent.click(moveCostTab);
             const moveCostTable = dmgDialog.querySelector("[data-move-cost-table='true']") as HTMLElement;
             expect(moveCostTable).not.toBeNull();
             expect(moveCostTable).toHaveClass("shrink-0");
+            const moveCostPanel = moveCostTable.parentElement as HTMLElement;
+            expect(moveCostPanel).toHaveAttribute("role", "tabpanel");
+            expect(moveCostPanel).toHaveClass("shrink-0");
+            expect(damageTab).toHaveAttribute("aria-selected", "false");
+            expect(damageTab).not.toHaveAttribute("data-active");
+            expect(moveCostTab).toHaveAttribute("aria-selected", "true");
+            expect(moveCostTab).toHaveAttribute("data-active");
         } finally {
             uninstall();
             Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
@@ -1881,13 +1908,17 @@ describe("profile Part 2 (1C-2)", () => {
             expect(dmgFooter.querySelector("[data-stepper-counter='true']")).toHaveTextContent("1 / 2");
             expect(dmgDialog.querySelector("[data-unit-stat='cost']")).toHaveTextContent("1000");
 
-            // Focused combobox blocks shortcut
+            // Focused combobox or tablist blocks shortcut
             const fakeCombo = document.createElement("button");
             fakeCombo.setAttribute("role", "combobox");
             dmgDialog.appendChild(fakeCombo);
             fireEvent.keyDown(fakeCombo, { key: "ArrowRight" });
             expect(dmgFooter.querySelector("[data-stepper-counter='true']")).toHaveTextContent("1 / 2");
             fakeCombo.remove();
+
+            const moveCostTab = dmgDialog.querySelector("[data-damage-chart-tab='moveCost']") as HTMLElement;
+            fireEvent.keyDown(moveCostTab, { key: "ArrowRight" });
+            expect(dmgFooter.querySelector("[data-stepper-counter='true']")).toHaveTextContent("1 / 2");
 
             fireEvent.keyDown(window, { key: "ArrowRight" });
             expect(dmgFooter.querySelector("[data-stepper-counter='true']")).toHaveTextContent("2 / 2");
@@ -2575,6 +2606,149 @@ describe("profile Part 2 (1C-2)", () => {
             uninstall();
             Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
             Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+        }
+    });
+
+    it("sizes CoEyeFrame and CoEyeThumbnail uniformly for 90x30 left-aligned eye strips across modals", async () => {
+        seedCommonText();
+        const gameConfig = createFakeGameConfig();
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        const uninstall = installProfileSlice();
+
+        VisualAssets_SpriteManifest.setAssetTransport({
+            resolveAssetUrl: (virtualPath: string) => `/mock/${virtualPath}`,
+            fetchJson: async <T,>(url: string): Promise<T | null> => {
+                if (url.endsWith("default.res.json")) {
+                    return {
+                        resources: [
+                            {
+                                name: "coHead_json",
+                                type: "sheet",
+                                url: "assets/texture/co/coHead.json",
+                                subkeys: "coEyeNormal0001,coEyeNormal0002",
+                            },
+                        ],
+                    } as T;
+                }
+                if (url.endsWith("coHead.json")) {
+                    return {
+                        file: "coHead.webp",
+                        meta: { sheetsize: "512x128" },
+                        frames: {
+                            coEyeNormal0001: { x: 0, y: 0, w: 65, h: 30, sourceW: 65, sourceH: 30 },
+                            coEyeNormal0002: { x: 80, y: 0, w: 90, h: 30, sourceW: 90, sourceH: 30 },
+                        },
+                    } as T;
+                }
+                return null;
+            },
+        });
+
+        try {
+            const { container, unmount } = render(
+                <div>
+                    <CoEyeFrame spriteKey="coEyeNormal0001" eyeHeight={30} />
+                    <CoEyeFrame spriteKey="coEyeNormal0002" eyeHeight={30} />
+                    <CoEyeFrame spriteKey="coEyeNormal0001" eyeHeight={20} />
+                    <CoEyeFrame spriteKey="coEyeNormal0002" eyeHeight={20} />
+                    <CoEyeThumbnail gameConfig={gameConfig} coId={101} skinId={1} />
+                </div>,
+            );
+
+            await waitFor(() => {
+                const loaded = container.querySelectorAll("[data-sprite-state='loaded']");
+                expect(loaded).toHaveLength(5);
+            });
+
+            const frames = Array.from(container.querySelectorAll("[data-co-eye-frame='true']")) as HTMLElement[];
+            expect(frames).toHaveLength(5);
+
+            // Narrow (65x30) and max-width (90x30) at 1x inside 94x34 left-aligned frames
+            expect(frames[0].style.width).toBe("94px");
+            expect(frames[0].style.height).toBe("34px");
+            expect(frames[0]).toHaveClass("box-border", "justify-start", "p-px", "border");
+            const narrow30 = frames[0].querySelector("[data-sprite-key='coEyeNormal0001']") as HTMLElement;
+            expect(narrow30.style.width).toBe("65px");
+            expect(narrow30.style.height).toBe("30px");
+
+            expect(frames[1].style.width).toBe("94px");
+            expect(frames[1].style.height).toBe("34px");
+            const wide30 = frames[1].querySelector("[data-sprite-key='coEyeNormal0002']") as HTMLElement;
+            expect(wide30.style.width).toBe("90px");
+            expect(wide30.style.height).toBe("30px");
+
+            // Scaled down to eyeHeight=20 inside 64x24 frames
+            expect(frames[2].style.width).toBe("64px");
+            expect(frames[2].style.height).toBe("24px");
+            const narrow20 = frames[2].querySelector("[data-sprite-key='coEyeNormal0001']") as HTMLElement;
+            expect(Number.parseFloat(narrow20.style.height)).toBeCloseTo(20, 4);
+            expect(Number.parseFloat(narrow20.style.width)).toBeLessThanOrEqual(60);
+
+            expect(frames[3].style.width).toBe("64px");
+            expect(frames[3].style.height).toBe("24px");
+            const wide20 = frames[3].querySelector("[data-sprite-key='coEyeNormal0002']") as HTMLElement;
+            expect(Number.parseFloat(wide20.style.height)).toBeCloseTo(20, 4);
+            expect(Number.parseFloat(wide20.style.width)).toBeCloseTo(60, 4);
+
+            // CoEyeThumbnail uses pure CSS force-skin backing with no uncompressedTriangle sprite
+            const thumb = frames[4];
+            expect(thumb).toHaveAttribute("data-co-eye-id", "101");
+            expect(thumb).toHaveAttribute("data-skin-id", "1");
+            expect(thumb.style.width).toBe("94px");
+            expect(thumb.style.height).toBe("34px");
+            expect(thumb.style.backgroundColor).toBe("var(--tw-skin-surface-strong)");
+            expect(thumb.style.borderColor).toBe("var(--tw-skin-border)");
+            expect(thumb.querySelector("[data-sprite-key^='uncompressedTriangle']")).toBeNull();
+            unmount();
+
+            // Desktop CoBrowserModal list cards use 70x26 (eyeHeight=22) CoEyeFrame
+            Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+            render(<ProfileSliceOverlayHost />);
+            await act(async () => openPanelOrLegacyUnsafe("CommonChooseSingleCoCategoryIdPanel", {
+                currentCoCategoryId: 1,
+                availableCoCategoryIdArray: [1, 2],
+                gameConfig,
+                callbackOnConfirm: vi.fn(),
+            }));
+            const desktopDialog = await screen.findByRole("dialog");
+            const desktopEye = desktopDialog.querySelector("[data-co-browser-item='1'] [data-co-eye-frame='true']") as HTMLElement;
+            expect(desktopEye).not.toBeNull();
+            expect(desktopEye).toHaveAttribute("data-co-eye-height", "22");
+            expect(desktopEye.style.width).toBe("70px");
+            expect(desktopEye.style.height).toBe("26px");
+            act(() => {
+                resetProfileSliceStoreForTest();
+            });
+
+            // Mobile portrait CoBrowserModal Select options use 70x26 (eyeHeight=22) CoEyeFrame
+            act(() => {
+                Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
+                Object.defineProperty(window, "innerHeight", { value: 812, configurable: true });
+                window.dispatchEvent(new Event("resize"));
+            });
+            await act(async () => openPanelOrLegacyUnsafe("CommonChooseSingleCoCategoryIdPanel", {
+                currentCoCategoryId: 1,
+                availableCoCategoryIdArray: [1, 2],
+                gameConfig,
+                callbackOnConfirm: vi.fn(),
+            }));
+            const mobileDialog = await screen.findByRole("dialog");
+            const mobileSelectTrigger = within(mobileDialog).getByRole("combobox");
+            fireEvent.mouseDown(mobileSelectTrigger, { button: 0 });
+            const mobileListbox = await screen.findByRole("listbox");
+            const mobileEye = mobileListbox.querySelector("[data-co-browser-option='1'] [data-co-eye-frame='true']") as HTMLElement;
+            expect(mobileEye).not.toBeNull();
+            expect(mobileEye).toHaveAttribute("data-co-eye-height", "22");
+            expect(mobileEye.style.width).toBe("70px");
+            expect(mobileEye.style.height).toBe("26px");
+        } finally {
+            VisualAssets_SpriteManifest.resetForTest();
+            uninstall();
+            Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+            Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+            window.dispatchEvent(new Event("resize"));
         }
     });
 });

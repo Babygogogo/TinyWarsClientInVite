@@ -13,6 +13,7 @@ import {
     Chat_Provider,
     Chat_Store,
     Helpers_InputGate,
+    Helpers_NoSleep,
     Keyboard_KbManager,
     Lang_CommonText,
     Lang_Utils,
@@ -22,9 +23,11 @@ import {
     UiBridges_LegacyRuntime,
     UiBridges_MapPreviewBridge,
     UiBridges_PanelOverrideRegistry,
+    UiBridges_WarUiBridge,
     VisualAssets_SpriteManifest,
 } from "../../src/internal.ts";
 import { resetReactAppUiBridgeForTest } from "../../src/react/bridge/ReactAppUiBridge.ts";
+import { resetReactWarUiBridgeForTest } from "../../src/react/bridge/ReactWarUiBridge.ts";
 import { clearToasts } from "../../src/react/primitives/Toast.tsx";
 
 if (typeof globalThis.ResizeObserver === "undefined") {
@@ -68,6 +71,7 @@ afterEach(() => {
     cleanup();
     clearToasts();
     resetReactAppUiBridgeForTest();
+    resetReactWarUiBridgeForTest();
     AppSessions_NavigationOverlayCoordinator.resetForTest();
     AppSessions_NavigationBackController.resetForTest();
     AppSessions_NavigationStore.resetForTest();
@@ -81,12 +85,14 @@ afterEach(() => {
     Chat_Store.reset(true);
     Chat_Provider.resetRefreshCooldown();
     UiBridges_AppUiBridge.resetHandler();
+    UiBridges_WarUiBridge.resetHandler();
     UiBridges_MapPreviewBridge.resetForTest();
     UiBridges_CanvasSurfaceBridge.resetForTest();
     UiBridges_PanelOverrideRegistry.resetForTest();
     UiBridges_LegacyRuntime.resetForTest();
     Stages_DomHost.resetForTest();
     Helpers_InputGate.resetForTest();
+    Helpers_NoSleep.resetForTest();
     Keyboard_KbManager.resetForTest();
     VisualAssets_SpriteManifest.resetForTest();
 });

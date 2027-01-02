@@ -3683,6 +3683,23 @@ export const TextType = {
     ChatConversations : 2704,
     UserOnlineStateAway : 2705,
     ChatSelectConversationHint : 2706,
+    WarHudPlayersExpand : 2707,
+    WarHudPlayersCollapse : 2708,
+    WarHudMoreActions : 2709,
+    WarHudReplayBeginning : 2710,
+    WarHudReplayPrevTurn : 2711,
+    WarHudReplayPrevAction : 2712,
+    WarHudReplayPlay : 2713,
+    WarHudReplayPause : 2714,
+    WarHudReplayStepAction : 2715,
+    WarHudReplayNextAction : 2716,
+    WarHudReplayNextTurn : 2717,
+    WarHudReplayEnd : 2718,
+    WarHudReplayProgress : 2719,
+    WarHudUnitList : 2720,
+    WarHudTileBrief : 2721,
+    WarHudUnitBrief : 2722,
+    WarHudLoadedUnits : 2723,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

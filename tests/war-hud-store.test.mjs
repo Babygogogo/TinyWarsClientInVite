@@ -29,7 +29,7 @@ function loadTsModule(relPath, deps) {
     Number,
     require(specifier) {
       if (/\/proto\//.test(specifier)) {
-        return { MapRawData: {}, SerialWar: {}, SpmWarSaveSlotExtraData: class {} }
+        return { MapRawData: {}, SerialWar: {}, SpmWarSaveSlotExtraData: class {}, WoContainer: { fromJson: () => ({}) } }
       }
       assert.match(specifier, /\/internal(?:\.ts)?$/)
       return deps
@@ -141,6 +141,7 @@ function createEnvironment() {
       canTickVision: opts.canTickVision ?? false,
       isAiPaused: opts.isAiPaused ?? false,
       score: opts.score ?? 50000,
+      executedOperationsCount: opts.executedOperationsCount ?? 0,
       nextOpId: opts.nextOpId ?? 0,
       totalOps: opts.totalOps ?? 10,
       isAutoReplay: opts.isAutoReplay ?? false,
@@ -258,6 +259,9 @@ function createEnvironment() {
       getIsAiPaused: () => state.isAiPaused,
       getRetractManager: () => retractManager,
       calculateTotalScore: () => state.score,
+      getExecutedOperationManager: () => ({
+        getExecutedOperationsCount: () => state.executedOperationsCount,
+      }),
       getNextOperationId: () => state.nextOpId,
       getTotalOperationsCount: () => state.totalOps,
       getIsAutoReplay: () => state.isAutoReplay,
@@ -513,6 +517,7 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
 
   const ranked = env.makeMockWar(env.classes.SingleRankedWar, {
     score: 98000,
+    executedOperationsCount: 7,
     canRetract: true,
     nextRetractId: 2,
     retractStates: new Map([[0, new Uint8Array()], [2, new Uint8Array()]]),
@@ -528,6 +533,7 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
   env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: ranked })
   const spwSnap = env.store.getSnapshot()
   assert.equal(spwSnap.header.singlePlayerScore, 98000)
+  assert.equal(spwSnap.header.executedOperationsCount, 7)
   assert.equal(spwSnap.sideActions.showRetractButtons, true)
   assert.equal(spwSnap.sideActions.canUndo, true)
   assert.equal(spwSnap.sideActions.canRedo, true)
@@ -537,6 +543,17 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
   assert.deepEqual(toPlain(spwSnap.sideActions.idleUnitCounts), { ground: 1, air: 1, naval: 1 })
   assert.equal(spwSnap.sideActions.mainTaskObjectives.length, 1)
   assert.equal(spwSnap.sideActions.subTaskObjectives.length, 1)
+
+  // SPW executedOperationsCount updates on WarOperationNormalExecuted & SpwRetractStateLoaded, and preserves ref when unchanged
+  const headerBeforeSameOp = env.store.getSnapshot().header
+  env.dispatcher.dispatch('WarOperationNormalExecuted')
+  assert.equal(env.store.getSnapshot().header, headerBeforeSameOp)
+  ranked._state.executedOperationsCount = 8
+  env.dispatcher.dispatch('WarOperationNormalExecuted')
+  assert.equal(env.store.getSnapshot().header.executedOperationsCount, 8)
+  ranked._state.executedOperationsCount = 6
+  env.dispatcher.dispatch('SpwRetractStateLoaded')
+  assert.equal(env.store.getSnapshot().header.executedOperationsCount, 6)
 
   // SPW AI paused notification
   ranked._state.isAiPaused = true
@@ -548,6 +565,7 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
   const rw = env.makeMockWar(env.classes.RwWar, {
     hasFog: true,
     watcherTeams: new Set(),
+    executedOperationsCount: 99,
     nextOpId: 3,
     totalOps: 12,
     isAutoReplay: true,
@@ -558,6 +576,7 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
   env.activeWarStore.setActiveWar({ kind: 'ReplayWar', war: rw })
   const rwSnap = env.store.getSnapshot()
   assert.equal(rwSnap.header.isFundHiddenByFog, false)
+  assert.equal(rwSnap.header.executedOperationsCount, 3)
   assert.deepEqual(toPlain(rwSnap.header.replayProgress), {
     nextOperationId: 3,
     totalOperationsCount: 12,
@@ -567,6 +586,14 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
     isAtBeginning: false,
     isAtEnd: false,
   })
+
+  rw._state.nextOpId = 4
+  env.dispatcher.dispatch('RwNextOperationIdChanged')
+  assert.equal(env.store.getSnapshot().header.executedOperationsCount, 4)
+
+  rw._state.nextOpId = 5
+  env.dispatcher.dispatch('ReplayTick')
+  assert.equal(env.store.getSnapshot().header.executedOperationsCount, 5)
 
   rw._state.isShowAllUnits = true
   env.dispatcher.dispatch('RwShowAllUnitsChanged', { war: rw, isShowAllUnits: true })
@@ -1331,4 +1358,149 @@ test('War.fastLoadState, RwWarBase action steps, and SystemCallWarEvent dispatch
   assert.equal(dispatched.length, 1)
   assert.equal(dispatched[0].type, 'BwPersistentTextChanged')
   assert.equal(dispatched[0].data.war, evtWar)
+})
+
+test('WarHudStore updates only sideActions on SpwRetractStateAdded, ignores foreign wars, and preserves ref on no-op', () => {
+  const env = createEnvironment()
+  env.store.install()
+
+  const spw = env.makeMockWar(env.classes.SpwWar, {
+    canRetract: true,
+    nextRetractId: 0,
+    retractStates: new Map(),
+  })
+  const foreignWar = env.makeMockWar(env.classes.SpwWar, {
+    canRetract: true,
+    nextRetractId: 2,
+    retractStates: new Map([[0, new Uint8Array()], [1, new Uint8Array()]]),
+  })
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+
+  const snap0 = env.store.getSnapshot()
+  assert.equal(snap0.sideActions.canUndo, false)
+  assert.equal(snap0.sideActions.canRedo, false)
+
+  // Initial snapshot recorded (nextRetractId: 0 -> 1): canUndo/canRedo remain false -> same snapshot ref
+  spw._state.retractStates.set(0, new Uint8Array([0]))
+  spw._state.nextRetractId = 1
+  env.dispatcher.dispatch('SpwRetractStateAdded', { war: spw })
+  assert.equal(env.store.getSnapshot(), snap0)
+
+  // First action snapshot recorded (nextRetractId: 1 -> 2): foreign war event is ignored
+  spw._state.retractStates.set(1, new Uint8Array([1]))
+  spw._state.nextRetractId = 2
+  env.dispatcher.dispatch('SpwRetractStateAdded', { war: foreignWar })
+  assert.equal(env.store.getSnapshot(), snap0)
+
+  // Active war event updates ONLY sideActions (structural sharing preserved)
+  env.dispatcher.dispatch('SpwRetractStateAdded', { war: spw })
+  const snap1 = env.store.getSnapshot()
+  assert.notEqual(snap1.sideActions, snap0.sideActions)
+  assert.equal(snap1.sideActions.canUndo, true)
+  assert.equal(snap1.sideActions.canRedo, false)
+  assert.equal(snap1.header, snap0.header)
+  assert.equal(snap1.cursorBrief, snap0.cursorBrief)
+  assert.equal(snap1.actionPlanner, snap0.actionPlanner)
+  assert.equal(snap1.overlays, snap0.overlays)
+  assert.equal(snap1.persistentTextLines, snap0.persistentTextLines)
+
+  // Undo to state 0 (canUndo: false, canRedo: true), then branch-record state 1 (canUndo: true, canRedo: false)
+  spw._state.nextRetractId = 1
+  env.dispatcher.dispatch('SpwRetractStateLoaded')
+  const snapAfterUndo = env.store.getSnapshot()
+  assert.equal(snapAfterUndo.sideActions.canUndo, false)
+  assert.equal(snapAfterUndo.sideActions.canRedo, true)
+
+  spw._state.retractStates.set(1, new Uint8Array([9]))
+  spw._state.retractStates.delete(2)
+  spw._state.nextRetractId = 2
+  env.dispatcher.dispatch('SpwRetractStateAdded', { war: spw })
+  const snapAfterBranch = env.store.getSnapshot()
+  assert.notEqual(snapAfterBranch.sideActions, snapAfterUndo.sideActions)
+  assert.equal(snapAfterBranch.sideActions.canUndo, true)
+  assert.equal(snapAfterBranch.sideActions.canRedo, false)
+  assert.equal(snapAfterBranch.header, snapAfterUndo.header)
+  assert.equal(snapAfterBranch.cursorBrief, snapAfterUndo.cursorBrief)
+  assert.equal(snapAfterBranch.actionPlanner, snapAfterUndo.actionPlanner)
+  assert.equal(snapAfterBranch.overlays, snapAfterUndo.overlays)
+  assert.equal(snapAfterBranch.persistentTextLines, snapAfterUndo.persistentTextLines)
+
+  env.store.resetForTest()
+})
+
+test('Real AutoWarOpManager + RetractManager + WarHudStore enables canUndo immediately and clears canRedo on branch', async () => {
+  const env = createEnvironment()
+  env.store.install()
+
+  const retractMod = loadTsModule('retracts/RetractManager.ts', {
+    Helpers_Misc: {
+      newError: msg => new Error(msg),
+    },
+  })
+  const autoDeps = {
+    ...env.rawInternal,
+    SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: () => undefined },
+    Users_Utils: { checkIsDummy: () => false },
+    Helpers_Misc: {
+      ...env.rawInternal.Helpers_Misc,
+      newError: msg => new Error(msg),
+    },
+  }
+  const autoMod = loadTsModule('warOperations/AutoWarOpManager.ts', autoDeps)
+
+  const retractManager = new retractMod.RetractManager()
+  retractManager.setCanRetract(true)
+  retractManager.addRetractState(new Uint8Array([0]))
+
+  const spw = env.makeMockWar(env.classes.SpwWar, {
+    canRetract: true,
+  })
+  const basePlayerManager = spw.getPlayerManager()
+  Object.assign(spw, {
+    getRetractManager: () => retractManager,
+    getIsEnded: () => false,
+    getIsViewingWarInfo: () => false,
+    getTurnPhaseCode: () => env.rawInternal.Turns_Constants.PhaseCode.Main,
+    checkIsExceedTurnsOrWarOperationsLimit: () => false,
+    getWarEventManager: () => ({ getCallableWarEventIdAndDataIndex: () => null }),
+    checkCanEnd: () => false,
+    checkIsBoot: () => false,
+    getDrawVoteManager: () => ({ checkHasOngoingVote: () => false }),
+    getPlayerManager: () => ({
+      ...basePlayerManager,
+      getPlayerInTurn: () => ({
+        getPlayerIndex: () => 1,
+        getAliveState: () => env.rawInternal.Players_Constants.AliveStateId.Alive,
+        checkIsNeutral: () => false,
+        getIsSkipTurn: () => false,
+        getUserId: () => 100,
+      }),
+      getPlayerIndexArray: () => [],
+    }),
+    serialize: () => ({ encode: () => new Uint8Array([retractManager.getNextRetractId()]) }),
+  })
+
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+  assert.equal(retractManager.getNextRetractId(), 1)
+  assert.equal(env.store.getSnapshot().sideActions.canUndo, false)
+  assert.equal(env.store.getSnapshot().sideActions.canRedo, false)
+
+  // First human action completes -> AutoWarOpManager records retract state and dispatches SpwRetractStateAdded
+  await autoMod.generateAndRunAutoOps(spw)
+  assert.equal(retractManager.getNextRetractId(), 2)
+  assert.equal(env.store.getSnapshot().sideActions.canUndo, true)
+  assert.equal(env.store.getSnapshot().sideActions.canRedo, false)
+
+  // Undo to state 0 (canUndo: false, canRedo: true), then execute a branching action
+  retractManager.setNextRetractId(1)
+  env.dispatcher.dispatch('SpwRetractStateLoaded')
+  assert.equal(env.store.getSnapshot().sideActions.canUndo, false)
+  assert.equal(env.store.getSnapshot().sideActions.canRedo, true)
+
+  await autoMod.generateAndRunAutoOps(spw)
+  assert.equal(retractManager.getNextRetractId(), 2)
+  assert.equal(env.store.getSnapshot().sideActions.canUndo, true)
+  assert.equal(env.store.getSnapshot().sideActions.canRedo, false)
+
+  env.store.resetForTest()
 })

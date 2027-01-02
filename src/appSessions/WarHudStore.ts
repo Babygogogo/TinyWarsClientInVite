@@ -42,8 +42,9 @@ export interface WarHudReplayProgress {
 }
 
 export interface WarHudHeaderSlice {
-    readonly turnIndex              : number;
-    readonly turnPhaseCode          : Turns_Constants.PhaseCode;
+    readonly turnIndex               : number;
+    readonly executedOperationsCount : number;
+    readonly turnPhaseCode           : Turns_Constants.PhaseCode;
     readonly playerIndexInTurn      : number;
     readonly playerInTurnUserId     : number | null;
     readonly playerInTurnTeamIndex  : number;
@@ -273,6 +274,7 @@ function _isSameHeaderSlice(
         return false;
     }
     return (a.turnIndex === b.turnIndex)
+        && (a.executedOperationsCount === b.executedOperationsCount)
         && (a.turnPhaseCode === b.turnPhaseCode)
         && (a.playerIndexInTurn === b.playerIndexInTurn)
         && (a.playerInTurnUserId === b.playerInTurnUserId)
@@ -479,31 +481,36 @@ function _buildHeaderSlice(entry: SupportedActiveWarEntry): WarHudHeaderSlice {
         })
         : null;
 
+    const executedOperationsCount = ((entry.kind === "ReplayWar") || (entry.kind === "HalfwayReplayWar"))
+        ? entry.war.getNextOperationId()
+        : (war.getExecutedOperationManager?.()?.getExecutedOperationsCount?.() ?? 0);
+
     return Object.freeze({
-        turnIndex              : turnManager.getTurnIndex(),
-        turnPhaseCode          : turnManager.getPhaseCode(),
-        playerIndexInTurn      : playerIndexInTurn,
-        playerInTurnUserId     : playerInTurn.getUserId() ?? null,
-        playerInTurnTeamIndex  : playerTeamIndex,
-        playerInTurnCoId       : playerInTurn.getCoId(),
-        playerInTurnSkinId     : ForceSkins_Utils.getFinalSkinId(war, playerIndexInTurn),
-        playerInTurnAliveState : playerInTurn.getAliveState(),
-        fund                   : isFundHiddenByFog ? null : playerInTurn.getFund(),
-        income                 : isFundHiddenByFog ? null : war.getTileMap().getTotalIncomeForPlayer(playerIndexInTurn),
-        isFundHiddenByFog      : isFundHiddenByFog,
-        coEnergy               : playerInTurn.getCoCurrentEnergy(),
-        coMaxEnergy            : playerInTurn.getCoMaxEnergy(),
-        coPowerEnergy          : playerInTurn.getCoPowerEnergy(),
-        coSuperPowerEnergy     : playerInTurn.getCoSuperPowerEnergy(),
-        coZoneEnergy           : coZoneEnergy,
-        coUsingSkillType       : playerInTurn.getCoUsingSkillType(),
-        weatherTypeId          : war.getWeatherManager().getCurrentWeatherType() ?? null,
-        bootRestTime           : entry.kind === "MultiPlayerWar" ? entry.war.getBootRestTime(playerIndexInTurn) : null,
-        visionTeamIndex        : entry.kind === "SinglePlayerWar" ? null : entry.war.getVisionTeamIndex(),
-        canTickVisionTeamIndex : canTickVisionTeamIndex,
-        isAiPaused             : entry.kind === "SinglePlayerWar" ? entry.war.getIsAiPaused() : false,
-        singlePlayerScore      : singlePlayerScore,
-        replayProgress         : replayProgress,
+        turnIndex               : turnManager.getTurnIndex(),
+        executedOperationsCount : executedOperationsCount,
+        turnPhaseCode           : turnManager.getPhaseCode(),
+        playerIndexInTurn       : playerIndexInTurn,
+        playerInTurnUserId      : playerInTurn.getUserId() ?? null,
+        playerInTurnTeamIndex   : playerTeamIndex,
+        playerInTurnCoId        : playerInTurn.getCoId(),
+        playerInTurnSkinId      : ForceSkins_Utils.getFinalSkinId(war, playerIndexInTurn),
+        playerInTurnAliveState  : playerInTurn.getAliveState(),
+        fund                    : isFundHiddenByFog ? null : playerInTurn.getFund(),
+        income                  : isFundHiddenByFog ? null : war.getTileMap().getTotalIncomeForPlayer(playerIndexInTurn),
+        isFundHiddenByFog       : isFundHiddenByFog,
+        coEnergy                : playerInTurn.getCoCurrentEnergy(),
+        coMaxEnergy             : playerInTurn.getCoMaxEnergy(),
+        coPowerEnergy           : playerInTurn.getCoPowerEnergy(),
+        coSuperPowerEnergy      : playerInTurn.getCoSuperPowerEnergy(),
+        coZoneEnergy            : coZoneEnergy,
+        coUsingSkillType        : playerInTurn.getCoUsingSkillType(),
+        weatherTypeId           : war.getWeatherManager().getCurrentWeatherType() ?? null,
+        bootRestTime            : entry.kind === "MultiPlayerWar" ? entry.war.getBootRestTime(playerIndexInTurn) : null,
+        visionTeamIndex         : entry.kind === "SinglePlayerWar" ? null : entry.war.getVisionTeamIndex(),
+        canTickVisionTeamIndex  : canTickVisionTeamIndex,
+        isAiPaused              : entry.kind === "SinglePlayerWar" ? entry.war.getIsAiPaused() : false,
+        singlePlayerScore       : singlePlayerScore,
+        replayProgress          : replayProgress,
     });
 }
 
@@ -1025,6 +1032,13 @@ function _onNotifySpwRetractStateLoaded(): void {
     });
 }
 
+function _onNotifySpwRetractStateAdded(data: Notifications_Mapping.Mapping["SpwRetractStateAdded"]): void {
+    if (_isForeignWarEvent(data)) {
+        return;
+    }
+    _applyDirtySlices({ sideActions : true });
+}
+
 function _onNotifyWarOperationNormalExecuted(): void {
     _applyDirtySlices({
         header      : true,
@@ -1132,6 +1146,7 @@ const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "RwNextOperationIdChanged",          callback : _onNotifyRwNextOperationIdChanged },
     { type : "BwPlayerTalentDrawChanged",         callback : _onNotifyBwPlayerTalentDrawChanged },
     { type : "SpwRetractStateLoaded",             callback : _onNotifySpwRetractStateLoaded },
+    { type : "SpwRetractStateAdded",              callback : _onNotifySpwRetractStateAdded },
     { type : "WarOperationNormalExecuted",        callback : _onNotifyWarOperationNormalExecuted },
     { type : "BwCursorGridIndexChanged",          callback : _onNotifyBwCursorGridIndexChanged },
     { type : "ActionPlannerMovePathChanged",      callback : _onNotifyActionPlannerMovePathChanged },

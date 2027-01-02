@@ -9,6 +9,7 @@ export interface TabItem<T extends string> {
     readonly icon?: ReactNode;
     readonly badge?: ReactNode;
     readonly disabled?: boolean;
+    readonly tabProps?: Readonly<Record<`data-${string}`, string | undefined>>;
     readonly content: ReactNode;
 }
 
@@ -49,7 +50,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         >
             <BaseTabs.List
                 className={cn(
-                    "flex items-center gap-1 overflow-x-auto overscroll-x-contain border-b border-border-default pb-0",
+                    "flex shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-b border-border-default pb-0",
                     listClassName,
                 )}
             >
@@ -58,6 +59,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                         key={item.value}
                         value={item.value}
                         disabled={item.disabled}
+                        {...item.tabProps}
                         className={cn(
                             "inline-flex min-h-[var(--tw-control-height-md)] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-1.5 text-[13px] font-medium leading-snug",
                             "border-transparent text-text-secondary hover:text-text-primary",

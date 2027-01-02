@@ -1,6 +1,7 @@
 export {
     APP_GLOBAL_OVERRIDE_PANEL_IDS,
     APP_GLOBAL_SLICE_ID,
+    closePanelOrLegacy,
     installAppGlobalPanelOverrides,
     isAppGlobalEnabled,
     openPanelOrLegacy,
@@ -27,4 +28,48 @@ export { ReactAppUiDialogs, type ReactAppUiDialogsProps } from "./ReactAppUiDial
 export { BlockOverlay } from "./BlockOverlay.tsx";
 export { MapPreviewOverlay } from "./MapPreviewOverlay.tsx";
 export { WebGlRecoveryOverlay, type WebGlRecoveryOverlayProps } from "./WebGlRecoveryOverlay.tsx";
+export {
+    WAR_HUD_SLICE_ID,
+    WAR_PRESENTATION_OVERRIDE_PANEL_IDS,
+    WAR_SITUATIONAL_OVERRIDE_PANEL_IDS,
+    createReactWarUiBridgeController,
+    installReactWarUiBridge,
+    reactWarUiBridge,
+    resetReactWarUiBridgeForTest,
+    type ActiveBeginTurnEntry,
+    type ActiveBigDialogueEntry,
+    type ActiveCaptureProgressEntry,
+    type ActiveSmallDialogueEntry,
+    type ManualWarOverlayEntry,
+    type MapSimpleDialogueOverrideOpenData,
+    type ReactWarUiBridgeController,
+    type ReactWarUiBridgeListener,
+    type ReactWarUiBridgeSnapshot,
+    type SmallDialogueAsideLineLike,
+    type SmallDialogueCoLineLike,
+    type SmallDialogueLineLike,
+} from "./ReactWarUiBridge.ts";
+export {
+    WAR_DIALOGS_OVERRIDE_PANEL_IDS,
+    WAR_DIALOGS_SLICE_ID,
+    createWarDialogsController,
+    hasActiveWarDialog,
+    reactWarDialogsBridge,
+    resetReactWarDialogsBridgeForTest,
+    type BwCustomCounterListOpenData,
+    type BwMapSimpleDialogueListOpenData,
+    type BwTalentDrawOpenData,
+    type BwTileBuffListOpenData,
+    type BwTileStatisticsOpenData,
+    type BwUnitBuffListOpenData,
+    type BwUnitStatisticsOpenData,
+    type ReactWarDialogsController,
+    type ReactWarDialogsListener,
+    type ReactWarDialogsSnapshot,
+    type RwPauseTimeOpenData,
+    type RwReplayProgressOpenData,
+    type WarAdvancedMenuDialogEntry,
+    type WarDialogEntry,
+    type WarMenuDialogEntry,
+} from "./ReactWarDialogsBridge.ts";
 export { GlobalOverlayHost, type GlobalOverlayHostProps } from "./GlobalOverlayHost.tsx";

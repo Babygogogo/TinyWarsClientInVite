@@ -53,7 +53,7 @@ import {
     Tooltip,
     showToast,
 } from "../primitives/index.ts";
-import { TileLayersSprite, UnitSprite } from "../features/profile/GameSprites.tsx";
+import { CoEyeFrame, TileLayersSprite, UnitSprite } from "../features/profile/GameSprites.tsx";
 import { cn } from "../utils/cn.ts";
 
 export const TW_DEV_GALLERY_MARKER = "TW_DEV_GALLERY_MARKER";
@@ -95,7 +95,6 @@ const _TILE_SPRITE_SAMPLES = [
 const _SMOOTH_SPRITE_SAMPLES = [
     { key: "coHead0001", label: "CO Head 1", size: 56 },
     { key: "coHead0002", label: "CO Head 2", size: 56 },
-    { key: "coEyeNormal0001", label: "CO Eye", size: 56 },
     { key: "userAvatar0001", label: "Avatar", size: 56 },
     { key: "medal000001", label: "Medal", size: 48 },
     { key: "coBust0001", label: "CO Bust", size: 96 },
@@ -651,6 +650,10 @@ export function GalleryApp() {
                                     <span className="text-xs text-text-secondary">{sample.label}</span>
                                 </div>
                             ))}
+                            <div className="flex flex-col items-center gap-1.5 rounded-panel border border-border-subtle bg-surface-2 p-2.5">
+                                <CoEyeFrame spriteKey="coEyeNormal0001" eyeHeight={30} alt="CO Eye" />
+                                <span className="text-xs text-text-secondary">CO Eye</span>
+                            </div>
                         </div>
                     </div>
                 </SectionCard>

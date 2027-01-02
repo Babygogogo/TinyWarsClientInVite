@@ -7,6 +7,7 @@ import {
     Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
+    Notifications_Dispatcher,
     Players_Constants,
     RogueLike_Mains_Gateway,
     RogueLike_Mains_Provider,
@@ -92,6 +93,7 @@ export async function generateAndRunAutoOps(war: SinglePlayerWars_War.War): Prom
             const retractManager = war.getRetractManager();
             if (retractManager.getCanRetract()) {
                 retractManager.addRetractState(war.serialize().encode());
+                Notifications_Dispatcher.dispatch("SpwRetractStateAdded", { war : war });
             }
         }
 

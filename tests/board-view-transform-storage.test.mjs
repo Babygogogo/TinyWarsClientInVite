@@ -102,6 +102,10 @@ function createRuntime({ failLocalStorage = false } = {}) {
         setContentSize() {}
         addContent() {}
         setContentScale() {}
+        fitContentToBoundary() {}
+        getFitContentScale() { return 1; }
+        getMinContentScale() { return 1; }
+        getHasUserAdjustedScale() { return false; }
         setMouseWheelListenerEnabled() {}
         getContentsContainerGlobalToLocal() { return { x: 0, y: 0 }; }
         getContentsContainerLocalToGlobal() { return { x: 0, y: 0 }; }

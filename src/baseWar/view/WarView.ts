@@ -91,6 +91,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     private _boardViewTransformId = Geometries_Constants.BoardViewTransformId.Identity;
     private _initialBoardViewTransformId: Geometries_Constants.BoardViewTransformId | null = null;
     private _customStagePadding: WarViewPadding | null = null;
+    private _hasAppliedInitialSafeAreaFit = false;
     private _isLegacyPersistentTextVisible = true;
     private _resizeBoundStage: Egret_Egret.Stage | null = null;
 
@@ -160,7 +161,8 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         if (fieldView) {
             fieldContainer.addContent(Stages_BoardRuntime.asConcreteFieldView(fieldView));
         }
-        fieldContainer.setContentScale(0, true);
+        this._hasAppliedInitialSafeAreaFit = (this._customStagePadding != null);
+        fieldContainer.fitContentToBoundary();
 
         {
             const view = war.getWeatherManager().getView();
@@ -203,9 +205,16 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     }
 
     public setSafeAreaPadding(padding: WarViewPadding | null): void {
+        const wasDefault         = this._customStagePadding == null;
         this._customStagePadding = padding != null ? _normalizePadding(padding) : null;
-        const effective = this.getEffectivePadding();
+        const effective          = this.getEffectivePadding();
         this._fieldContainer.setBoundarySpacings(effective.left, effective.right, effective.top, effective.bottom);
+        if (wasDefault && (padding != null) && (!this._hasAppliedInitialSafeAreaFit)) {
+            this._hasAppliedInitialSafeAreaFit = true;
+            if (!this._fieldContainer.getHasUserAdjustedScale()) {
+                this._fieldContainer.fitContentToBoundary();
+            }
+        }
     }
 
     public getEffectivePadding(): WarViewPadding {

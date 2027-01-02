@@ -124,8 +124,9 @@ function _registerRuntimeLoaders(core: CoreBarrel): void {
     _loadersRegistered = true;
 
     core.UiBridges_BoardViewFactory.registerBoardLoader(async () => {
-        const { Stages_BoardRuntime } = await import("./internalBoard.ts");
-        Stages_BoardRuntime.install();
+        const boardModule = await import("./internalBoard.ts");
+        await boardModule.Stages_EgretHost?.ensureBoardReady?.();
+        boardModule.Stages_BoardRuntime.install();
     });
     core.UiBridges_LegacyRuntime.registerLegacyLoader(async () => {
         const { UiBridges_LegacyUiShell } = await import("./internalLegacy.ts");

@@ -17,6 +17,7 @@ import { AdaptiveOverlay } from "../../primitives/BottomSheet.tsx";
 import { Button } from "../../primitives/Button.tsx";
 import { getOverlayHeaderActionButtonClassName } from "../../primitives/OverlayChrome.tsx";
 import { Select, type SelectOption } from "../../primitives/Select.tsx";
+import { Tabs } from "../../primitives/Tabs.tsx";
 import { cn } from "../../utils/cn.ts";
 import { ChartStatCard } from "./ChartStatCard.tsx";
 import { TileSprite, UnitSprite } from "./GameSprites.tsx";
@@ -483,95 +484,81 @@ export function DamageChartModal({ open, gameConfig, onClose }: DamageChartModal
                     ))}
                 </div>
 
-                <div role="tablist" className="flex shrink-0 items-center gap-1.5 border-b border-border-subtle pb-1.5">
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTable === "damage"}
-                        data-damage-chart-tab="damage"
-                        onClick={() => setActiveTable("damage")}
-                        className={cn(
-                            "inline-flex min-h-[var(--tw-control-height-sm)] cursor-pointer items-center rounded-control border px-3 py-1 text-xs font-medium",
-                            activeTable === "damage"
-                                ? "border-accent-gold-border bg-accent-gold-subtle text-text-primary"
-                                : "border-border-subtle bg-surface-2 text-text-secondary hover:border-border-default hover:text-text-primary",
-                        )}
-                    >
-                        {t(Lang_TextType.TextType.B0334)}
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTable === "moveCost"}
-                        data-damage-chart-tab="moveCost"
-                        onClick={() => setActiveTable("moveCost")}
-                        className={cn(
-                            "inline-flex min-h-[var(--tw-control-height-sm)] cursor-pointer items-center rounded-control border px-3 py-1 text-xs font-medium",
-                            activeTable === "moveCost"
-                                ? "border-accent-gold-border bg-accent-gold-subtle text-text-primary"
-                                : "border-border-subtle bg-surface-2 text-text-secondary hover:border-border-default hover:text-text-primary",
-                        )}
-                    >
-                        {t(Lang_TextType.TextType.B0351)}
-                    </button>
-                </div>
-
-                {activeTable === "damage" ? (
-                    <div data-damage-table="true" className="shrink-0 overflow-x-auto rounded-panel border border-border-subtle bg-surface-1">
-                        <table className="w-full border-collapse text-xs">
-                            <thead className="bg-surface-2 text-text-secondary">
-                                <tr className="border-b border-border-subtle">
-                                    <th className="px-2 py-1.5 text-left font-medium" rowSpan={2}>#</th>
-                                    <th className="px-2 py-1.5 text-center font-medium" colSpan={2}>{t(Lang_TextType.TextType.B0694)}</th>
-                                    <th className="px-2 py-1.5 text-center font-medium" colSpan={2}>{t(Lang_TextType.TextType.B0695)}</th>
-                                </tr>
-                                <tr className="border-b border-border-subtle text-[11px]">
-                                    <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0692)}</th>
-                                    <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0693)}</th>
-                                    <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0692)}</th>
-                                    <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0693)}</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border-subtle">
-                                {damageRows.map((row, idx) => (
-                                    <tr key={row.key} className={idx % 2 === 0 ? "bg-surface-1" : "bg-surface-2/40"}>
-                                        <td className="px-2 py-1">
-                                            <div className="flex items-center gap-2">
-                                                {row.targetUnitType != null ? (
-                                                    <UnitSprite unitTypeId={row.targetUnitType} size={20} />
-                                                ) : row.targetTileType != null ? (
-                                                    <TileSprite gameConfig={gameConfig} tileType={row.targetTileType} size={20} />
-                                                ) : null}
-                                                <span className="truncate font-medium text-text-primary">{row.label}</span>
-                                            </div>
-                                        </td>
-                                        <td className="tw-tabular px-2 py-1 text-right font-mono text-text-primary">{row.pAtk}</td>
-                                        <td className="tw-tabular px-2 py-1 text-right font-mono text-text-secondary">{row.sAtk}</td>
-                                        <td className="tw-tabular px-2 py-1 text-right font-mono text-text-primary">{row.pDef}</td>
-                                        <td className="tw-tabular px-2 py-1 text-right font-mono text-text-secondary">{row.sDef}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    <div data-move-cost-table="true" className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
-                        {moveCostRows.map(row => (
-                            <div
-                                key={row.tileType}
-                                className="flex items-center justify-between gap-2 rounded-control border border-border-subtle bg-surface-2 px-2 py-1"
-                            >
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                    <TileSprite gameConfig={gameConfig} tileType={row.tileType} size={20} />
-                                    <span className="truncate text-xs text-text-primary">{row.label}</span>
+                <Tabs
+                    value={activeTable}
+                    onValueChange={nextTab => setActiveTable(nextTab === "moveCost" ? "moveCost" : "damage")}
+                    className="shrink-0 gap-2.5"
+                    panelClassName="shrink-0"
+                    items={[
+                        {
+                            value: "damage",
+                            label: t(Lang_TextType.TextType.B0334),
+                            tabProps: { "data-damage-chart-tab": "damage" },
+                            content: (
+                                <div data-damage-table="true" className="shrink-0 overflow-x-auto rounded-panel border border-border-subtle bg-surface-1">
+                                    <table className="w-full border-collapse text-xs">
+                                        <thead className="bg-surface-2 text-text-secondary">
+                                            <tr className="border-b border-border-subtle">
+                                                <th className="px-2 py-1.5 text-left font-medium" rowSpan={2}>#</th>
+                                                <th className="px-2 py-1.5 text-center font-medium" colSpan={2}>{t(Lang_TextType.TextType.B0694)}</th>
+                                                <th className="px-2 py-1.5 text-center font-medium" colSpan={2}>{t(Lang_TextType.TextType.B0695)}</th>
+                                            </tr>
+                                            <tr className="border-b border-border-subtle text-[11px]">
+                                                <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0692)}</th>
+                                                <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0693)}</th>
+                                                <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0692)}</th>
+                                                <th className="px-2 py-1 text-right font-medium">{t(Lang_TextType.TextType.B0693)}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border-subtle">
+                                            {damageRows.map((row, idx) => (
+                                                <tr key={row.key} className={idx % 2 === 0 ? "bg-surface-1" : "bg-surface-2/40"}>
+                                                    <td className="px-2 py-1">
+                                                        <div className="flex items-center gap-2">
+                                                            {row.targetUnitType != null ? (
+                                                                <UnitSprite unitTypeId={row.targetUnitType} size={20} />
+                                                            ) : row.targetTileType != null ? (
+                                                                <TileSprite gameConfig={gameConfig} tileType={row.targetTileType} size={20} />
+                                                            ) : null}
+                                                            <span className="truncate font-medium text-text-primary">{row.label}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="tw-tabular px-2 py-1 text-right font-mono text-text-primary">{row.pAtk}</td>
+                                                    <td className="tw-tabular px-2 py-1 text-right font-mono text-text-secondary">{row.sAtk}</td>
+                                                    <td className="tw-tabular px-2 py-1 text-right font-mono text-text-primary">{row.pDef}</td>
+                                                    <td className="tw-tabular px-2 py-1 text-right font-mono text-text-secondary">{row.sDef}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
                                 </div>
-                                <span className="tw-tabular shrink-0 font-mono text-xs font-semibold text-accent-gold">
-                                    {row.costText}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                )}
+                            ),
+                        },
+                        {
+                            value: "moveCost",
+                            label: t(Lang_TextType.TextType.B0351),
+                            tabProps: { "data-damage-chart-tab": "moveCost" },
+                            content: (
+                                <div data-move-cost-table="true" className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+                                    {moveCostRows.map(row => (
+                                        <div
+                                            key={row.tileType}
+                                            className="flex items-center justify-between gap-2 rounded-control border border-border-subtle bg-surface-2 px-2 py-1"
+                                        >
+                                            <div className="flex min-w-0 items-center gap-1.5">
+                                                <TileSprite gameConfig={gameConfig} tileType={row.tileType} size={20} />
+                                                <span className="truncate text-xs text-text-primary">{row.label}</span>
+                                            </div>
+                                            <span className="tw-tabular shrink-0 font-mono text-xs font-semibold text-accent-gold">
+                                                {row.costText}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
             </div>
         </AdaptiveOverlay>
     );

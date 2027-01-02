@@ -145,6 +145,12 @@
         image-rendering: pixelated;
     }
 
+    .tw-hud-text-outline {
+        text-shadow:
+            0 1px 2px var(--tw-surface-0),
+            0 0 3px var(--tw-surface-0);
+    }
+
     .tw-safe-pt {
         padding-top: var(--tw-safe-top);
     }

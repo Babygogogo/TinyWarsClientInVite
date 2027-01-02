@@ -106,6 +106,18 @@ export async function openPanelOrLegacy<K extends UiBridges_PanelOpenDataMap.Kno
     );
 }
 
+export async function closePanelOrLegacy(panelId: string): Promise<boolean> {
+    if ((typeof panelId !== "string") || (panelId.length === 0)) {
+        return false;
+    }
+    const override = UiBridges_PanelOverrideRegistry.getOverride(panelId);
+    if (override != null) {
+        override.close();
+        return true;
+    }
+    return UiBridges_LegacyRuntime.closeLegacyPanel(panelId);
+}
+
 export function installAppGlobalPanelOverrides(controller: ReactAppUiBridgeController): () => void {
     const unregisters: Array<() => void> = [];
     const registerOptions: UiBridges_PanelOverrideRegistry.PanelOverrideRegisterOptions = {

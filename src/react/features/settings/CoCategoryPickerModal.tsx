@@ -11,7 +11,7 @@ import { AdaptiveOverlay } from "../../primitives/BottomSheet.tsx";
 import { Button } from "../../primitives/Button.tsx";
 import { EmptyState } from "../../primitives/EmptyState.tsx";
 import { Input } from "../../primitives/Input.tsx";
-import { SpriteIcon } from "../../primitives/SpriteIcon.tsx";
+import { CoEyeFrame } from "../profile/GameSprites.tsx";
 import { cn } from "../../utils/cn.ts";
 
 export interface CoCategoryPickerModalProps {
@@ -133,26 +133,30 @@ export function CoCategoryPickerModal({
                                                 onClose();
                                             }}
                                             className={cn(
-                                                "flex min-h-[var(--tw-control-height-md)] cursor-pointer items-center justify-between gap-2 rounded-control border px-2 py-1.5 text-left",
+                                                "flex min-h-[var(--tw-control-height-md)] cursor-pointer rounded-control border px-2 py-1.5 text-left",
+                                                eyeKey != null
+                                                    ? "flex-col justify-between gap-1"
+                                                    : "items-center justify-between gap-2",
                                                 "transition-colors duration-[var(--tw-duration-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
                                                 isSelected
                                                     ? "border-accent-gold-border bg-accent-gold-subtle text-text-primary"
                                                     : "border-border-subtle bg-surface-2 text-text-secondary hover:border-border-strong hover:text-text-primary",
                                             )}
                                         >
-                                            <span className="flex min-w-0 items-center gap-2">
-                                                {eyeKey != null && (
-                                                    <SpriteIcon
-                                                        spriteKey={eyeKey}
-                                                        width={36}
-                                                        height={24}
-                                                        pixelated={false}
-                                                        className="shrink-0 rounded-control border border-border-subtle bg-surface-0"
-                                                    />
-                                                )}
-                                                <span className="truncate text-xs font-medium">{item.name}</span>
-                                            </span>
-                                            {isSelected && <Check className="size-3.5 shrink-0 text-accent-gold" aria-hidden="true" />}
+                                            {eyeKey != null ? (
+                                                <>
+                                                    <span className="flex w-full items-center justify-between gap-1">
+                                                        <CoEyeFrame spriteKey={eyeKey} eyeHeight={30} />
+                                                        {isSelected && <Check className="size-3.5 shrink-0 text-accent-gold" aria-hidden="true" />}
+                                                    </span>
+                                                    <span className="w-full truncate text-xs font-medium">{item.name}</span>
+                                                </>
+                                            ) : (
+                                                <span className="flex w-full items-center justify-between gap-2">
+                                                    <span className="truncate text-xs font-medium">{item.name}</span>
+                                                    {isSelected && <Check className="size-3.5 shrink-0 text-accent-gold" aria-hidden="true" />}
+                                                </span>
+                                            )}
                                         </button>
                                     );
                                 })}

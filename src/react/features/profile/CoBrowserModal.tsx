@@ -16,7 +16,7 @@ import { EmptyState } from "../../primitives/EmptyState.tsx";
 import { Input } from "../../primitives/Input.tsx";
 import { getOverlayHeaderActionButtonClassName } from "../../primitives/OverlayChrome.tsx";
 import { Select, type SelectOption } from "../../primitives/Select.tsx";
-import { SpriteIcon } from "../../primitives/SpriteIcon.tsx";
+import { CoEyeFrame } from "./GameSprites.tsx";
 import { cn } from "../../utils/cn.ts";
 import { CoBustPreviewModal, CoBustThumbnailButton } from "./CoBustPreviewModal.tsx";
 import { CoInfoView, confirmAndOpenCoReplays } from "./CoInfoView.tsx";
@@ -247,13 +247,7 @@ export function CoBrowserModal(props: CoBrowserModalProps) {
                             )}
                         />
                         {eyeKey != null && (
-                            <SpriteIcon
-                                spriteKey={eyeKey}
-                                width={36}
-                                height={22}
-                                pixelated={false}
-                                className="shrink-0 rounded-control border border-border-subtle bg-surface-0"
-                            />
+                            <CoEyeFrame spriteKey={eyeKey} eyeHeight={22} />
                         )}
                         <span className="min-w-0 flex-1 whitespace-normal break-words font-medium text-text-primary">
                             {entry.name}
@@ -363,13 +357,7 @@ export function CoBrowserModal(props: CoBrowserModalProps) {
                                         >
                                             <div className="flex w-full items-center justify-between gap-1">
                                                 {eyeKey != null && (
-                                                    <SpriteIcon
-                                                        spriteKey={eyeKey}
-                                                        width={36}
-                                                        height={22}
-                                                        pixelated={false}
-                                                        className="shrink-0 rounded-control border border-border-subtle bg-surface-0"
-                                                    />
+                                                    <CoEyeFrame spriteKey={eyeKey} eyeHeight={22} />
                                                 )}
                                                 {isSelected && (
                                                     <Check

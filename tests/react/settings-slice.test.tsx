@@ -1009,4 +1009,42 @@ describe("settings slice (1C-1)", () => {
             Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
         }
     });
+
+    it("renders 94x34 left-aligned CoEyeFrame in CoBgmSettingsModal and CoCategoryPickerModal when eye key is present", async () => {
+        seedCommonText();
+        seedLoggedInUser();
+        const fakeConfig = createFakeBgmGameConfig();
+        vi.spyOn(Helpers_ImageSource, "getCoEye").mockReturnValue("coEyeNormal0001");
+
+        const uninstall = installSettingsSlice();
+        try {
+            render(<SettingsSliceOverlayHost />);
+
+            await act(async () => openPanelOrLegacyUnsafe("UserSetCoBgmSettingsPanel", { gameConfig: fakeConfig }));
+            const coDialog = screen.getByRole("dialog");
+            await waitFor(() => {
+                expect(coDialog.querySelector('[data-co-eye-frame="true"]')).not.toBeNull();
+            });
+            const modalEye = coDialog.querySelector('[data-co-eye-frame="true"]') as HTMLElement;
+            expect(modalEye).toHaveAttribute("data-co-eye-height", "30");
+            expect(modalEye).toHaveClass("box-border", "justify-start", "p-px", "border");
+            expect(modalEye.style.width).toBe("94px");
+            expect(modalEye.style.height).toBe("34px");
+
+            fireEvent.click(coDialog.querySelector('[data-co-bgm-choose-co="true"]') as HTMLElement);
+            const coPicker = screen.getAllByRole("dialog").find(
+                el => el.getAttribute("data-panel-id") === "CoCategoryPickerModal",
+            ) as HTMLElement;
+            expect(coPicker).toBeDefined();
+            const pickerCard = coPicker.querySelector('[data-co-category-id="1"]') as HTMLElement;
+            expect(pickerCard).toHaveClass("flex-col");
+            const pickerEye = pickerCard.querySelector('[data-co-eye-frame="true"]') as HTMLElement;
+            expect(pickerEye).not.toBeNull();
+            expect(pickerEye).toHaveAttribute("data-co-eye-height", "30");
+            expect(pickerEye.style.width).toBe("94px");
+            expect(pickerEye.style.height).toBe("34px");
+        } finally {
+            uninstall();
+        }
+    });
 });

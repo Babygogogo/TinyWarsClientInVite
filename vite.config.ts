@@ -32,13 +32,14 @@ const boardFiles = loadBarrelModuleSet("internalBoard.ts");
 const legacyFiles = loadBarrelModuleSet("internalLegacy.ts");
 const protoPrefix = `${normalizeId(path.join(srcDir, "proto"))}/`;
 const reactPrefix = `${normalizeId(path.join(srcDir, "react"))}/`;
-const reactEditorPrefix = `${reactPrefix}features/editor/`;
-const reactWarEventPrefix = `${reactPrefix}features/warEvent/`;
-const reactAdminPrefix = `${reactPrefix}features/admin/`;
-const reactWarHudPrefix = `${reactPrefix}features/warHud/`;
-const reactRoomsPrefix = `${reactPrefix}features/rooms/`;
-const reactWatchReplayPrefix = `${reactPrefix}features/watchReplay/`;
-const reactSpmPrefix = `${reactPrefix}features/spm/`;
+const reactEditorPrefix = `${reactPrefix}features/editor/`.toLowerCase();
+const reactWarEventPrefix = `${reactPrefix}features/warEvent/`.toLowerCase();
+const reactAdminPrefix = `${reactPrefix}features/admin/`.toLowerCase();
+const reactWarHudPrefix = `${reactPrefix}features/warHud/`.toLowerCase();
+const reactWarDialogsPrefix = `${reactPrefix}features/warDialogs/`.toLowerCase();
+const reactRoomsPrefix = `${reactPrefix}features/rooms/`.toLowerCase();
+const reactWatchReplayPrefix = `${reactPrefix}features/watchReplay/`.toLowerCase();
+const reactSpmPrefix = `${reactPrefix}features/spm/`.toLowerCase();
 const reactVendorRegex = /\/node_modules\/(?:react|react-dom|scheduler|@base-ui|lucide-react|clsx|tailwind-merge|@tanstack)\//;
 
 function isReactLazyFeature(normalized: string): boolean {
@@ -46,6 +47,7 @@ function isReactLazyFeature(normalized: string): boolean {
         || normalized.startsWith(reactWarEventPrefix)
         || normalized.startsWith(reactAdminPrefix)
         || normalized.startsWith(reactWarHudPrefix)
+        || normalized.startsWith(reactWarDialogsPrefix)
         || normalized.startsWith(reactRoomsPrefix)
         || normalized.startsWith(reactWatchReplayPrefix)
         || normalized.startsWith(reactSpmPrefix);
@@ -158,6 +160,16 @@ export default defineConfig({
                                     return false;
                                 }
                                 return normalizeId(id).startsWith(reactWarHudPrefix);
+                            },
+                        },
+                        {
+                            name     : "react-war-dialogs",
+                            priority : 15,
+                            test     : (id: string) => {
+                                if (!id || id.startsWith("\0")) {
+                                    return false;
+                                }
+                                return normalizeId(id).startsWith(reactWarDialogsPrefix);
                             },
                         },
                         {

@@ -36,6 +36,10 @@ export interface IUiZoomableComponent extends Ui_Interfaces_IUiContainerBase.IUi
 
     setContentScale(scale: number, needRevise: boolean): void;
     getContentScale(): number;
+    fitContentToBoundary(): void;
+    getFitContentScale(): number;
+    getMinContentScale(): number;
+    getHasUserAdjustedScale(): boolean;
 
     setZoomByScroll(stageX: number, stageY: number, scrollValue: number): void;
 

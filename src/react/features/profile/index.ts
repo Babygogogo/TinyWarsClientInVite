@@ -24,10 +24,22 @@ export { UserSetRelationModal, type UserSetRelationModalProps } from "./UserSetR
 export { UserOnlineUsersModal, type UserOnlineUsersModalProps } from "./UserOnlineUsersModal.tsx";
 export { SearchSingleUserModal, type SearchSingleUserModalProps } from "./SearchSingleUserModal.tsx";
 export {
+    CO_EYE_FRAME_INSET,
+    CO_EYE_NATIVE_HEIGHT,
+    CO_EYE_NATIVE_MAX_WIDTH,
+    CoEyeFrame,
+    CoEyeThumbnail,
+    LiveTileSprite,
+    LiveUnitSprite,
     TileLayersSprite,
     TileSprite,
     UnitSprite,
+    computeCoEyeFrameMetrics,
     formatOnlineStateLabel,
+    type CoEyeFrameProps,
+    type CoEyeThumbnailProps,
+    type LiveTileSpriteProps,
+    type LiveUnitSpriteProps,
     type TileLayersSpriteProps,
     type TileSpriteProps,
     type UnitSpriteProps,

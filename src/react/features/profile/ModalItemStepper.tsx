@@ -94,7 +94,7 @@ function _isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
     if ((tagName === "INPUT") || (tagName === "TEXTAREA") || (tagName === "SELECT")) {
         return true;
     }
-    return target.closest("[contenteditable='true'], [role='listbox'], [role='combobox'], [role='menu'], [role='slider']") != null;
+    return target.closest("[contenteditable='true'], [role='listbox'], [role='combobox'], [role='menu'], [role='slider'], [role='tablist']") != null;
 }
 
 export function useModalStepperShortcuts({

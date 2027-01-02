@@ -665,7 +665,7 @@ describe("Form primitives (Input, NumberInput, Switch, Tabs, Select)", () => {
                 <Tabs
                     onValueChange={onTabChange}
                     items={[
-                        { value: "a", label: "Alpha", content: <div>Alpha Body</div> },
+                        { value: "a", label: "Alpha", tabProps: { "data-custom-tab": "alpha" }, content: <div>Alpha Body</div> },
                         { value: "b", label: "Beta", content: <div>Beta Body</div> },
                     ]}
                 />
@@ -675,6 +675,7 @@ describe("Form primitives (Input, NumberInput, Switch, Tabs, Select)", () => {
         await user.click(screen.getByRole("switch", { name: "Fog" }));
         expect(onCheckedChange).toHaveBeenCalledWith(true);
 
+        expect(screen.getByRole("tab", { name: "Alpha" })).toHaveAttribute("data-custom-tab", "alpha");
         expect(screen.getByText("Alpha Body")).toBeInTheDocument();
         await user.click(screen.getByRole("tab", { name: "Beta" }));
         expect(onTabChange).toHaveBeenCalledWith("b");

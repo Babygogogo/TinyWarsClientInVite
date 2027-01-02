@@ -14,7 +14,13 @@ import {
     type Egret_Egret,
 } from "../../internalBoard.ts";
 
-const MAX_CONTENT_SCALE = 6;
+const MAX_CONTENT_SCALE                 = 6;
+const VIEWPORT_MIN_CONTENT_SCALE_FACTOR = 0.5;
+const VIEWPORT_PAN_MARGIN_RATIO         = 0.2;
+
+function _isViewportAdapterMode(): boolean {
+    return Stages_StageManager?.getScreenAdapterMode?.() === "viewport";
+}
 
 export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContainerBase implements Ui_Interfaces_IUiZoomableComponent.IUiZoomableComponent {
     private readonly _contentsContainer = new Ui_Components_UiContainer.UiContainer();
@@ -22,6 +28,8 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
     private _spacingForBottom           = 0;
     private _spacingForLeft             = 0;
     private _spacingForRight            = 0;
+    private _isPendingFitToBoundary     = false;
+    private _hasUserAdjustedScale       = false;
     private readonly _currGlobalTouchPoints      = new Map<number, AuxiliaryTypes_AuxiliaryTypes.Point>();
     private readonly _prevGlobalTouchPoints      = new Map<number, AuxiliaryTypes_AuxiliaryTypes.Point>();
 
@@ -198,12 +206,14 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
     }
 
     public setContentScale(scale: number, needRevise: boolean): void {
-        const prevScale = this.getContentScale();
+        this._isPendingFitToBoundary = false;
+        this._hasUserAdjustedScale   = true;
+        const prevScale              = this.getContentScale();
         this._applyContentScale(scale);
 
         let isRevised = false;
         if (needRevise) {
-            if ((this._getBoundaryHeight()) && (this._getBoundaryWidth())) {
+            if ((this._getBoundaryHeight() > 0) && (this._getBoundaryWidth() > 0)) {
                 isRevised = this._reviseContentScaleAndPosition(prevScale);
             }
         }
@@ -213,6 +223,45 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
     }
     public getContentScale(): number {
         return this._getContentsContainer().getScaleX();
+    }
+    public getHasUserAdjustedScale(): boolean {
+        return this._hasUserAdjustedScale;
+    }
+    public getFitContentScale(): number {
+        if (!this._hasValidViewportBounds()) {
+            return 1;
+        }
+        return Math.min(
+            this._getBoundaryWidth() / this.getContentWidth(),
+            this._getBoundaryHeight() / this.getContentHeight(),
+        );
+    }
+    public getMinContentScale(): number {
+        if (!this._hasValidViewportBounds()) {
+            return 1;
+        }
+        const fitScale = this.getFitContentScale();
+        return _isViewportAdapterMode()
+            ? fitScale * VIEWPORT_MIN_CONTENT_SCALE_FACTOR
+            : fitScale;
+    }
+    public fitContentToBoundary(): void {
+        this._hasUserAdjustedScale = false;
+        if (!this._hasValidViewportBounds()) {
+            this._isPendingFitToBoundary = true;
+            return;
+        }
+
+        this._isPendingFitToBoundary = false;
+        const prevScale = this.getContentScale();
+        const prevX     = this.getContentX();
+        const prevY     = this.getContentY();
+        this._applyContentScale(this.getFitContentScale());
+        this._centerContentsInBoundary();
+        const isRevised = this._reviseContentScaleAndPosition(prevScale, prevX, prevY);
+        if ((!isRevised) && ((this.getContentScale() !== prevScale) || (this.getContentX() !== prevX) || (this.getContentY() !== prevY))) {
+            Notifications_Dispatcher.dispatch("ZoomableContentsMoved");
+        }
     }
 
     public setZoomByScroll(stageX: number, stageY: number, scrollValue: number): void {
@@ -350,6 +399,8 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
     }
 
     private _setZoom(focusPoint: AuxiliaryTypes_AuxiliaryTypes.Point, scaleModifier: number): void {
+        this._isPendingFitToBoundary = false;
+        this._hasUserAdjustedScale   = true;
         const currentScale = this.getContentScale();
         let newScale = currentScale * scaleModifier;
         newScale = Math.max(newScale, this._getMinContentScale());
@@ -366,11 +417,18 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
             contents.setX(prevX - newGlobalPoint.x + oldGlobalPoint.x);
             contents.setY(prevY - newGlobalPoint.y + oldGlobalPoint.y);
 
-            const isRevised = this._reviseContentScaleAndPosition(currentScale);
+            const isRevised = this._reviseContentScaleAndPosition(currentScale, prevX, prevY);
             if ((!isRevised) && ((contents.getX() !== prevX) || (contents.getY() !== prevY))) {
                 Notifications_Dispatcher.dispatch("ZoomableContentsMoved");
             }
         }
+    }
+
+    private _hasValidViewportBounds(): boolean {
+        return (this._getBoundaryWidth() > 0)
+            && (this._getBoundaryHeight() > 0)
+            && (this.getContentWidth() > 0)
+            && (this.getContentHeight() > 0);
     }
 
     private _getMaxContentScale(): number {
@@ -378,18 +436,10 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         const visualScale = (typeof rawScale === "number") && Number.isFinite(rawScale) && (rawScale > 0)
             ? rawScale
             : 1;
-        return Math.max(MAX_CONTENT_SCALE * visualScale, this._getMinContentScale());
+        return Math.max(MAX_CONTENT_SCALE * visualScale, this.getFitContentScale());
     }
     private _getMinContentScale(): number {
-        const boundaryWidth  = this._getBoundaryWidth();
-        const boundaryHeight = this._getBoundaryHeight();
-        const contentWidth   = this.getContentWidth();
-        const contentHeight  = this.getContentHeight();
-        if ((!boundaryWidth) || (!boundaryHeight) || (!contentWidth) || (!contentHeight)) {
-            return 1;
-        } else {
-            return Math.min(boundaryWidth / contentWidth, boundaryHeight / contentHeight);
-        }
+        return this.getMinContentScale();
     }
 
     private _getBoundaryWidth(): number {
@@ -399,9 +449,46 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         return this.getUnscaledHeight() - this._spacingForTop - this._spacingForBottom;
     }
 
-    private _getMinContentX(): number {
+    private _getCenteredContentX(): number {
         const boundaryWidth = this._getBoundaryWidth();
         const contentWidth  = this.getContentWidth() * this.getContentScale();
+        return this._spacingForLeft + (boundaryWidth - contentWidth) / 2;
+    }
+    private _getCenteredContentY(): number {
+        const boundaryHeight = this._getBoundaryHeight();
+        const contentHeight  = this.getContentHeight() * this.getContentScale();
+        return this._spacingForTop + (boundaryHeight - contentHeight) / 2;
+    }
+    private _centerContentsInBoundary(): boolean {
+        const contents   = this._getContentsContainer();
+        const targetX    = this.getRevisedContentX(this._getCenteredContentX());
+        const targetY    = this.getRevisedContentY(this._getCenteredContentY());
+        const isXChanged = targetX !== contents.getX();
+        const isYChanged = targetY !== contents.getY();
+        if (isXChanged) {
+            contents.setX(targetX);
+        }
+        if (isYChanged) {
+            contents.setY(targetY);
+        }
+        return isXChanged || isYChanged;
+    }
+
+    private _getMinContentX(): number {
+        const contentWidth = this.getContentWidth() * this.getContentScale();
+        if (_isViewportAdapterMode()) {
+            const stageWidth = this.getUnscaledWidth();
+            if (stageWidth > 0) {
+                const margin       = stageWidth * VIEWPORT_PAN_MARGIN_RATIO;
+                const panSpanWidth = stageWidth - margin * 2;
+                if (contentWidth <= panSpanWidth) {
+                    return margin + (panSpanWidth - contentWidth) / 2;
+                }
+                return stageWidth - margin - contentWidth;
+            }
+        }
+
+        const boundaryWidth = this._getBoundaryWidth();
         if (contentWidth <= boundaryWidth) {
             return this._spacingForLeft + (boundaryWidth - contentWidth) / 2;
         } else {
@@ -409,8 +496,20 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         }
     }
     private _getMaxContentX(): number {
+        const contentWidth = this.getContentWidth() * this.getContentScale();
+        if (_isViewportAdapterMode()) {
+            const stageWidth = this.getUnscaledWidth();
+            if (stageWidth > 0) {
+                const margin       = stageWidth * VIEWPORT_PAN_MARGIN_RATIO;
+                const panSpanWidth = stageWidth - margin * 2;
+                if (contentWidth <= panSpanWidth) {
+                    return margin + (panSpanWidth - contentWidth) / 2;
+                }
+                return margin;
+            }
+        }
+
         const boundaryWidth = this._getBoundaryWidth();
-        const contentWidth  = this.getContentWidth() * this.getContentScale();
         if (contentWidth <= boundaryWidth) {
             return this._spacingForLeft + (boundaryWidth - contentWidth) / 2;
         } else {
@@ -418,8 +517,22 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         }
     }
     private _getMinContentY(): number {
+        const contentHeight = this.getContentHeight() * this.getContentScale();
+        if (_isViewportAdapterMode()) {
+            const stageHeight = this.getUnscaledHeight();
+            if (stageHeight > 0) {
+                const margin        = stageHeight * VIEWPORT_PAN_MARGIN_RATIO;
+                const panTop        = Math.max(margin, this._spacingForTop);
+                const panBottom     = Math.max(margin, this._spacingForBottom);
+                const panSpanHeight = stageHeight - panTop - panBottom;
+                if (contentHeight <= panSpanHeight) {
+                    return panTop + (panSpanHeight - contentHeight) / 2;
+                }
+                return stageHeight - panBottom - contentHeight;
+            }
+        }
+
         const boundaryHeight = this._getBoundaryHeight();
-        const contentHeight  = this.getContentHeight() * this.getContentScale();
         if (contentHeight <= boundaryHeight) {
             return this._spacingForTop + (boundaryHeight - contentHeight) / 2;
         } else {
@@ -427,8 +540,22 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         }
     }
     private _getMaxContentY(): number {
+        const contentHeight = this.getContentHeight() * this.getContentScale();
+        if (_isViewportAdapterMode()) {
+            const stageHeight = this.getUnscaledHeight();
+            if (stageHeight > 0) {
+                const margin        = stageHeight * VIEWPORT_PAN_MARGIN_RATIO;
+                const panTop        = Math.max(margin, this._spacingForTop);
+                const panBottom     = Math.max(margin, this._spacingForBottom);
+                const panSpanHeight = stageHeight - panTop - panBottom;
+                if (contentHeight <= panSpanHeight) {
+                    return panTop + (panSpanHeight - contentHeight) / 2;
+                }
+                return panTop;
+            }
+        }
+
         const boundaryHeight = this._getBoundaryHeight();
-        const contentHeight  = this.getContentHeight() * this.getContentScale();
         if (contentHeight <= boundaryHeight) {
             return this._spacingForTop + (boundaryHeight - contentHeight) / 2;
         } else {
@@ -474,17 +601,30 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         }
         return false;
     }
-    private _reviseContentScaleAndPosition(initialScale?: number): boolean {
-        const prevScale = initialScale ?? this.getContentScale();
-        let scale       = this.getContentScale();
+    private _reviseContentScaleAndPosition(initialScale?: number, initialX?: number, initialY?: number): boolean {
+        const prevScale  = initialScale ?? this.getContentScale();
+        const prevX      = initialX ?? this.getContentX();
+        const prevY      = initialY ?? this.getContentY();
+        let shouldCenter = false;
+        if (this._isPendingFitToBoundary && this._hasValidViewportBounds()) {
+            this._isPendingFitToBoundary = false;
+            this._applyContentScale(this.getFitContentScale());
+            shouldCenter = true;
+        }
+        let scale = this.getContentScale();
         scale = Math.max(scale, this._getMinContentScale());
         scale = Math.min(scale, this._getMaxContentScale());
         this._applyContentScale(scale);
 
-        const isXChanged     = this._reviseContentX();
-        const isYChanged     = this._reviseContentY();
-        const isScaleChanged = this.getContentScale() !== prevScale;
-        if (isXChanged || isYChanged || isScaleChanged) {
+        if (shouldCenter) {
+            this._centerContentsInBoundary();
+        }
+        this._reviseContentX();
+        this._reviseContentY();
+        const isChanged = (this.getContentScale() !== prevScale)
+            || (this.getContentX() !== prevX)
+            || (this.getContentY() !== prevY);
+        if (isChanged) {
             Notifications_Dispatcher.dispatch("ZoomableContentsMoved");
             return true;
         }

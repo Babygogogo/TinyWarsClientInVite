@@ -838,3 +838,97 @@ test("UiZoomableMap guards invalid inputs and resets transform on showMap and cl
     assert.equal(zoom.getContentHeight(), 0);
     assert.equal(zoomMap.rotateBoardClockwise90(), false);
 });
+
+test("UiZoomableMap in viewport mode fits initially, refits once on first non-zero spacing, zooms out to 0.5x fit, and preserves zoomed-out scale on rotate", async () => {
+    const internal      = await runtime;
+    const prevManager   = internal.Stages_StageManager;
+    internal.Stages_StageManager = {
+        getScreenAdapterMode   : () => "viewport",
+        getViewportVisualScale : () => 1,
+    };
+
+    try {
+        const { tiles, units } = buildSample5x3Data();
+
+        // 1. Immediate fit on showMapByMapData, refit once on first non-zero spacing, then no refit on subsequent spacing updates
+        const zoomMap   = new internal.Ui_Components_UiZoomableMap.UiZoomableMap();
+        const zoom      = zoomMap._zoomableComponent;
+        zoom.applySizeFromSizerInfo(300, 200);
+        zoomMap.showMapByMapData({
+            mapRawData        : makeMapRawData({ width : 5, height : 3, tiles : tiles, units : units }),
+            gameConfig        : internal.GameConfigs_Provider.__mockGameConfig,
+            overridingPlayers : undefined,
+        });
+        // 5x3 = 120x72 inside 300x200 => fitScale = min(300/120, 200/72) = 2.5
+        assert.ok(Math.abs(zoom.getContentScale() - 2.5) < 1e-6);
+
+        // First non-zero spacing: boundary 240x160 => fitScale = min(240/120, 160/72) = 2
+        zoomMap.setBoundarySpacings(20, 40, 10, 30);
+        assert.ok(Math.abs(zoom.getContentScale() - 2) < 1e-6);
+
+        // Subsequent non-zero spacing update must NOT refit (boundary 120x144 => fitScale = 1, stays at 2 clamped to [0.5, 6])
+        zoomMap.setBoundarySpacings(90, 90, 28, 28);
+        assert.ok(Math.abs(zoom.getContentScale() - 2) < 1e-6);
+
+        // Reset spacing back to 240x160 and verify fit centering + 20% screen-edge pan margins at fitScale=2
+        // Stage 300x200, spacings (20, 40, 10, 30) => marginX=60 (panSpanW=180), marginY=40 (panSpanH=120)
+        zoomMap.setBoundarySpacings(20, 40, 10, 30);
+        zoom.fitContentToBoundary();
+        assert.ok(Math.abs(zoom.getContentScale() - 2) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentX() - 20) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentY() - 18) < 1e-6);
+        // At fitScale=2, content=240x144 > panSpan 180x120 => X in [0, 60], Y in [16, 40]
+        zoom.setDragByTouches({ x : 1000, y : 1000 }, { x : 0, y : 0 });
+        assert.ok(Math.abs(zoom.getContentX() - 60) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentY() - 40) < 1e-6);
+        zoom.setDragByTouches({ x : -2000, y : -2000 }, { x : 0, y : 0 });
+        assert.ok(Math.abs(zoom.getContentX() - 0) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentY() - 16) < 1e-6);
+
+        // Refit and verify zoom-out to 0.5 * fitScale = 1 (content 120x72 <= panSpan 180x120) locks centered at (90, 64)
+        zoom.fitContentToBoundary();
+        zoom.setZoomByScroll(140, 90, -500);
+        assert.ok(Math.abs(zoom.getContentScale() - 1) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentX() - 90) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentY() - 64) < 1e-6);
+        zoom.setDragByTouches({ x : 1000, y : 1000 }, { x : 0, y : 0 });
+        assert.ok(Math.abs(zoom.getContentX() - 90) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentY() - 64) < 1e-6);
+        zoom.setDragByTouches({ x : -2000, y : -2000 }, { x : 0, y : 0 });
+        assert.ok(Math.abs(zoom.getContentX() - 90) < 1e-6);
+        assert.ok(Math.abs(zoom.getContentY() - 64) < 1e-6);
+
+        // Further scroll zoom out stays clamped at 1
+        zoom.setZoomByScroll(140, 90, -500);
+        assert.ok(Math.abs(zoom.getContentScale() - 1) < 1e-6);
+
+        // Rotate 90° while manually zoomed out below fitScale: keeps scale=1 (new content 72x120, new fit=4/3, new min=2/3)
+        assert.equal(zoomMap.rotateBoardClockwise90(), true);
+        assert.ok(Math.abs(zoom.getContentScale() - 1) < 1e-6);
+
+        // Fit to rotated fitScale (4/3), then rotate back while at fitScale -> refits to 2
+        zoom.fitContentToBoundary();
+        assert.ok(Math.abs(zoom.getContentScale() - (160 / 120)) < 1e-6);
+        assert.equal(zoomMap.rotateBoardClockwise90(), true);
+        assert.ok(Math.abs(zoom.getContentScale() - 2) < 1e-6);
+
+        // 2. Deferred showMapByWarData before applySizeFromSizerInfo fits to fitScale once sized
+        const deferredMap   = new internal.Ui_Components_UiZoomableMap.UiZoomableMap();
+        const deferredZoom  = deferredMap._zoomableComponent;
+        deferredMap.setBoundarySpacings(20, 40, 10, 30);
+        await deferredMap.showMapByWarData({
+            warData            : makeWarData({ width : 5, height : 3, tiles : tiles, units : units }),
+            overridingPlayers  : undefined,
+            showInitialWarData : false,
+        });
+        deferredZoom.applySizeFromSizerInfo(300, 200);
+        assert.ok(Math.abs(deferredZoom.getContentScale() - 2) < 1e-6);
+        assert.ok(Math.abs(deferredZoom.getMinContentScale() - 1) < 1e-6);
+    } finally {
+        if (prevManager === undefined) {
+            delete internal.Stages_StageManager;
+        } else {
+            internal.Stages_StageManager = prevManager;
+        }
+    }
+});

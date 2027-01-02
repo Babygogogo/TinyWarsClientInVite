@@ -413,6 +413,7 @@ export type Mapping = {
     WarOperationNormalExecuted: undefined;
 
     SpwRetractStateLoaded: undefined;
+    SpwRetractStateAdded: { war: SinglePlayerWars_War.War };
     SpwAiPausedChanged: { war: SinglePlayerWars_War.War; isPaused: boolean };
     BwVisionTeamIndexChanged: { war: BaseWar_Model_War.War; visionTeamIndex: number | null };
     RwShowAllUnitsChanged: { war: ReplayWar_Model_RwWar.RwWar; isShowAllUnits: boolean };

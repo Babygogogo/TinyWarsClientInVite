@@ -14,7 +14,7 @@ import { useExternalStoreSelector } from "../../hooks/useExternalStoreSelector.t
 import { useLang } from "../../hooks/useLang.ts";
 import { AdaptiveOverlay } from "../../primitives/BottomSheet.tsx";
 import { Button } from "../../primitives/Button.tsx";
-import { SpriteIcon } from "../../primitives/SpriteIcon.tsx";
+import { CoEyeFrame } from "../profile/GameSprites.tsx";
 import { CoCategoryPickerModal } from "./CoCategoryPickerModal.tsx";
 import { openChooseSingleBgmModal } from "./settingsSliceStore.ts";
 
@@ -160,13 +160,7 @@ export function CoBgmSettingsModal({ open, gameConfig: gameConfigProp, onClose }
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-subtle bg-surface-2 px-3 py-2">
                         <div className="flex min-w-0 items-center gap-2">
                             {coEyeKey != null && (
-                                <SpriteIcon
-                                    spriteKey={coEyeKey}
-                                    width={40}
-                                    height={26}
-                                    pixelated={false}
-                                    className="shrink-0 rounded-control border border-border-subtle bg-surface-0"
-                                />
+                                <CoEyeFrame spriteKey={coEyeKey} eyeHeight={30} />
                             )}
                             <span className="truncate text-sm font-medium text-text-primary">
                                 {coCategoryCfg?.getName() ?? "--"}

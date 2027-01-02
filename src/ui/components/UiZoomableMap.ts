@@ -26,8 +26,9 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
     private readonly _zoomableComponent = new Ui_Components_UiZoomableComponent.UiZoomableComponent();
     private _spacingForLeft             = 0;
     private _spacingForRight            = 0;
-    private _spacingForTop              = 0;
-    private _spacingForBottom           = 0;
+    private _spacingForTop                      = 0;
+    private _spacingForBottom                   = 0;
+    private _hasAppliedInitialNonZeroPaddingFit = false;
 
     public constructor() {
         super();
@@ -54,7 +55,11 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         const zoom = this._zoomableComponent;
         Tween_Executor.Executor.removeTweens(zoom);
         zoom.setContentSize(mapView.getScaledWidth(), mapView.getScaledHeight());
-        zoom.setContentScale(0, true);
+        this._hasAppliedInitialNonZeroPaddingFit = (this._spacingForLeft > 0)
+            || (this._spacingForRight > 0)
+            || (this._spacingForTop > 0)
+            || (this._spacingForBottom > 0);
+        zoom.fitContentToBoundary();
     }
     public async showMapByWarData({ warData, overridingPlayers, showInitialWarData }: {
         warData             : SerialWar;
@@ -67,7 +72,11 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         const zoom = this._zoomableComponent;
         Tween_Executor.Executor.removeTweens(zoom);
         zoom.setContentSize(mapView.getScaledWidth(), mapView.getScaledHeight());
-        zoom.setContentScale(0, true);
+        this._hasAppliedInitialNonZeroPaddingFit = (this._spacingForLeft > 0)
+            || (this._spacingForRight > 0)
+            || (this._spacingForTop > 0)
+            || (this._spacingForBottom > 0);
+        zoom.fitContentToBoundary();
     }
 
     public clearMap(): void {
@@ -75,6 +84,7 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         Tween_Executor.Executor.removeTweens(zoom);
         this._mapView.clear();
         zoom.setContentSize(0, 0);
+        this._hasAppliedInitialNonZeroPaddingFit = false;
     }
 
     public getBoardViewTransformId(): Geometries_Constants.BoardViewTransformId {
@@ -102,11 +112,11 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         const oldContentHeight  = zoom.getContentHeight();
         const oldScale          = zoom.getContentScale();
         const hasValidViewport  = (boundaryWidth > 0) && (boundaryHeight > 0) && (oldContentWidth > 0) && (oldContentHeight > 0) && (oldScale > 0);
-        const oldMinScale       = hasValidViewport ? Math.min(boundaryWidth / oldContentWidth, boundaryHeight / oldContentHeight) : 0;
-        const wasAtMinScale     = (!hasValidViewport) || (oldScale <= oldMinScale + 1e-6);
+        const oldFitScale       = hasValidViewport ? Math.min(boundaryWidth / oldContentWidth, boundaryHeight / oldContentHeight) : 0;
+        const wasAtFitScale     = (!hasValidViewport) || (Math.abs(oldScale - oldFitScale) <= 1e-6);
         const centerX           = this._spacingForLeft + boundaryWidth / 2;
         const centerY           = this._spacingForTop + boundaryHeight / 2;
-        const logicalCenter     = wasAtMinScale
+        const logicalCenter     = wasAtFitScale
             ? null
             : Geometries_Utils_BoardViewTransform.getLogicalContinuousGridPoint(
                 ((centerX - zoom.getContentX()) / oldScale) / gridWidth,
@@ -121,7 +131,7 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
 
         zoom.setContentSize(mapView.getScaledWidth(), mapView.getScaledHeight());
         if (logicalCenter == null) {
-            zoom.setContentScale(0, true);
+            zoom.fitContentToBoundary();
         } else {
             const newScale          = zoom.getContentScale();
             const newVisualCenter   = Geometries_Utils_BoardViewTransform.getVisualContinuousGridPoint(
@@ -162,10 +172,21 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         this._zoomableComponent.setTouchListenerEnabled(enabled);
     }
     public setBoundarySpacings(left = 0, right = 0, top = 0, bottom = 0): void {
+        const wasZeroPadding = (this._spacingForLeft === 0)
+            && (this._spacingForRight === 0)
+            && (this._spacingForTop === 0)
+            && (this._spacingForBottom === 0);
+        const isNonZeroPadding  = (left > 0) || (right > 0) || (top > 0) || (bottom > 0);
         this._spacingForLeft    = left;
         this._spacingForRight   = right;
         this._spacingForTop     = top;
         this._spacingForBottom  = bottom;
         this._zoomableComponent.setBoundarySpacings(left, right, top, bottom);
+        if (wasZeroPadding && isNonZeroPadding && (!this._hasAppliedInitialNonZeroPaddingFit)) {
+            this._hasAppliedInitialNonZeroPaddingFit = true;
+            if (!this._zoomableComponent.getHasUserAdjustedScale()) {
+                this._zoomableComponent.fitContentToBoundary();
+            }
+        }
     }
 }
