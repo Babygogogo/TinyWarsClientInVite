@@ -11,6 +11,8 @@ export interface SwitchProps {
     readonly disabled?: boolean;
     readonly id?: string;
     readonly name?: string;
+    readonly "aria-label"?: string;
+    readonly "aria-labelledby"?: string;
     readonly sfx?: UiSfxKind;
     readonly className?: string;
 }
@@ -24,6 +26,8 @@ export function Switch(props: SwitchProps) {
         disabled = false,
         id,
         name,
+        "aria-label": ariaLabel,
+        "aria-labelledby": ariaLabelledBy,
         sfx = "neutral",
         className,
     } = props;
@@ -60,6 +64,8 @@ export function Switch(props: SwitchProps) {
                 name={name}
                 checked={checked}
                 disabled={disabled}
+                aria-label={ariaLabel}
+                aria-labelledby={ariaLabelledBy}
                 onCheckedChange={nextChecked => {
                     playUiSfx(sfx);
                     onCheckedChange(nextChecked);

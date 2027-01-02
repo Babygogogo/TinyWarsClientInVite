@@ -5,6 +5,7 @@ import { cn } from "../utils/cn.ts";
 export interface SliderProps {
     readonly value: number;
     readonly onValueChange: (value: number) => void;
+    readonly onValueCommitted?: (value: number) => void;
     readonly min?: number;
     readonly max?: number;
     readonly step?: number;
@@ -20,6 +21,7 @@ export function Slider(props: SliderProps) {
     const {
         value,
         onValueChange,
+        onValueCommitted,
         min = 0,
         max = 100,
         step = 1,
@@ -36,7 +38,7 @@ export function Slider(props: SliderProps) {
     const formatted = formatValue ? formatValue(value) : String(value);
 
     return (
-        <div className={cn("flex w-full flex-col gap-1.5", disabled && "opacity-55", className)}>
+        <div className={cn("flex w-full flex-col gap-0.5", disabled && "opacity-55", className)}>
             {(label != null || formatValue != null) && (
                 <div className="flex items-center justify-between gap-2">
                     {label != null ? (
@@ -64,12 +66,18 @@ export function Slider(props: SliderProps) {
                         onValueChange(nextValue);
                     }
                 }}
-                className="w-full"
+                onValueCommitted={onValueCommitted != null ? nextValue => {
+                    if (typeof nextValue === "number") {
+                        onValueCommitted(nextValue);
+                    }
+                } : undefined}
+                className="w-full px-2"
             >
                 <BaseSlider.Control
                     data-tw-allow-horizontal-drag="true"
+                    data-tw-slider-control="true"
                     className={cn(
-                        "flex min-h-[var(--tw-control-height-sm)] w-full touch-none select-none items-center",
+                        "flex h-[var(--tw-slider-hit-height)] w-full touch-none select-none items-center",
                         disabled ? "cursor-not-allowed" : "cursor-pointer",
                     )}
                 >

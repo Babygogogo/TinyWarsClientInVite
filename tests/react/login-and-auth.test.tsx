@@ -11,9 +11,12 @@ import {
     Lang_Constants,
     Lang_TextType,
     LocalData_Storage,
+    Notifications_Dispatcher,
     UiBridges_AppUiBridge,
     UiBridges_LegacyRuntime,
     UiBridges_PanelOverrideRegistry,
+    Users_Constants,
+    Users_Proxy,
 } from "../../src/internal.ts";
 import {
     LoginPage,
@@ -207,6 +210,51 @@ describe("LoginPage auth flows", () => {
             fireEvent.click(screen.getByRole("button", { name: "Clear Saved Password" }));
             expect(clearSpy).toHaveBeenCalledTimes(1);
         } finally {
+            uninstall();
+        }
+    });
+
+    it("keeps saved session after logout so LoginPage logs back in without re-entering password", async () => {
+        seedCommonText();
+        const showToastLang = vi.fn();
+        UiBridges_AppUiBridge.setBaseHandler({ showToastLang });
+
+        LocalData_Storage.setSavedSessionToken("tok_after_logout");
+        LocalData_Storage.setSavedSessionAccount("logout_user");
+        LocalData_Storage.setIsRememberSession(true);
+        AppSessions_AuthController.syncFromStorage();
+
+        const logoutSpy = vi.spyOn(Users_Proxy, "reqLogout").mockImplementation(async () => {
+            Notifications_Dispatcher.dispatch("MsgUserLogout", {
+                msg: { getReason: () => Users_Constants.LogoutTypeId.SelfRequest } as never,
+            });
+            return { ok: true, data: {} as never };
+        });
+        const savedSpy = vi.spyOn(AppSessions_AuthController, "loginWithSavedSession").mockResolvedValue({ ok: true });
+
+        const uninstall = installLoginSlice();
+        try {
+            const logoutRes = await AppSessions_AuthController.logout();
+            expect(logoutRes).toEqual({ ok: true });
+            expect(logoutSpy).toHaveBeenCalledTimes(1);
+            expect(LocalData_Storage.getSavedSessionToken()).toBe("tok_after_logout");
+            expect(LocalData_Storage.getSavedSessionAccount()).toBe("logout_user");
+            expect(AppSessions_AuthController.getSnapshot().hasSavedSession).toBe(true);
+
+            render(<LoginPage />);
+
+            expect(screen.getByLabelText("Account")).toHaveValue("logout_user");
+            expect(screen.getByLabelText("Password")).toHaveValue("");
+            expect(screen.getByLabelText("Password")).toHaveAttribute("placeholder", "Saved — click Login directly");
+
+            fireEvent.click(screen.getByRole("button", { name: "Login" }));
+            await waitFor(() => {
+                expect(savedSpy).toHaveBeenCalledTimes(1);
+                expect(showToastLang).toHaveBeenCalledWith(Lang_TextType.TextType.A0000);
+            });
+        } finally {
+            logoutSpy.mockRestore();
+            savedSpy.mockRestore();
             uninstall();
         }
     });

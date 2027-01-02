@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { compile } from "tailwindcss";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
 const reactDir = path.join(rootDir, "src", "react");
@@ -38,6 +39,7 @@ const REQUIRED_TOKENS = [
     "--tw-danger-hover",
     "--tw-danger-text",
     "--tw-status-success",
+    "--tw-status-success-border",
     "--tw-status-warning",
     "--tw-status-error",
     "--tw-status-info",
@@ -53,6 +55,7 @@ const REQUIRED_TOKENS = [
     "--tw-control-height-sm",
     "--tw-control-height-md",
     "--tw-control-height-lg",
+    "--tw-slider-hit-height",
     "--tw-input-font-size",
 ];
 
@@ -217,8 +220,14 @@ test("tokens.css declares all required semantic tokens, high-contrast theme, and
     assert.match(cssText, /\[data-theme="high-contrast"\]/, "Expected [data-theme=\"high-contrast\"] theme override");
     assert.match(cssText, /@media\s*\(\s*pointer\s*:\s*coarse\s*\)/, "Expected coarse pointer density override");
     assert.match(cssText, /--tw-input-font-size\s*:\s*1rem/, "Expected 16px (1rem) input font size for coarse pointer");
+    assert.match(cssText, /--tw-slider-hit-height\s*:\s*1\.75rem/, "Expected 28px (1.75rem) slider hit height for coarse pointer");
     assert.match(cssText, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/, "Expected prefers-reduced-motion override");
     assert.match(cssText, /@theme\s+inline\s*\{/, "Expected Tailwind v4 @theme inline block");
+    assert.match(
+        cssText,
+        /--color-status-success-border\s*:\s*var\(--tw-status-success-border\)\s*;/,
+        "Expected @theme inline to map --color-status-success-border to var(--tw-status-success-border)",
+    );
 
     const aaPairs = [
         ["text-primary / surface-0", "--tw-text-primary", "--tw-surface-0"],
@@ -276,6 +285,53 @@ test("tokens.css declares all required semantic tokens, high-contrast theme, and
         maxChannelDelta >= 24 && lumDelta > 0.005,
         `Expected clear high-contrast step between surface-0 (${hcSurface0}) and surface-1 (${hcSurface1}); got maxChannelDelta=${maxChannelDelta}, lumDelta=${lumDelta.toFixed(5)}`,
     );
+});
+
+test("Tailwind v4 emits hover:border-l-* accent overrides after shorthand hover:border-* rules", async () => {
+    const cssText = readFileSync(tokensCssPath, "utf8");
+    const compiled = await compile(cssText, {
+        base: rootDir,
+        loadStylesheet: async (id, base) => {
+            const resolvedPath = id === "tailwindcss"
+                ? path.join(rootDir, "node_modules", "tailwindcss", "index.css")
+                : path.resolve(base, id);
+            return {
+                path: resolvedPath,
+                base: path.dirname(resolvedPath),
+                content: readFileSync(resolvedPath, "utf8"),
+            };
+        },
+    });
+    const output = compiled.build([
+        "border",
+        "border-l-[3px]",
+        "border-border-default",
+        "border-l-accent-primary",
+        "hover:border-border-strong",
+        "hover:border-l-accent-primary-hover",
+        "border-l-accent-gold",
+        "hover:border-accent-gold-border",
+        "hover:border-l-accent-gold",
+        "border-l-status-success",
+        "hover:border-status-success-border",
+        "hover:border-l-status-success",
+    ]);
+
+    const pairs = [
+        [".hover\\:border-border-strong:hover", ".hover\\:border-l-accent-primary-hover:hover"],
+        [".hover\\:border-accent-gold-border:hover", ".hover\\:border-l-accent-gold:hover"],
+        [".hover\\:border-status-success-border:hover", ".hover\\:border-l-status-success:hover"],
+    ];
+    for (const [shorthandSelector, leftSelector] of pairs) {
+        const shorthandIndex = output.indexOf(shorthandSelector);
+        const leftIndex = output.indexOf(leftSelector);
+        assert.notEqual(shorthandIndex, -1, `Expected compiled CSS to contain ${shorthandSelector}`);
+        assert.notEqual(leftIndex, -1, `Expected compiled CSS to contain ${leftSelector}`);
+        assert.ok(
+            leftIndex > shorthandIndex,
+            `Expected ${leftSelector} (index ${leftIndex}) after ${shorthandSelector} (index ${shorthandIndex}) so border-left-color is preserved on hover`,
+        );
+    }
 });
 
 test("Production dist bundles completely strip the dev-only UI gallery", (t) => {

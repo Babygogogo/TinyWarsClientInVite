@@ -15,6 +15,7 @@ export interface ModalProps {
     readonly onClose: (reason?: AppSessions_NavigationTypes.OverlayCloseReason) => void;
     readonly title?: ReactNode;
     readonly description?: ReactNode;
+    readonly headerActions?: ReactNode;
     readonly footer?: ReactNode;
     readonly children?: ReactNode;
     readonly size?: ModalSize;
@@ -46,6 +47,7 @@ export function Modal(props: ModalProps) {
         onClose,
         title,
         description,
+        headerActions,
         footer,
         children,
         size = "md",
@@ -141,6 +143,7 @@ export function Modal(props: ModalProps) {
                         title={title}
                         description={description}
                         titleId={titleId}
+                        headerActions={headerActions}
                         showCloseButton={showCloseButton}
                         closeButtonLabel={closeButtonLabel}
                         onClose={handleRequestClose}

@@ -10,9 +10,9 @@ import {
     Lang_TextType,
     Lang_Utils,
     Lobby_BadgeStore,
-    UiBridges_LegacyRuntime,
     type VisualAssets_ColorTokens,
 } from "../../internal.ts";
+import { openPanelOrLegacy } from "../bridge/ReactPanelRegistry.ts";
 import { useExternalStoreSelector } from "../hooks/useExternalStoreSelector.ts";
 import { useLang } from "../hooks/useLang.ts";
 import { useViewportMode } from "../hooks/useViewportMode.ts";
@@ -125,7 +125,7 @@ export function AppHeader({
             onOpenSwitchVersion();
             return;
         }
-        void UiBridges_LegacyRuntime.openLegacyPanel("CommonChangeVersionPanel", undefined);
+        void openPanelOrLegacy("CommonChangeVersionPanel");
     };
 
     const handleOpenChat = (): void => {
@@ -133,7 +133,7 @@ export function AppHeader({
             onOpenChat();
             return;
         }
-        void UiBridges_LegacyRuntime.openLegacyPanel("ChatPanel", {
+        void openPanelOrLegacy("ChatPanel", {
             toTarget: new AuxiliaryTypes_ChatToTarget.ChatToTarget({}),
         });
     };
@@ -143,7 +143,7 @@ export function AppHeader({
             onOpenMail();
             return;
         }
-        void UiBridges_LegacyRuntime.openLegacyPanel("MailPanel", undefined);
+        void openPanelOrLegacy("MailPanel");
     };
 
     const handleOpenSettings = (): void => {
@@ -151,7 +151,7 @@ export function AppHeader({
             onOpenSettings();
             return;
         }
-        void UiBridges_LegacyRuntime.openLegacyPanel("UserSettingsPanel", undefined);
+        void openPanelOrLegacy("UserSettingsPanel");
     };
 
     return (
@@ -190,7 +190,7 @@ export function AppHeader({
                         type="button"
                         data-header-user-badge="true"
                         onClick={() => {
-                            void UiBridges_LegacyRuntime.openLegacyPanel("UserPanel", { userId });
+                            void openPanelOrLegacy("UserPanel", { userId });
                         }}
                         className="relative hidden max-w-44 cursor-pointer items-center gap-1.5 rounded-control border border-border-subtle bg-surface-2 px-2 py-0.5 text-xs text-text-secondary transition-colors duration-[var(--tw-duration-fast)] hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:inline-flex"
                     >

@@ -14,7 +14,7 @@ export { Modal, type ModalProps, type ModalSize } from "./Modal.tsx";
 export { Drawer, type DrawerProps } from "./Drawer.tsx";
 export { AdaptiveOverlay, BottomSheet, type AdaptiveOverlayProps, type BottomSheetProps } from "./BottomSheet.tsx";
 export { Input, NumberInput, Textarea, type InputProps, type NumberInputProps, type TextareaProps } from "./Input.tsx";
-export { Select, type SelectOption, type SelectProps } from "./Select.tsx";
+export { Select, type SelectBackdropVariant, type SelectOption, type SelectProps } from "./Select.tsx";
 export { Switch, type SwitchProps } from "./Switch.tsx";
 export { Slider, type SliderProps } from "./Slider.tsx";
 export { Tabs, type TabItem, type TabsProps } from "./Tabs.tsx";

@@ -599,12 +599,8 @@ export async function logout(): Promise<AuthActionResult> {
     }
 
     _isLoggingOut = true;
-    const wasSilentAccount = Users_Model.getIsSelfSilentAccount();
     try {
         const res = await Users_Proxy.reqLogout();
-        if (!wasSilentAccount) {
-            clearSavedSession();
-        }
         Users_Model.clearActiveSession();
 
         if (!res.ok) {

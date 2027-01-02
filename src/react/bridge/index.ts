@@ -3,6 +3,8 @@ export {
     APP_GLOBAL_SLICE_ID,
     installAppGlobalPanelOverrides,
     isAppGlobalEnabled,
+    openPanelOrLegacy,
+    openPanelOrLegacyUnsafe,
     useIsRouteOwnedByReact,
     useIsSliceEnabled,
     usePanelOverrideSnapshot,

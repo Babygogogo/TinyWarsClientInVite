@@ -46,6 +46,7 @@
     /* Calibrated Status & Online States (WCAG AA modern palette) */
     --tw-status-success: #34D399;
     --tw-status-success-subtle: rgba(52, 211, 153, 0.14);
+    --tw-status-success-border: rgba(52, 211, 153, 0.45);
     --tw-status-warning: #FBBF24;
     --tw-status-warning-subtle: rgba(251, 191, 36, 0.14);
     --tw-status-error: #F87171;
@@ -72,6 +73,7 @@
     --tw-control-height-sm: 1.875rem;
     --tw-control-height-md: 2.125rem;
     --tw-control-height-lg: 2.5rem;
+    --tw-slider-hit-height: 1.375rem;
     --tw-input-font-size: 0.875rem;
 }
 
@@ -101,6 +103,7 @@
         --tw-control-height-sm: 2.5rem;
         --tw-control-height-md: 2.75rem;
         --tw-control-height-lg: 2.75rem;
+        --tw-slider-hit-height: 1.75rem;
         --tw-input-font-size: 1rem;
     }
 }
@@ -148,6 +151,7 @@
 
     --color-status-success: var(--tw-status-success);
     --color-status-success-subtle: var(--tw-status-success-subtle);
+    --color-status-success-border: var(--tw-status-success-border);
     --color-status-warning: var(--tw-status-warning);
     --color-status-warning-subtle: var(--tw-status-warning-subtle);
     --color-status-error: var(--tw-status-error);

@@ -15,6 +15,7 @@ export interface BottomSheetProps {
     readonly onClose: (reason?: AppSessions_NavigationTypes.OverlayCloseReason) => void;
     readonly title?: ReactNode;
     readonly description?: ReactNode;
+    readonly headerActions?: ReactNode;
     readonly footer?: ReactNode;
     readonly children?: ReactNode;
     readonly fullscreen?: boolean;
@@ -39,6 +40,7 @@ export function BottomSheet(props: BottomSheetProps) {
         onClose,
         title,
         description,
+        headerActions,
         footer,
         children,
         fullscreen = false,
@@ -136,6 +138,7 @@ export function BottomSheet(props: BottomSheetProps) {
                         title={title}
                         description={description}
                         titleId={titleId}
+                        headerActions={headerActions}
                         showCloseButton={showCloseButton}
                         closeButtonLabel={closeButtonLabel}
                         onClose={handleRequestClose}
@@ -156,6 +159,7 @@ export interface AdaptiveOverlayProps {
     readonly onClose: (reason?: AppSessions_NavigationTypes.OverlayCloseReason) => void;
     readonly title?: ReactNode;
     readonly description?: ReactNode;
+    readonly headerActions?: ReactNode;
     readonly footer?: ReactNode;
     readonly children?: ReactNode;
     readonly desktopVariant?: "modal" | "drawer";

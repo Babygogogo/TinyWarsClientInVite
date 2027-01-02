@@ -48,7 +48,12 @@ import { Badge } from "../../primitives/Badge.tsx";
 import { Button } from "../../primitives/Button.tsx";
 import { TacticalBackdrop } from "../../shell/TacticalBackdrop.tsx";
 import { cn } from "../../utils/cn.ts";
-import { MULTIPLAYER_SUBMODES, getMultiPlayerSubmode } from "./lobbyModes.ts";
+import {
+    LOBBY_CARD_ACCENT_CLASSES,
+    MULTIPLAYER_SUBMODES,
+    getMultiPlayerSubmode,
+    type LobbyCardAccent,
+} from "./lobbyModes.ts";
 
 interface MenuActionCard {
     readonly id: string;
@@ -57,7 +62,7 @@ interface MenuActionCard {
     readonly icon: ReactNode;
     readonly isRed?: boolean;
     readonly badgeText?: string;
-    readonly primary?: boolean;
+    readonly accent?: LobbyCardAccent;
     readonly onClick: () => void | Promise<void>;
 }
 
@@ -262,7 +267,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "mcr-create",
                     title: t(Lang_TextType.TextType.B0000),
                     icon: <PlusCircle className="size-5 text-focus-ring" aria-hidden="true" />,
-                    primary: true,
+                    accent: "primary",
                     onClick: () => Helpers_GameFlow.openCreateMapList("Mcr"),
                 },
                 {
@@ -306,7 +311,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "ccr-create",
                     title: t(Lang_TextType.TextType.B0000),
                     icon: <PlusCircle className="size-5 text-focus-ring" aria-hidden="true" />,
-                    primary: true,
+                    accent: "primary",
                     onClick: () => Helpers_GameFlow.openCreateMapList("Ccr"),
                 },
                 {
@@ -343,7 +348,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "mfr-join",
                     title: t(Lang_TextType.TextType.B0580),
                     icon: <Users className="size-5 text-focus-ring" aria-hidden="true" />,
-                    primary: true,
+                    accent: "primary",
                     onClick: () => Helpers_GameFlow.openMpwJoinRoomList("Mfr"),
                 },
                 {
@@ -368,7 +373,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "mmr-set-count",
                     title: t(Lang_TextType.TextType.B0413),
                     icon: <Hash className="size-5 text-focus-ring" aria-hidden="true" />,
-                    primary: true,
+                    accent: "primary",
                     onClick: () => {
                         void UiBridges_LegacyRuntime.openLegacyPanelUnsafe("MmrSetMaxConcurrentCountPanel", undefined);
                     },
@@ -417,7 +422,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "mrr-set-count",
                     title: t(Lang_TextType.TextType.B0413),
                     icon: <Hash className="size-5 text-accent-gold" aria-hidden="true" />,
-                    primary: true,
+                    accent: "gold",
                     onClick: () => {
                         void UiBridges_LegacyRuntime.openLegacyPanelUnsafe("MrrSetMaxConcurrentCountPanel", undefined);
                     },
@@ -472,7 +477,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "atr-register",
                     title: t(Lang_TextType.TextType.B1380),
                     icon: <ClipboardList className="size-5 text-accent-gold" aria-hidden="true" />,
-                    primary: true,
+                    accent: "gold",
                     isRed: badge.hasAutoTourneyRegistrationRed,
                     onClick: handleAtrRegistration,
                 },
@@ -510,7 +515,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "spm-campaign",
                     title: t(Lang_TextType.TextType.B1135),
                     icon: <Compass className="size-5 text-status-success" aria-hidden="true" />,
-                    primary: true,
+                    accent: "success",
                     onClick: () => Helpers_GameFlow.openCampaignCreateCampaigns(),
                 },
                 {
@@ -551,7 +556,7 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                     id: "ww-make-request",
                     title: t(Lang_TextType.TextType.B0207),
                     icon: <UserPlus className="size-5 text-focus-ring" aria-hidden="true" />,
-                    primary: true,
+                    accent: "primary",
                     onClick: () => Helpers_GameFlow.openWatchWar("MakeRequest"),
                 },
                 {
@@ -762,9 +767,11 @@ export function LobbyMenuPage({ menu }: LobbyMenuPageProps) {
                             className={cn(
                                 "tw-surface-card-alpha group flex min-w-0 cursor-pointer items-center justify-between gap-2.5 rounded-panel border border-border-default text-left",
                                 "transition-[border-color,background-color] duration-[var(--tw-duration-fast)]",
-                                "hover:border-border-strong hover:bg-surface-2",
+                                "hover:bg-surface-2",
                                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                                action.primary && "border-l-[3px] border-l-accent-primary",
+                                action.accent != null
+                                    ? LOBBY_CARD_ACCENT_CLASSES[action.accent]
+                                    : "hover:border-border-strong",
                                 isShortLandscape
                                     ? "min-h-[3.25rem] px-3 py-2"
                                     : isPortraitMobile

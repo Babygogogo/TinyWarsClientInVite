@@ -228,6 +228,8 @@ function createAuthControllerHarness() {
     const reason = payload?.msg?.getReason?.()
     events.push(['MsgUserLogout', reason])
     internal.Users_Model.cleanupLocalTokensForLogoutReason(reason)
+    selfAccount = null
+    selfSilentToken = null
     internal.Users_Model.clearActiveSession()
     isLoggedIn = false
   }, null, 1)
@@ -404,17 +406,51 @@ test('AuthController guest login and logout preserve regular saved session and S
   assert.equal(h.storage.get('SilentLoginToken'), '$guest123:secret')
   assert.equal(h.getActiveSession().token, null)
 
-  // Regular offline logout clears SavedSessionToken, preserves SilentLoginToken, and dispatches fallback MsgUserLogout
+  // Regular online logout preserves SavedSessionToken, SavedSessionAccount, and SilentLoginToken,
+  // clears active session (so auto-relogin is skipped), and allows passwordless loginWithSavedSession.
+  h.setLoggedIn(true)
+  h.setSilentAccount(false)
+  h.setActiveSession('regular-saved-tok', 9999, true)
+  h.proxyHandlers.reqLogout = async () => {
+    h.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    return { ok: true, data: {} }
+  }
+  h.events.length = 0
+  await h.controller.logout()
+  assert.equal(h.storage.get('SavedSessionToken'), 'regular-saved-tok')
+  assert.equal(h.storage.get('SavedSessionAccount'), 'alice01')
+  assert.equal(h.storage.get('SilentLoginToken'), '$guest123:secret')
+  assert.equal(h.getActiveSession().token, null)
+  assert.equal(h.controller.getSnapshot().phase, 'idle')
+  assert.equal(h.controller.getSnapshot().hasSavedSession, true)
+  assert.equal(h.controller.getSnapshot().savedAccount, 'alice01')
+  assert.deepEqual(h.events, [['MsgUserLogout', 0]])
+  assert.equal(await h.controller.attemptAutoRelogin(), 'skipped')
+
+  h.proxyHandlers.reqLoginBySessionToken = async (tok, isAuto, opts) => {
+    assert.equal(tok, 'regular-saved-tok')
+    assert.equal(isAuto, false)
+    assert.equal(opts?.isPersistent, true)
+    h.setLoggedIn(true)
+    h.setActiveSession('regular-saved-tok', 9999, true)
+    return { ok: true, data: { getSessionExpireTime: () => 9999 } }
+  }
+  assert.deepEqual({ ...(await h.controller.loginWithSavedSession()) }, { ok: true })
+  assert.equal(h.controller.getSnapshot().phase, 'authenticated')
+
+  // Regular offline logout preserves SavedSessionToken, SavedSessionAccount, and SilentLoginToken, and dispatches fallback MsgUserLogout
   h.setLoggedIn(true)
   h.setSilentAccount(false)
   h.setActiveSession('regular-saved-tok', 9999, true)
   h.proxyHandlers.reqLogout = async () => ({ ok: false, reason: 'disconnected' })
   h.events.length = 0
   await h.controller.logout()
-  assert.equal(h.storage.has('SavedSessionToken'), false)
-  assert.equal(h.storage.has('SavedSessionAccount'), false)
+  assert.equal(h.storage.get('SavedSessionToken'), 'regular-saved-tok')
+  assert.equal(h.storage.get('SavedSessionAccount'), 'alice01')
   assert.equal(h.storage.get('SilentLoginToken'), '$guest123:secret')
   assert.equal(h.getActiveSession().token, null)
+  assert.equal(h.controller.getSnapshot().hasSavedSession, true)
+  assert.equal(h.controller.getSnapshot().savedAccount, 'alice01')
   assert.deepEqual(h.events, [['MsgUserLogout', 0]])
   h.controller.resetForTest()
 })

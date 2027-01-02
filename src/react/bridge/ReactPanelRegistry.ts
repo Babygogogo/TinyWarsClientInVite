@@ -1,6 +1,8 @@
 import {
     AppSessions_BlockStore,
     type AppSessions_NavigationTypes,
+    UiBridges_LegacyRuntime,
+    type UiBridges_PanelOpenDataMap,
     UiBridges_PanelOverrideRegistry,
 } from "../../internal.ts";
 import { useExternalStoreSelector } from "../hooks/useExternalStoreSelector.ts";
@@ -56,6 +58,52 @@ export function useIsSliceEnabled(sliceId: string): boolean {
 export function useIsRouteOwnedByReact(route: AppSessions_NavigationTypes.MainRoute): boolean {
     useExternalStoreSelector(_registryStoreAdapter, snapshot => snapshot.revision);
     return UiBridges_PanelOverrideRegistry.isRouteOwnedByReact(route);
+}
+
+type OpenPanelOrLegacyArgs<K extends UiBridges_PanelOpenDataMap.KnownPanelId> =
+    [void] extends [UiBridges_PanelOpenDataMap.PanelOpenData<K>]
+        ? [openData?: UiBridges_PanelOpenDataMap.PanelOpenData<K>]
+        : [openData: UiBridges_PanelOpenDataMap.PanelOpenData<K>];
+
+export async function openPanelOrLegacyUnsafe(
+    panelId: string,
+    openData?: unknown,
+): Promise<boolean> {
+    if ((typeof panelId !== "string") || (panelId.length === 0)) {
+        return false;
+    }
+    const override = UiBridges_PanelOverrideRegistry.getOverride(panelId);
+    if (override != null) {
+        await override.open(openData, {
+            panelId,
+            layer: 0,
+            notifyClosed: () => {},
+        });
+        return true;
+    }
+    return UiBridges_LegacyRuntime.openLegacyPanelUnsafe(panelId, openData);
+}
+
+export async function openPanelOrLegacy<K extends UiBridges_PanelOpenDataMap.KnownPanelId>(
+    panelId: K,
+    ...args: OpenPanelOrLegacyArgs<K>
+): Promise<boolean> {
+    if ((typeof panelId !== "string") || (panelId.length === 0)) {
+        return false;
+    }
+    const override = UiBridges_PanelOverrideRegistry.getOverride(panelId);
+    if (override != null) {
+        await override.open(args[0], {
+            panelId,
+            layer: 0,
+            notifyClosed: () => {},
+        });
+        return true;
+    }
+    return UiBridges_LegacyRuntime.openLegacyPanel(
+        panelId,
+        ...(args.length > 0 ? args : ([undefined] as unknown as OpenPanelOrLegacyArgs<K>)),
+    );
 }
 
 export function installAppGlobalPanelOverrides(controller: ReactAppUiBridgeController): () => void {

@@ -38,6 +38,7 @@ import {
     UiBridges_LegacyRuntime,
     WarTypes_Constants,
 } from "../../../internal.ts";
+import { openPanelOrLegacy } from "../../bridge/ReactPanelRegistry.ts";
 import { useExternalStoreSelector } from "../../hooks/useExternalStoreSelector.ts";
 import { useLang } from "../../hooks/useLang.ts";
 import { AdaptiveOverlay } from "../../primitives/BottomSheet.tsx";
@@ -364,7 +365,7 @@ export function QuickJumpOverlay({ open, onClose }: QuickJumpOverlayProps) {
             icon: <MessageSquare className="size-4" aria-hidden="true" />,
             isRed: badge.hasUnreadChat,
             onClick: () => {
-                void UiBridges_LegacyRuntime.openLegacyPanel("ChatPanel", {
+                void openPanelOrLegacy("ChatPanel", {
                     toTarget: new AuxiliaryTypes_ChatToTarget.ChatToTarget({}),
                 });
             },
@@ -376,7 +377,7 @@ export function QuickJumpOverlay({ open, onClose }: QuickJumpOverlayProps) {
             isRed: isSilentAccount,
             onClick: () => {
                 if (userId != null) {
-                    void UiBridges_LegacyRuntime.openLegacyPanel("UserPanel", { userId });
+                    void openPanelOrLegacy("UserPanel", { userId });
                 }
             },
         },
@@ -385,7 +386,7 @@ export function QuickJumpOverlay({ open, onClose }: QuickJumpOverlayProps) {
             label: t(Lang_TextType.TextType.B0900),
             icon: <BarChart3 className="size-4" aria-hidden="true" />,
             onClick: () => {
-                void UiBridges_LegacyRuntime.openLegacyPanel("CommonGameChartPanel", {});
+                void openPanelOrLegacy("CommonGameChartPanel", {});
             },
         },
         {
@@ -394,7 +395,7 @@ export function QuickJumpOverlay({ open, onClose }: QuickJumpOverlayProps) {
             icon: <Settings className="size-4" aria-hidden="true" />,
             isRed: badge.hasGameSettingsRed,
             onClick: () => {
-                void UiBridges_LegacyRuntime.openLegacyPanel("UserSettingsPanel", undefined);
+                void openPanelOrLegacy("UserSettingsPanel");
             },
         },
     ];

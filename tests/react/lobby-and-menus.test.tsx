@@ -543,6 +543,37 @@ describe("LobbyPage", () => {
             Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
         }
     });
+
+    it("applies matching themed hover border classes without clobbering left accent strips on mode cards", () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+
+        const { container } = render(<LobbyPage />);
+        const multiCard = container.querySelector("[data-lobby-mode-card='multi']") as HTMLElement;
+        const rankedCard = container.querySelector("[data-lobby-mode-card='ranked']") as HTMLElement;
+        const singleCard = container.querySelector("[data-lobby-mode-card='single']") as HTMLElement;
+
+        expect(multiCard).toHaveClass(
+            "border-l-[3px]",
+            "border-l-accent-primary",
+            "hover:border-border-strong",
+            "hover:border-l-accent-primary-hover",
+        );
+        expect(rankedCard).toHaveClass(
+            "border-l-[3px]",
+            "border-l-accent-gold",
+            "hover:border-accent-gold-border",
+            "hover:border-l-accent-gold",
+        );
+        expect(singleCard).toHaveClass(
+            "border-l-[3px]",
+            "border-l-status-success",
+            "hover:border-status-success-border",
+            "hover:border-l-status-success",
+        );
+        expect(singleCard).not.toHaveClass("hover:border-border-strong");
+    });
 });
 
 describe("LobbyMenuPage", () => {
@@ -679,6 +710,56 @@ describe("LobbyMenuPage", () => {
             Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
             Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
         }
+    });
+
+    it("applies matching themed accent hover borders to primary action cards and neutral hover borders to secondary cards", () => {
+        seedCommonText();
+        seedUser();
+        vi.spyOn(Lobby_BadgeController, "ensureHydrated").mockResolvedValue(Lobby_BadgeStore.getSnapshot());
+
+        const { container, rerender } = render(<LobbyMenuPage menu="Mcr" />);
+        expect(container.querySelector("[data-menu-action='mcr-create']")).toHaveClass(
+            "border-l-[3px]",
+            "border-l-accent-primary",
+            "hover:border-border-strong",
+            "hover:border-l-accent-primary-hover",
+        );
+        const mcrJoin = container.querySelector("[data-menu-action='mcr-join']") as HTMLElement;
+        expect(mcrJoin).toHaveClass("hover:border-border-strong");
+        expect(mcrJoin).not.toHaveClass("border-l-[3px]");
+
+        rerender(<LobbyMenuPage menu="Mrr" />);
+        const mrrPrimary = container.querySelector("[data-menu-action='mrr-set-count']") as HTMLElement;
+        expect(mrrPrimary).toHaveClass(
+            "border-l-[3px]",
+            "border-l-accent-gold",
+            "hover:border-accent-gold-border",
+            "hover:border-l-accent-gold",
+        );
+        expect(mrrPrimary).not.toHaveClass("hover:border-border-strong");
+
+        rerender(<LobbyMenuPage menu="Atr" />);
+        const atrPrimary = container.querySelector("[data-menu-action='atr-register']") as HTMLElement;
+        expect(atrPrimary).toHaveClass(
+            "border-l-[3px]",
+            "border-l-accent-gold",
+            "hover:border-accent-gold-border",
+            "hover:border-l-accent-gold",
+        );
+        expect(atrPrimary).not.toHaveClass("hover:border-border-strong");
+
+        rerender(<LobbyMenuPage menu="Spm" />);
+        const spmPrimary = container.querySelector("[data-menu-action='spm-campaign']") as HTMLElement;
+        expect(spmPrimary).toHaveClass(
+            "border-l-[3px]",
+            "border-l-status-success",
+            "hover:border-status-success-border",
+            "hover:border-l-status-success",
+        );
+        expect(spmPrimary).not.toHaveClass("hover:border-border-strong");
+        const spmContinue = container.querySelector("[data-menu-action='spm-continue']") as HTMLElement;
+        expect(spmContinue).toHaveClass("hover:border-border-strong");
+        expect(spmContinue).not.toHaveClass("border-l-[3px]");
     });
 });
 

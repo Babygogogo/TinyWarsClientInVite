@@ -25,10 +25,10 @@ import {
     Lang_Utils,
     LocalData_Storage,
     UiBridges_AppUiBridge,
-    UiBridges_LegacyRuntime,
     Users_Constants,
     type VisualAssets_ColorTokens,
 } from "../../../internal.ts";
+import { openPanelOrLegacy } from "../../bridge/ReactPanelRegistry.ts";
 import { useExternalStoreSelector } from "../../hooks/useExternalStoreSelector.ts";
 import { useLang } from "../../hooks/useLang.ts";
 import { useViewportMode } from "../../hooks/useViewportMode.ts";
@@ -181,15 +181,15 @@ export function LoginPage() {
     };
 
     const handleOpenVersionSelector = (): void => {
-        void UiBridges_LegacyRuntime.openLegacyPanel("CommonChangeVersionPanel", undefined);
+        void openPanelOrLegacy("CommonChangeVersionPanel");
     };
 
     const handleOpenSoundSettings = (): void => {
-        void UiBridges_LegacyRuntime.openLegacyPanel("SoundsSettingsPanel", undefined);
+        void openPanelOrLegacy("SoundsSettingsPanel");
     };
 
     const handleOpenTutorial = (): void => {
-        void UiBridges_LegacyRuntime.openLegacyPanel("CommonTutorialPanel", undefined);
+        void openPanelOrLegacy("CommonTutorialPanel");
     };
 
     const handleOpenPrivacyAndCopyright = (): void => {
@@ -572,7 +572,9 @@ export function LoginPage() {
                 <div
                     className={cn(
                         "tw-surface-card-alpha w-full rounded-panel border border-border-default shadow-2xl",
-                        isShortLandscape ? "p-2.5" : (isPortraitMobile ? "p-3.5" : "p-4 sm:p-5"),
+                        isShortLandscape
+                            ? "px-2.5 pb-2.5 pt-1"
+                            : (isPortraitMobile ? "px-3.5 pb-3.5 pt-1.5" : "px-4 pb-4 pt-1.5 sm:px-5 sm:pb-5 sm:pt-2"),
                     )}
                 >
                     <Tabs

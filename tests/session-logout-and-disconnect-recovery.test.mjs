@@ -1296,3 +1296,129 @@ test('Real MsgCommonServerDisconnect A1079 confirm survives MsgUserLogout while 
     env.cleanup()
   }
 })
+
+test('Persistent logout preserves saved session, skips auto-relogin on reconnect, and allows passwordless relogin', async () => {
+  const env = await createCoreTestEnv()
+  try {
+    env.netMgr.setReconnectRandomForTest(() => 0.5)
+    env.netMgr.init()
+    const ws1 = env.instances.at(-1)
+    ws1.readyState = env.MockWebSocket.OPEN
+    ws1.emit('open')
+    await flushMicrotasks()
+
+    const findLastFrame = (ws, getter) => ws.sent
+      .map(frame => {
+        const { requestId, payload } = readFrame(frame)
+        return { requestId, decoded: env.MessageContainer.decode(payload) }
+      })
+      .findLast(entry => getter(entry.decoded) != null)
+
+    // 1. Login with rememberSession=true -> persistent token saved.
+    const loginPromise = env.authCtrl.loginWithPassword('alice01', 'secret123', true)
+    await flushMicrotasks()
+    const loginReq = findLastFrame(ws1, m => m.getMsgUserLogin())
+    assert.ok(loginReq, 'expected MsgUserLogin request')
+    assert.equal(loginReq.decoded.getMsgUserLogin().getC().getIsPersistentSession(), true)
+
+    ws1.emit('message', {
+      data: makeFrame(
+        loginReq.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserLogin: {
+            s: {
+              sessionToken: 'persist-logout-tok',
+              sessionExpireTime: 999999,
+              userSelfInfo: { userId: 42, nickname: 'alice01' },
+            },
+          },
+        }).encode(),
+      ),
+    })
+    assert.deepEqual({ ...(await loginPromise) }, { ok: true })
+    env.core.markEnteredLobby()
+    assert.equal(env.navStore.getCurrentRoute().type, 'Lobby')
+    assert.equal(env.usersModel.getIsLoggedIn(), true)
+    assert.equal(env.storage.getSavedSessionToken(), 'persist-logout-tok')
+    assert.equal(env.storage.getSavedSessionAccount(), 'alice01')
+
+    // 2. Logout sends MsgUserLogout, resets to Login, clears active session, keeps saved session.
+    const logoutPromise = env.authCtrl.logout()
+    await flushMicrotasks()
+    const logoutReq = findLastFrame(ws1, m => m.getMsgUserLogout())
+    assert.ok(logoutReq, 'expected MsgUserLogout request')
+
+    ws1.emit('message', {
+      data: makeFrame(
+        logoutReq.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserLogout: {
+            s: {
+              reason: env.usersConstants.LogoutTypeId.SelfRequest,
+            },
+          },
+        }).encode(),
+      ),
+    })
+    assert.deepEqual({ ...(await logoutPromise) }, { ok: true })
+    assert.equal(env.navStore.getCurrentRoute().type, 'Login')
+    assert.equal(env.usersModel.getIsLoggedIn(), false)
+    assert.equal(env.usersModel.getActiveSessionToken(), null)
+    assert.equal(env.storage.getSavedSessionToken(), 'persist-logout-tok')
+    assert.equal(env.storage.getSavedSessionAccount(), 'alice01')
+    assert.equal(env.authCtrl.getSnapshot().hasSavedSession, true)
+    assert.equal(env.authCtrl.getSnapshot().savedAccount, 'alice01')
+    assert.equal(env.authCtrl.getSnapshot().phase, 'idle')
+
+    // 3. Disconnect & reconnect while on Login must NOT auto-relogin.
+    const instancesBefore = env.instances.length
+    ws1.emit('close')
+    let ws2 = null
+    for (let i = 0; i < 5 && env.instances.length === instancesBefore; ++i) {
+      env.wsTimers.fireAll()
+      await flushMicrotasks()
+    }
+    ws2 = env.instances.length > instancesBefore ? env.instances.at(-1) : ws1
+    if (ws2 !== ws1) {
+      ws2.readyState = env.MockWebSocket.OPEN
+      ws2.emit('open')
+      await flushMicrotasks()
+    }
+    assert.equal(
+      findLastFrame(ws2, m => m.getMsgUserLoginBySessionToken()),
+      undefined,
+      'must not auto-relogin on reconnect after logout',
+    )
+    assert.equal(env.usersModel.getIsLoggedIn(), false)
+    assert.equal(env.navStore.getCurrentRoute().type, 'Login')
+
+    // 4. Explicit loginWithSavedSession uses preserved token with isAutoRelogin=false.
+    const reloginPromise = env.authCtrl.loginWithSavedSession()
+    await flushMicrotasks()
+    const reloginReq = findLastFrame(ws2, m => m.getMsgUserLoginBySessionToken())
+    assert.ok(reloginReq, 'expected MsgUserLoginBySessionToken request')
+    assert.equal(reloginReq.decoded.getMsgUserLoginBySessionToken().getC().getSessionToken(), 'persist-logout-tok')
+    assert.equal(reloginReq.decoded.getMsgUserLoginBySessionToken().getC().getIsAutoRelogin(), false)
+
+    ws2.emit('message', {
+      data: makeFrame(
+        reloginReq.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserLoginBySessionToken: {
+            s: {
+              sessionExpireTime: 999999,
+              isAutoRelogin: false,
+              userSelfInfo: { userId: 42, nickname: 'alice01' },
+            },
+          },
+        }).encode(),
+      ),
+    })
+    assert.deepEqual({ ...(await reloginPromise) }, { ok: true })
+    assert.equal(env.usersModel.getIsLoggedIn(), true)
+    assert.equal(env.authCtrl.getSnapshot().phase, 'authenticated')
+  } finally {
+    env.netMgr.setReconnectRandomForTest(null)
+    env.cleanup()
+  }
+})

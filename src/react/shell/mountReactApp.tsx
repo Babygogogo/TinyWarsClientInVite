@@ -28,6 +28,8 @@ import {
 } from "../bridge/index.ts";
 import { installLobbySlice } from "../features/lobby/index.ts";
 import { installLoginSlice } from "../features/login/index.ts";
+import { installProfileSlice } from "../features/profile/index.ts";
+import { installSettingsSlice } from "../features/settings/index.ts";
 import { ReactAppRoot } from "./ReactAppRoot.tsx";
 
 const HTTP_BOOTSTRAP_TIMEOUT_MS = 800;
@@ -40,6 +42,8 @@ let _uninstallBridge: (() => void) | null = null;
 let _uninstallOverrides: (() => void) | null = null;
 let _uninstallLoginSlice: (() => void) | null = null;
 let _uninstallLobbySlice: (() => void) | null = null;
+let _uninstallSettingsSlice: (() => void) | null = null;
+let _uninstallProfileSlice: (() => void) | null = null;
 let _uninstallHybridSync: (() => void) | null = null;
 
 interface DevReactShellHandle {
@@ -94,6 +98,10 @@ export function resetReactAppMountForTest(): void {
 
     _uninstallHybridSync?.();
     _uninstallHybridSync = null;
+    _uninstallProfileSlice?.();
+    _uninstallProfileSlice = null;
+    _uninstallSettingsSlice?.();
+    _uninstallSettingsSlice = null;
     _uninstallLobbySlice?.();
     _uninstallLobbySlice = null;
     _uninstallLoginSlice?.();
@@ -128,6 +136,8 @@ export async function startReactApp(): Promise<void> {
             _uninstallOverrides = installAppGlobalPanelOverrides(reactAppUiBridge);
             _uninstallLoginSlice = installLoginSlice();
             _uninstallLobbySlice = installLobbySlice();
+            _uninstallSettingsSlice = installSettingsSlice();
+            _uninstallProfileSlice = installProfileSlice();
         }
 
         if ((_mountedRoot == null) || (_mountedContainer !== uiRoot)) {

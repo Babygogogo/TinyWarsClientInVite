@@ -7,6 +7,14 @@ import {
     UiBridges_AppUiBridge,
 } from "../../../internal.ts";
 
+export type LobbyCardAccent = "primary" | "gold" | "success";
+
+export const LOBBY_CARD_ACCENT_CLASSES: Readonly<Record<LobbyCardAccent, string>> = {
+    primary: "border-l-[3px] border-l-accent-primary hover:border-border-strong hover:border-l-accent-primary-hover",
+    gold: "border-l-[3px] border-l-accent-gold hover:border-accent-gold-border hover:border-l-accent-gold",
+    success: "border-l-[3px] border-l-status-success hover:border-status-success-border hover:border-l-status-success",
+};
+
 export interface MultiPlayerSubmodeDef {
     readonly menu: Extract<AppSessions_NavigationTypes.LobbyMenuId, "Mcr" | "Ccr" | "Mfr" | "Mmr" | "Atr">;
     readonly modeId: GameModes_Constants.ModeId;

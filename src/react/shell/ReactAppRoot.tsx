@@ -20,6 +20,14 @@ import {
     LoginSliceModalHost,
     installLoginSlice,
 } from "../features/login/index.ts";
+import {
+    ProfileSliceOverlayHost,
+    installProfileSlice,
+} from "../features/profile/index.ts";
+import {
+    SettingsSliceOverlayHost,
+    installSettingsSlice,
+} from "../features/settings/index.ts";
 import { useNavigationEscapeListener } from "../hooks/useOverlayRegistration.ts";
 import { BroadcastBar } from "./BroadcastBar.tsx";
 import { MainRouteView, type MainRouteRendererMap } from "./MainRouteView.tsx";
@@ -69,10 +77,14 @@ export function ReactAppRoot({
         const uninstallOverrides = installAppGlobalPanelOverrides(reactAppUiBridge);
         const uninstallLogin = installLoginSlice();
         const uninstallLobby = installLobbySlice();
+        const uninstallSettings = installSettingsSlice();
+        const uninstallProfile = installProfileSlice();
         const uninstallHybridSync = UiBridges_LegacyRuntime.installHybridSceneSync();
 
         return () => {
             uninstallHybridSync();
+            uninstallProfile();
+            uninstallSettings();
             uninstallLobby();
             uninstallLogin();
             uninstallOverrides();
@@ -93,6 +105,8 @@ export function ReactAppRoot({
             <BroadcastBar overrideMessages={overrideBroadcastMessages} />
             <LoginSliceModalHost />
             <LobbySliceOverlayHost />
+            <SettingsSliceOverlayHost />
+            <ProfileSliceOverlayHost />
             <GlobalOverlayHost controller={reactAppUiBridge} onReload={onReload} />
         </div>
     );

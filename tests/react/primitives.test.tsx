@@ -21,6 +21,7 @@ import {
     Panel,
     Popover,
     Select,
+    Slider,
     SpriteIcon,
     Switch,
     Tabs,
@@ -381,6 +382,7 @@ describe("Overlay primitives (Modal, Drawer, BottomSheet)", () => {
                     panelId="ChromeModal"
                     title="Title"
                     description="Desc"
+                    headerActions={<Button variant="ghost" size="icon" aria-label="Help">?</Button>}
                     closeButtonLabel="Cerrar"
                     footer={<Button>OK</Button>}
                 >
@@ -390,9 +392,11 @@ describe("Overlay primitives (Modal, Drawer, BottomSheet)", () => {
             const modalDialog = modalRoot.querySelector("[data-panel-id='ChromeModal']") as HTMLElement;
             const modalHeader = modalDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
             const modalFooter = modalDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            const modalHelp = within(modalHeader).getByRole("button", { name: "Help" });
             const modalClose = within(modalHeader).getByRole("button", { name: "Cerrar" });
             expect(modalHeader).toHaveClass("px-4", "py-1.5");
             expect(modalFooter).toHaveClass("px-4", "py-1.5");
+            expect(modalHelp.nextElementSibling).toBe(modalClose);
             expect(modalClose).toHaveClass("size-8", "min-h-0", "min-w-0", "p-0", "before:-inset-1.5");
             expect(modalHeader).toHaveTextContent("Desc");
             expect(modalDialog).not.toHaveAttribute("data-tw-modal-compact");
@@ -461,6 +465,7 @@ describe("Overlay primitives (Modal, Drawer, BottomSheet)", () => {
                     panelId="ChromeAdaptive"
                     title="Adaptive Title"
                     description="Adaptive Desc"
+                    headerActions={<Button variant="ghost" size="icon" aria-label="Help">?</Button>}
                     closeButtonLabel="Close"
                     className="custom-overlay"
                     bodyClassName="custom-body"
@@ -472,12 +477,14 @@ describe("Overlay primitives (Modal, Drawer, BottomSheet)", () => {
             const adaptiveDialog = modalRoot.querySelector("[data-panel-id='ChromeAdaptive']") as HTMLElement;
             const adaptiveHeader = adaptiveDialog.querySelector("[data-tw-overlay-header='true']") as HTMLElement;
             const adaptiveFooter = adaptiveDialog.querySelector("[data-tw-overlay-footer='true']") as HTMLElement;
+            const adaptiveHelp = within(adaptiveHeader).getByRole("button", { name: "Help" });
             const adaptiveClose = within(adaptiveHeader).getByRole("button", { name: "Close" });
             expect(adaptiveDialog).toHaveAttribute("data-tw-modal-compact", "true");
             expect(adaptiveDialog).toHaveClass("custom-overlay");
             expect(adaptiveHeader).toHaveClass("px-3.5", "py-1");
             expect(adaptiveHeader).toHaveTextContent("Adaptive Desc");
             expect(adaptiveFooter).toHaveClass("px-3.5", "py-1.5");
+            expect(adaptiveHelp.nextElementSibling).toBe(adaptiveClose);
             expect(adaptiveClose).toHaveClass("size-7", "min-h-0", "min-w-0", "p-0", "before:-inset-1.5");
             expect(adaptiveDialog.querySelector(".custom-body")).not.toBeNull();
             uAdaptive();
@@ -693,6 +700,78 @@ describe("Form primitives (Input, NumberInput, Switch, Tabs, Select)", () => {
         await user.click(await screen.findByRole("option", { name: "Fog of War" }));
         expect(onValueChange).toHaveBeenCalledWith("fog");
     });
+
+    it("supports Select aria-label, scrim backdrop, custom renderValue, and listbox role", async () => {
+        const user = userEvent.setup();
+        const onValueChange = vi.fn();
+        render(
+            <Select
+                aria-label="Chapter"
+                value={1}
+                onValueChange={onValueChange}
+                backdropVariant="scrim"
+                panelId="CustomChapterSelect"
+                renderValue={opt => (
+                    <span data-testid="custom-select-value">{`#${opt?.value}: ${String(opt?.textValue ?? "")}`}</span>
+                )}
+                options={[
+                    { value: 1, textValue: "Intro", label: <span>Intro</span> },
+                    { value: 2, textValue: "Combat", label: <span>Combat</span> },
+                ]}
+            />,
+        );
+
+        const trigger = screen.getByRole("combobox", { name: "Chapter" });
+        expect(within(trigger).getByTestId("custom-select-value")).toHaveTextContent("#1: Intro");
+
+        await user.click(trigger);
+        const modalRoot = document.getElementById("tw-modal-root")!;
+        const backdrop = await waitFor(() => {
+            const el = modalRoot.querySelector("[data-tw-select-backdrop='true']") as HTMLElement | null;
+            expect(el).not.toBeNull();
+            return el!;
+        });
+        expect(backdrop).toHaveClass("bg-surface-scrim/60");
+
+        const listbox = screen.getByRole("listbox", { name: "Chapter" });
+        await user.click(within(listbox).getByRole("option", { name: "Combat" }));
+        expect(onValueChange).toHaveBeenCalledWith(2);
+    });
+
+    it("renders Slider with tightened spacing, hit height, horizontal inset, and keyboard updates", () => {
+        const onValueChange = vi.fn();
+        const onValueCommitted = vi.fn();
+        const { container } = render(
+            <Slider
+                id="test-volume"
+                label="Volume"
+                value={50}
+                min={0}
+                max={100}
+                step={1}
+                formatValue={v => `${v}%`}
+                onValueChange={onValueChange}
+                onValueCommitted={onValueCommitted}
+            />,
+        );
+
+        const wrapper = container.firstElementChild as HTMLElement;
+        expect(wrapper).toHaveClass("gap-0.5");
+        expect(screen.getByText("50%")).toBeInTheDocument();
+
+        const root = screen.getByRole("group");
+        expect(root).toHaveClass("px-2");
+
+        const control = container.querySelector("[data-tw-slider-control='true']") as HTMLElement;
+        expect(control).not.toBeNull();
+        expect(control).toHaveAttribute("data-tw-allow-horizontal-drag", "true");
+        expect(control).toHaveClass("h-[var(--tw-slider-hit-height)]");
+
+        const input = screen.getByRole("slider");
+        fireEvent.keyDown(input, { key: "ArrowRight" });
+        expect(onValueChange).toHaveBeenCalledWith(51);
+        expect(onValueCommitted).toHaveBeenCalledWith(51);
+    });
 });
 
 describe("Domain visual primitives (FactionChip, OnlineIndicator, Toast, SpriteIcon)", () => {
@@ -712,6 +791,23 @@ describe("Domain visual primitives (FactionChip, OnlineIndicator, Toast, SpriteI
         expect(coEl.style.getPropertyValue("--tw-co-force-primary")).toBe("#33BF6B");
 
         expect(container.querySelector("[data-online-state='offline']")).toHaveTextContent("Offline");
+    });
+
+    it("preserves FactionChip row borderLeftColor across active true/false toggles without shorthand clobbering", () => {
+        const { container, rerender } = render(
+            <FactionChip skinId={2} variant="row" active label="Player 2" />,
+        );
+        const rowEl = container.querySelector("[data-skin-id='2']") as HTMLElement;
+        expect(rowEl.style.borderLeftColor).toBe("var(--tw-skin-primary)");
+        expect(rowEl.style.borderTopColor).toBe("var(--tw-skin-border)");
+        expect(rowEl.style.borderRightColor).toBe("var(--tw-skin-border)");
+        expect(rowEl.style.borderBottomColor).toBe("var(--tw-skin-border)");
+
+        rerender(<FactionChip skinId={2} variant="row" active={false} label="Player 2" />);
+        expect(rowEl.style.borderLeftColor).toBe("var(--tw-skin-primary)");
+        expect(rowEl.style.borderTopColor).toBe("");
+        expect(rowEl.style.borderRightColor).toBe("");
+        expect(rowEl.style.borderBottomColor).toBe("");
     });
 
     it("renders and dismisses Toasts via ToastViewport", () => {

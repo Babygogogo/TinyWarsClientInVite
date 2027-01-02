@@ -3674,6 +3674,9 @@ export const TextType = {
     GuestCompareBrowserOnly : 1090,
     FormalCompareCrossDevice : 1091,
     GuestUpgradeAnytimeNote : 1092,
+    SettingsTabGraphics : 2698,
+    SettingsTabSound : 2699,
+    SettingsTabTools : 2700,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

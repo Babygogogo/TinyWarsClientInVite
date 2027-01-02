@@ -13,6 +13,7 @@ export interface DrawerProps {
     readonly onClose: (reason?: AppSessions_NavigationTypes.OverlayCloseReason) => void;
     readonly title?: ReactNode;
     readonly description?: ReactNode;
+    readonly headerActions?: ReactNode;
     readonly footer?: ReactNode;
     readonly children?: ReactNode;
     readonly side?: "right" | "left";
@@ -38,6 +39,7 @@ export function Drawer(props: DrawerProps) {
         onClose,
         title,
         description,
+        headerActions,
         footer,
         children,
         side = "right",
@@ -137,6 +139,7 @@ export function Drawer(props: DrawerProps) {
                         title={title}
                         description={description}
                         titleId={titleId}
+                        headerActions={headerActions}
                         showCloseButton={showCloseButton}
                         closeButtonLabel={closeButtonLabel}
                         onClose={handleRequestClose}

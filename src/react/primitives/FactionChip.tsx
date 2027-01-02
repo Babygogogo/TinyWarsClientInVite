@@ -106,7 +106,9 @@ export function FactionChip(props: FactionChipProps) {
             ...baseVarsStyle,
             borderLeftColor: resolved.primaryVar,
             backgroundColor: active ? resolved.surfaceVar : undefined,
-            borderColor: active ? resolved.borderVar : undefined,
+            borderTopColor: active ? resolved.borderVar : undefined,
+            borderRightColor: active ? resolved.borderVar : undefined,
+            borderBottomColor: active ? resolved.borderVar : undefined,
             ...style,
         };
 

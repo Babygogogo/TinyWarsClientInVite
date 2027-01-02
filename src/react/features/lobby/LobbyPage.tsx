@@ -27,6 +27,7 @@ import {
     Urls_Constants,
     WarTypes_Constants,
 } from "../../../internal.ts";
+import { openPanelOrLegacy } from "../../bridge/ReactPanelRegistry.ts";
 import { useExternalStoreSelector } from "../../hooks/useExternalStoreSelector.ts";
 import { useLang } from "../../hooks/useLang.ts";
 import { useViewportMode } from "../../hooks/useViewportMode.ts";
@@ -37,7 +38,12 @@ import { SpriteIcon } from "../../primitives/SpriteIcon.tsx";
 import { TacticalBackdrop } from "../../shell/TacticalBackdrop.tsx";
 import { cn } from "../../utils/cn.ts";
 import { LOGIN_SLICE_ID, openCompleteAccountModal } from "../login/loginSliceStore.ts";
-import { confirmOpenExternalUrl, getLobbyBadgeCounts } from "./lobbyModes.ts";
+import {
+    LOBBY_CARD_ACCENT_CLASSES,
+    confirmOpenExternalUrl,
+    getLobbyBadgeCounts,
+    type LobbyCardAccent,
+} from "./lobbyModes.ts";
 import { openQuickJump } from "./lobbySliceStore.ts";
 
 const QQ_GROUP_NUMBER = "368142455";
@@ -98,7 +104,7 @@ export function LobbyPage() {
         if (userId == null) {
             return;
         }
-        void UiBridges_LegacyRuntime.openLegacyPanel("UserPanel", { userId });
+        void openPanelOrLegacy("UserPanel", { userId });
     };
 
     const handleUpgradeAccount = (): void => {
@@ -110,7 +116,7 @@ export function LobbyPage() {
     };
 
     const handleOpenGameChart = (): void => {
-        void UiBridges_LegacyRuntime.openLegacyPanel("CommonGameChartPanel", {});
+        void openPanelOrLegacy("CommonGameChartPanel", {});
     };
 
     const handleOpenMapEditor = (): void => {
@@ -128,7 +134,7 @@ export function LobbyPage() {
                 t(Lang_TextType.TextType.B1022),
             ].join(" · "),
             icon: <Swords className="size-5 text-focus-ring" aria-hidden="true" />,
-            accentClass: "border-l-accent-primary hover:border-border-strong",
+            accent: "primary" as LobbyCardAccent,
             isRed: badge.hasMultiPlayerRedWithoutRanked,
             onClick: () => Helpers_GameFlow.openLobbyMenu("Mcr"),
         },
@@ -141,7 +147,7 @@ export function LobbyPage() {
                 t(Lang_TextType.TextType.B1284),
             ].join(" · "),
             icon: <Trophy className="size-5 text-accent-gold" aria-hidden="true" />,
-            accentClass: "border-l-accent-gold hover:border-accent-gold-border",
+            accent: "gold" as LobbyCardAccent,
             isRed: badge.hasRankedModeRed,
             onClick: () => Helpers_GameFlow.openLobbyMenu("Mrr"),
         },
@@ -155,7 +161,7 @@ export function LobbyPage() {
                 t(Lang_TextType.TextType.B0603),
             ].join(" · "),
             icon: <Gamepad2 className="size-5 text-status-success" aria-hidden="true" />,
-            accentClass: "border-l-status-success hover:border-border-strong",
+            accent: "success" as LobbyCardAccent,
             isRed: false,
             onClick: () => Helpers_GameFlow.openLobbyMenu("Spm"),
         },
@@ -495,10 +501,10 @@ export function LobbyPage() {
                             data-lobby-mode-card={card.id}
                             onClick={card.onClick}
                             className={cn(
-                                "tw-surface-card-alpha group relative flex min-h-0 min-w-0 cursor-pointer rounded-panel border border-l-[3px] border-border-default text-left",
+                                "tw-surface-card-alpha group relative flex min-h-0 min-w-0 cursor-pointer rounded-panel border border-border-default text-left",
                                 "transition-[border-color,background-color,transform] duration-[var(--tw-duration-fast)]",
                                 "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                                card.accentClass,
+                                LOBBY_CARD_ACCENT_CLASSES[card.accent],
                                 isPortraitMobile
                                     ? "flex-row items-center justify-between gap-3 px-3 py-2"
                                     : isShortLandscape
