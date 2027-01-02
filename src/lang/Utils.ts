@@ -654,57 +654,61 @@ export function getCoSkillDescArray({ coId, skillType, gameConfig, languageType,
         return null;
     }
 
+    let descArray: string[] | null = null;
     if (skillType === CoSkills_Constants.SkillTypeId.Passive) {
         if (isExtra) {
             switch (languageType) {
-                case Lang_Constants.LanguageType.Chinese   : return cfg.getD2dExtra0();
-                case Lang_Constants.LanguageType.English   : return cfg.getD2dExtra1();
-                case Lang_Constants.LanguageType.Spanish   : return cfg.getD2dExtra2();
-                default                     : return cfg.getD2dExtra1();
+                case Lang_Constants.LanguageType.Chinese   : descArray = cfg.getD2dExtra0(); break;
+                case Lang_Constants.LanguageType.English   : descArray = cfg.getD2dExtra1(); break;
+                case Lang_Constants.LanguageType.Spanish   : descArray = cfg.getD2dExtra2(); break;
+                default                                    : descArray = cfg.getD2dExtra1(); break;
             }
         } else {
             switch (languageType) {
-                case Lang_Constants.LanguageType.Chinese   : return cfg.getD2d0();
-                case Lang_Constants.LanguageType.English   : return cfg.getD2d1();
-                case Lang_Constants.LanguageType.Spanish   : return cfg.getD2d2();
-                default                     : return cfg.getD2d1();
+                case Lang_Constants.LanguageType.Chinese   : descArray = cfg.getD2d0(); break;
+                case Lang_Constants.LanguageType.English   : descArray = cfg.getD2d1(); break;
+                case Lang_Constants.LanguageType.Spanish   : descArray = cfg.getD2d2(); break;
+                default                                    : descArray = cfg.getD2d1(); break;
             }
         }
     } else if (skillType === CoSkills_Constants.SkillTypeId.Power) {
         if (isExtra) {
             switch (languageType) {
-                case Lang_Constants.LanguageType.Chinese   : return cfg.getPExtra0();
-                case Lang_Constants.LanguageType.English   : return cfg.getPExtra1();
-                case Lang_Constants.LanguageType.Spanish   : return cfg.getPExtra2();
-                default                     : return cfg.getPExtra1();
+                case Lang_Constants.LanguageType.Chinese   : descArray = cfg.getPExtra0(); break;
+                case Lang_Constants.LanguageType.English   : descArray = cfg.getPExtra1(); break;
+                case Lang_Constants.LanguageType.Spanish   : descArray = cfg.getPExtra2(); break;
+                default                                    : descArray = cfg.getPExtra1(); break;
             }
         } else {
             switch (languageType) {
-                case Lang_Constants.LanguageType.Chinese   : return cfg.getP0();
-                case Lang_Constants.LanguageType.English   : return cfg.getP1();
-                case Lang_Constants.LanguageType.Spanish   : return cfg.getP2();
-                default                     : return cfg.getP1();
+                case Lang_Constants.LanguageType.Chinese   : descArray = cfg.getP0(); break;
+                case Lang_Constants.LanguageType.English   : descArray = cfg.getP1(); break;
+                case Lang_Constants.LanguageType.Spanish   : descArray = cfg.getP2(); break;
+                default                                    : descArray = cfg.getP1(); break;
             }
         }
     } else if (skillType === CoSkills_Constants.SkillTypeId.SuperPower) {
         if (isExtra) {
             switch (languageType) {
-                case Lang_Constants.LanguageType.Chinese   : return cfg.getSpExtra0();
-                case Lang_Constants.LanguageType.English   : return cfg.getSpExtra1();
-                case Lang_Constants.LanguageType.Spanish   : return cfg.getSpExtra2();
-                default                     : return cfg.getSpExtra1();
+                case Lang_Constants.LanguageType.Chinese   : descArray = cfg.getSpExtra0(); break;
+                case Lang_Constants.LanguageType.English   : descArray = cfg.getSpExtra1(); break;
+                case Lang_Constants.LanguageType.Spanish   : descArray = cfg.getSpExtra2(); break;
+                default                                    : descArray = cfg.getSpExtra1(); break;
             }
         } else {
             switch (languageType) {
-                case Lang_Constants.LanguageType.Chinese   : return cfg.getSp0();
-                case Lang_Constants.LanguageType.English   : return cfg.getSp1();
-                case Lang_Constants.LanguageType.Spanish   : return cfg.getSp2();
-                default                     : return cfg.getSp1();
+                case Lang_Constants.LanguageType.Chinese   : descArray = cfg.getSp0(); break;
+                case Lang_Constants.LanguageType.English   : descArray = cfg.getSp1(); break;
+                case Lang_Constants.LanguageType.Spanish   : descArray = cfg.getSp2(); break;
+                default                                    : descArray = cfg.getSp1(); break;
             }
         }
     } else {
         return null;
     }
+
+    const normalized = descArray.filter(v => v.trim().length > 0);
+    return normalized.length > 0 ? normalized : null;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

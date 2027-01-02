@@ -22,6 +22,14 @@ export function getOverlayHeaderIconButtonClassName(isShortLandscape: boolean, c
     );
 }
 
+export function getOverlayHeaderActionButtonClassName(isShortLandscape: boolean, className?: string): string {
+    return cn(
+        "relative z-[1] shrink-0 min-h-0 py-0 text-xs gap-1.5 before:content-[''] before:absolute before:-inset-y-1.5 before:-left-1.5 before:right-0",
+        isShortLandscape ? "h-7 px-2" : "h-8 px-2.5",
+        className,
+    );
+}
+
 export function OverlayHeader({
     title,
     description,

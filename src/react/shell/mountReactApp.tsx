@@ -26,6 +26,7 @@ import {
     installReactAppUiBridge,
     reactAppUiBridge,
 } from "../bridge/index.ts";
+import { installChatSlice } from "../features/chat/index.ts";
 import { installLobbySlice } from "../features/lobby/index.ts";
 import { installLoginSlice } from "../features/login/index.ts";
 import { installProfileSlice } from "../features/profile/index.ts";
@@ -43,6 +44,7 @@ let _uninstallOverrides: (() => void) | null = null;
 let _uninstallLoginSlice: (() => void) | null = null;
 let _uninstallLobbySlice: (() => void) | null = null;
 let _uninstallSettingsSlice: (() => void) | null = null;
+let _uninstallChatSlice: (() => void) | null = null;
 let _uninstallProfileSlice: (() => void) | null = null;
 let _uninstallHybridSync: (() => void) | null = null;
 
@@ -100,6 +102,8 @@ export function resetReactAppMountForTest(): void {
     _uninstallHybridSync = null;
     _uninstallProfileSlice?.();
     _uninstallProfileSlice = null;
+    _uninstallChatSlice?.();
+    _uninstallChatSlice = null;
     _uninstallSettingsSlice?.();
     _uninstallSettingsSlice = null;
     _uninstallLobbySlice?.();
@@ -137,6 +141,7 @@ export async function startReactApp(): Promise<void> {
             _uninstallLoginSlice = installLoginSlice();
             _uninstallLobbySlice = installLobbySlice();
             _uninstallSettingsSlice = installSettingsSlice();
+            _uninstallChatSlice = installChatSlice();
             _uninstallProfileSlice = installProfileSlice();
         }
 

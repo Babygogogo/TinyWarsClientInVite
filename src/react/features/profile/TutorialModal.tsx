@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Lang_TextType } from "../../../internal.ts";
 import { useLang } from "../../hooks/useLang.ts";
 import { useViewportMode } from "../../hooks/useViewportMode.ts";
@@ -8,6 +7,7 @@ import { Button } from "../../primitives/Button.tsx";
 import { Select, type SelectOption } from "../../primitives/Select.tsx";
 import { SpriteIcon } from "../../primitives/SpriteIcon.tsx";
 import { cn } from "../../utils/cn.ts";
+import { ModalItemStepper, useModalStepperShortcuts } from "./ModalItemStepper.tsx";
 
 interface TutorialItem {
     readonly tutorialId: number;
@@ -78,6 +78,33 @@ export function TutorialModal({ open, onClose }: TutorialModalProps) {
     const activeItem = TUTORIAL_ITEMS[selectedIndex] ?? TUTORIAL_ITEMS[0];
     const hasPrev = selectedIndex > 0;
     const hasNext = selectedIndex < TUTORIAL_ITEMS.length - 1;
+    const chapterListRef = useRef<HTMLElement | null>(null);
+
+    const handlePrevChapter = (): void => {
+        setSelectedIndex(prev => Math.max(0, prev - 1));
+    };
+
+    const handleNextChapter = (): void => {
+        setSelectedIndex(prev => Math.min(TUTORIAL_ITEMS.length - 1, prev + 1));
+    };
+
+    useModalStepperShortcuts({
+        enabled: open,
+        panelId: "CommonTutorialPanel",
+        canPrev: hasPrev,
+        canNext: hasNext,
+        onPrev: handlePrevChapter,
+        onNext: handleNextChapter,
+    });
+
+    useEffect(() => {
+        if ((!open) || isPortraitMobile) {
+            return;
+        }
+        const activeEl = chapterListRef.current?.querySelector<HTMLElement>(`[data-tutorial-item="${activeItem.tutorialId}"]`);
+        activeEl?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, [open, isPortraitMobile, activeItem.tutorialId]);
+
     const tutorialOptions = useMemo<readonly SelectOption<number>[]>(
         () => TUTORIAL_ITEMS.map((item, idx) => {
             const title = t(item.titleTextType);
@@ -105,7 +132,8 @@ export function TutorialModal({ open, onClose }: TutorialModalProps) {
             onClose={onClose}
             panelId="CommonTutorialPanel"
             scope="route"
-            layer={10}
+            layer={15}
+            containerClassName="z-[32]"
             size="xl"
             mobileVariant="fullscreen"
             title={t(Lang_TextType.TextType.B0978)}
@@ -117,31 +145,12 @@ export function TutorialModal({ open, onClose }: TutorialModalProps) {
             className={!isPortraitMobile && !isShortLandscape ? "h-[min(42rem,86dvh)]" : undefined}
             footer={(
                 <>
-                    <div className="mr-auto flex items-center gap-1.5">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="icon"
-                            aria-label="<"
-                            disabled={!hasPrev}
-                            onClick={() => setSelectedIndex(prev => Math.max(0, prev - 1))}
-                        >
-                            <ChevronLeft className="size-4" aria-hidden="true" />
-                        </Button>
-                        <span className="tw-tabular px-1 font-mono text-xs text-text-secondary">
-                            {`${selectedIndex + 1} / ${TUTORIAL_ITEMS.length}`}
-                        </span>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="icon"
-                            aria-label=">"
-                            disabled={!hasNext}
-                            onClick={() => setSelectedIndex(prev => Math.min(TUTORIAL_ITEMS.length - 1, prev + 1))}
-                        >
-                            <ChevronRight className="size-4" aria-hidden="true" />
-                        </Button>
-                    </div>
+                    <ModalItemStepper
+                        currentIndex={selectedIndex}
+                        totalCount={TUTORIAL_ITEMS.length}
+                        onPrev={handlePrevChapter}
+                        onNext={handleNextChapter}
+                    />
                     <Button type="button" variant="primary" sfx="neutral" onClick={onClose}>
                         {t(Lang_TextType.TextType.B0146)}
                     </Button>
@@ -183,6 +192,7 @@ export function TutorialModal({ open, onClose }: TutorialModalProps) {
                 </div>
             ) : (
                 <nav
+                    ref={chapterListRef}
                     aria-label={t(Lang_TextType.TextType.B0978)}
                     className={cn(
                         "shrink-0 overflow-y-auto border-r border-border-subtle bg-surface-2/70 p-2",

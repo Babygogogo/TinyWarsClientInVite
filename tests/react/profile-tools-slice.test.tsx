@@ -49,6 +49,8 @@ function seedCommonText(): void {
         [Lang_TextType.TextType.B0932, "Tutorial 1"],
         [Lang_TextType.TextType.B0933, "Tutorial 2"],
         [Lang_TextType.TextType.B0978, "Tutorial"],
+        [Lang_TextType.TextType.B1029, "Previous"],
+        [Lang_TextType.TextType.B1030, "Next"],
         [Lang_TextType.TextType.B1101, "Ongoing MP Games"],
         [Lang_TextType.TextType.B1131, "DoR"],
         [Lang_TextType.TextType.B1179, "Download APK"],
@@ -269,20 +271,60 @@ describe("profile system tools (1C-1)", () => {
 
     it("renders TutorialModal with 44 chapters and navigates between topics", async () => {
         seedCommonText();
+        const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+        const scrollIntoViewSpy = vi.fn();
+        Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+            value: scrollIntoViewSpy,
+            configurable: true,
+            writable: true,
+        });
+
         const uninstall = installProfileSlice();
-        render(<ProfileSliceOverlayHost />);
+        try {
+            render(<ProfileSliceOverlayHost />);
 
-        await act(async () => openPanelOrLegacy("CommonTutorialPanel"));
-        const dialog = screen.getByRole("dialog");
-        expect(dialog.getAttribute("data-panel-id")).toBe("CommonTutorialPanel");
-        expect(within(dialog).getByText("1 / 44")).toBeInTheDocument();
-        expect(within(dialog).getByText("Tutorial body 1")).toBeInTheDocument();
+            await act(async () => openPanelOrLegacy("CommonTutorialPanel"));
+            const dialog = screen.getByRole("dialog");
+            expect(dialog.getAttribute("data-panel-id")).toBe("CommonTutorialPanel");
+            expect(within(dialog).getByText("1 / 44")).toBeInTheDocument();
+            expect(within(dialog).getByText("Tutorial body 1")).toBeInTheDocument();
 
-        fireEvent.click(within(dialog).getByRole("button", { name: ">" }));
-        expect(within(dialog).getByText("2 / 44")).toBeInTheDocument();
-        expect(within(dialog).getByText("Tutorial body 2")).toBeInTheDocument();
+            const prevBtn = within(dialog).getByRole("button", { name: "Previous" });
+            const nextBtn = within(dialog).getByRole("button", { name: "Next" });
+            expect(prevBtn).toBeDisabled();
+            expect(nextBtn).not.toBeDisabled();
 
-        uninstall();
+            scrollIntoViewSpy.mockClear();
+            fireEvent.click(nextBtn);
+            expect(within(dialog).getByText("2 / 44")).toBeInTheDocument();
+            expect(within(dialog).getByText("Tutorial body 2")).toBeInTheDocument();
+            expect(prevBtn).not.toBeDisabled();
+            expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+            expect((scrollIntoViewSpy.mock.contexts.at(-1) as HTMLElement | undefined)?.getAttribute("data-tutorial-item")).toBe("2");
+
+            // Keyboard ArrowLeft / ArrowRight stepping
+            scrollIntoViewSpy.mockClear();
+            fireEvent.keyDown(window, { key: "ArrowLeft" });
+            expect(within(dialog).getByText("1 / 44")).toBeInTheDocument();
+            expect(within(dialog).getByText("Tutorial body 1")).toBeInTheDocument();
+            expect(prevBtn).toBeDisabled();
+            expect((scrollIntoViewSpy.mock.contexts.at(-1) as HTMLElement | undefined)?.getAttribute("data-tutorial-item")).toBe("1");
+
+            fireEvent.keyDown(window, { key: "ArrowRight" });
+            expect(within(dialog).getByText("2 / 44")).toBeInTheDocument();
+            expect(within(dialog).getByText("Tutorial body 2")).toBeInTheDocument();
+        } finally {
+            uninstall();
+            if (origScrollIntoView === undefined) {
+                Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+            } else {
+                Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+                    value: origScrollIntoView,
+                    configurable: true,
+                    writable: true,
+                });
+            }
+        }
     });
 
     it("uses custom styled Select dropdown in mobile portrait TutorialModal and closes only popup on Back", async () => {

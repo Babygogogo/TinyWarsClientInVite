@@ -3677,6 +3677,12 @@ export const TextType = {
     SettingsTabGraphics : 2698,
     SettingsTabSound : 2699,
     SettingsTabTools : 2700,
+    ChatNewPrivateMessage : 2701,
+    ChatNewMessages : 2702,
+    ChatInputPlaceholder : 2703,
+    ChatConversations : 2704,
+    UserOnlineStateAway : 2705,
+    ChatSelectConversationHint : 2706,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

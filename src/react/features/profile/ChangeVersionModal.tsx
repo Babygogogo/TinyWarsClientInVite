@@ -118,6 +118,7 @@ export function ChangeVersionModal({ open, onClose }: ChangeVersionModalProps) {
             panelId="CommonChangeVersionPanel"
             scope="route"
             layer={10}
+            containerClassName="z-[31]"
             size="md"
             title={t(Lang_TextType.TextType.B1277)}
             closeButtonLabel={t(Lang_TextType.TextType.B0204)}

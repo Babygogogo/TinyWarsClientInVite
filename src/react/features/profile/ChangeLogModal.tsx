@@ -107,7 +107,8 @@ export function ChangeLogModal({ open, onClose }: ChangeLogModalProps) {
             onClose={onClose}
             panelId="ChangeLogPanel"
             scope="route"
-            layer={10}
+            layer={15}
+            containerClassName="z-[32]"
             size="lg"
             mobileVariant="fullscreen"
             title={t(Lang_TextType.TextType.B0457)}

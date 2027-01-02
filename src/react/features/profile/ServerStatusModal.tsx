@@ -90,7 +90,8 @@ export function ServerStatusModal({ open, onClose }: ServerStatusModalProps) {
             onClose={onClose}
             panelId="CommonServerStatusPanel"
             scope="route"
-            layer={10}
+            layer={15}
+            containerClassName="z-[32]"
             size="md"
             title={t(Lang_TextType.TextType.B0327)}
             closeButtonLabel={t(Lang_TextType.TextType.B0204)}

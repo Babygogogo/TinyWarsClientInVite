@@ -10,6 +10,10 @@ import {
     reactAppUiBridge,
 } from "../bridge/index.ts";
 import {
+    ChatSliceOverlayHost,
+    installChatSlice,
+} from "../features/chat/index.ts";
+import {
     LobbyMenuPage,
     LobbyPage,
     LobbySliceOverlayHost,
@@ -78,12 +82,14 @@ export function ReactAppRoot({
         const uninstallLogin = installLoginSlice();
         const uninstallLobby = installLobbySlice();
         const uninstallSettings = installSettingsSlice();
+        const uninstallChat = installChatSlice();
         const uninstallProfile = installProfileSlice();
         const uninstallHybridSync = UiBridges_LegacyRuntime.installHybridSceneSync();
 
         return () => {
             uninstallHybridSync();
             uninstallProfile();
+            uninstallChat();
             uninstallSettings();
             uninstallLobby();
             uninstallLogin();
@@ -106,6 +112,7 @@ export function ReactAppRoot({
             <LoginSliceModalHost />
             <LobbySliceOverlayHost />
             <SettingsSliceOverlayHost />
+            <ChatSliceOverlayHost />
             <ProfileSliceOverlayHost />
             <GlobalOverlayHost controller={reactAppUiBridge} onReload={onReload} />
         </div>

@@ -39,6 +39,7 @@ export interface SelectProps<T extends string | number> {
     readonly renderValue?: (selectedOption: SelectOption<T> | undefined) => ReactNode;
     readonly sfx?: UiSfxKind;
     readonly className?: string;
+    readonly valueClassName?: string;
     readonly containerClassName?: string;
     readonly popupClassName?: string;
     readonly listClassName?: string;
@@ -63,6 +64,7 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
         renderValue,
         sfx = "neutral",
         className,
+        valueClassName,
         containerClassName,
         popupClassName,
         listClassName,
@@ -160,7 +162,7 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
                     )}
                 >
                     {renderValue != null ? (
-                        <BaseSelect.Value placeholder={placeholder} className="min-w-0 flex-1 overflow-hidden">
+                        <BaseSelect.Value placeholder={placeholder} className={cn("min-w-0 flex-1 overflow-hidden", valueClassName)}>
                             {() => renderValue(selectedOption)}
                         </BaseSelect.Value>
                     ) : (

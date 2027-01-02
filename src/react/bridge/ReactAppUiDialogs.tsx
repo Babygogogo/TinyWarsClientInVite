@@ -114,6 +114,7 @@ function TextInputDialog({ entry, controller }: TextInputDialogProps) {
             overlayId={`app-input-${id}`}
             scope="route"
             layer={Graphics_Constants.DisplayLayerId.Hud1}
+            containerClassName="z-[35]"
             closeOnScrimClick={false}
             dismissibleByEscape
             showCloseButton
@@ -222,6 +223,7 @@ function IntegerInputDialog({ entry, controller }: IntegerInputDialogProps) {
             overlayId={`app-input-${id}`}
             scope="route"
             layer={Graphics_Constants.DisplayLayerId.Hud1}
+            containerClassName="z-[35]"
             closeOnScrimClick={false}
             dismissibleByEscape
             showCloseButton
@@ -373,6 +375,7 @@ function NullableIntegerInputDialog({ entry, controller }: NullableIntegerInputD
             overlayId={`app-input-${id}`}
             scope="route"
             layer={Graphics_Constants.DisplayLayerId.Hud1}
+            containerClassName="z-[35]"
             closeOnScrimClick={false}
             dismissibleByEscape
             showCloseButton
@@ -622,6 +625,7 @@ function DualLangInputDialog(props: DualLangInputDialogProps) {
             overlayId={`app-input-${id}`}
             scope="route"
             layer={Graphics_Constants.DisplayLayerId.Hud1}
+            containerClassName="z-[35]"
             closeOnScrimClick={false}
             dismissibleByEscape
             showCloseButton
@@ -715,6 +719,7 @@ function DurationInputDialog({ entry, controller }: DurationInputDialogProps) {
             overlayId={`app-input-${id}`}
             scope="route"
             layer={Graphics_Constants.DisplayLayerId.Hud1}
+            containerClassName="z-[35]"
             closeOnScrimClick={false}
             dismissibleByEscape
             showCloseButton

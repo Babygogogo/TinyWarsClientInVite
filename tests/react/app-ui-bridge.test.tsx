@@ -501,7 +501,7 @@ describe("ReactAppUiBridge global dialogs & queue settlement", () => {
         expect(screen.queryByText("Scrim Error")).not.toBeInTheDocument();
         expect(onErrorClose).toHaveBeenCalledTimes(1);
 
-        // 3. CommonHelpPanel opened over IntegerInputDialog stacks above z-30 and scrim click closes only Help.
+        // 3. CommonHelpPanel opened over IntegerInputDialog stacks above z-[35] and scrim click closes only Help.
         act(() => {
             UiBridges_AppUiBridge.inputInteger({
                 getTitle: () => "Value With Help",
@@ -513,7 +513,7 @@ describe("ReactAppUiBridge global dialogs & queue settlement", () => {
             });
         });
         const intOverlay = modalRoot.querySelector("[data-panel-id='CommonInputIntegerPanel']")!.closest("[data-tw-overlay='modal']") as HTMLElement;
-        expect(intOverlay).toHaveClass("z-30");
+        expect(intOverlay).toHaveClass("z-[35]");
 
         fireEvent.click(screen.getByRole("button", { name: "Help" }));
         expect(screen.getByText("Integer help text")).toBeInTheDocument();

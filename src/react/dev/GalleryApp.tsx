@@ -19,6 +19,7 @@ import {
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
+    Tiles_Constants_Common,
     type AppSessions_NavigationTypes,
 } from "../../internal.ts";
 import { useExternalStoreSelector } from "../hooks/useExternalStoreSelector.ts";
@@ -52,6 +53,7 @@ import {
     Tooltip,
     showToast,
 } from "../primitives/index.ts";
+import { TileLayersSprite, UnitSprite } from "../features/profile/GameSprites.tsx";
 import { cn } from "../utils/cn.ts";
 
 export const TW_DEV_GALLERY_MARKER = "TW_DEV_GALLERY_MARKER";
@@ -68,11 +70,26 @@ const _navStoreAdapter = {
 
 const _CO_FORCE_IDS = [1, 2, 3, 4, 5, 6] as const;
 
-const _PIXEL_SPRITE_SAMPLES = [
-    { key: "unit_res01_ver01_type00_state00_act00_skin01_frame00", label: "Infantry P1" },
-    { key: "unit_res01_ver01_type02_state00_act00_skin01_frame00", label: "Mech P1" },
-    { key: "tileBase_res01_ver01_theme01_type01_state00_shape00_skin00_frame00", label: "Plain" },
-    { key: "tileObject_res01_ver01_theme01_type15_state00_shape00_skin01_frame00", label: "HQ P1" },
+const _UNIT_SPRITE_SAMPLES = [
+    { unitTypeId: 0, label: "Infantry P1" },
+    { unitTypeId: 2, label: "Mech P1" },
+] as const;
+
+const _TILE_SPRITE_SAMPLES = [
+    {
+        id: "plain",
+        baseTypeId: Tiles_Constants_Common.BaseTypeId.Plain,
+        objectTypeId: -1,
+        skinId: ForceSkins_Constants.SkinId.Neutral,
+        label: "Plain",
+    },
+    {
+        id: "hq-p1",
+        baseTypeId: Tiles_Constants_Common.BaseTypeId.Plain,
+        objectTypeId: Tiles_Constants_Common.ObjectTypeId.Headquarters,
+        skinId: ForceSkins_Constants.SkinId.First,
+        label: "HQ P1",
+    },
 ] as const;
 
 const _SMOOTH_SPRITE_SAMPLES = [
@@ -603,14 +620,26 @@ export function GalleryApp() {
                 {/* 7. Game Sprites */}
                 <SectionCard
                     title="7. Game Sprites (SpriteIcon)"
-                    subtitle="Pixelated board sprites vs smooth illustrations"
+                    subtitle="Pixelated board sprites (UnitSprite / TileLayersSprite) vs smooth illustrations"
                     icon={<Sparkles className="size-4" aria-hidden="true" />}
                 >
                     <div className="flex flex-col gap-4">
                         <div className="flex flex-wrap items-end gap-4">
-                            {_PIXEL_SPRITE_SAMPLES.map(sample => (
-                                <div key={sample.key} className="flex flex-col items-center gap-1.5 rounded-panel border border-border-subtle bg-surface-2 p-2.5">
-                                    <SpriteIcon spriteKey={sample.key} width={48} height={48} pixelated alt={sample.label} />
+                            {_UNIT_SPRITE_SAMPLES.map(sample => (
+                                <div key={`unit-${sample.unitTypeId}`} className="flex flex-col items-center gap-1.5 rounded-panel border border-border-subtle bg-surface-2 p-2.5">
+                                    <UnitSprite unitTypeId={sample.unitTypeId} size={48} alt={sample.label} />
+                                    <span className="text-xs text-text-secondary">{sample.label}</span>
+                                </div>
+                            ))}
+                            {_TILE_SPRITE_SAMPLES.map(sample => (
+                                <div key={`tile-${sample.id}`} className="flex flex-col items-center gap-1.5 rounded-panel border border-border-subtle bg-surface-2 p-2.5">
+                                    <TileLayersSprite
+                                        baseTypeId={sample.baseTypeId}
+                                        objectTypeId={sample.objectTypeId}
+                                        skinId={sample.skinId}
+                                        size={48}
+                                        alt={sample.label}
+                                    />
                                     <span className="text-xs text-text-secondary">{sample.label}</span>
                                 </div>
                             ))}

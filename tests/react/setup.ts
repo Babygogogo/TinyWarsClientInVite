@@ -10,6 +10,8 @@ import {
     AppSessions_NavigationStore,
     AppSessions_NetworkStore,
     Broadcasts_Store,
+    Chat_Provider,
+    Chat_Store,
     Helpers_InputGate,
     Keyboard_KbManager,
     Lang_CommonText,
@@ -76,6 +78,8 @@ afterEach(() => {
     Lang_Utils.resetForTest();
     Lang_CommonText.resetForTest();
     Broadcasts_Store.resetForTest();
+    Chat_Store.reset(true);
+    Chat_Provider.resetRefreshCooldown();
     UiBridges_AppUiBridge.resetHandler();
     UiBridges_MapPreviewBridge.resetForTest();
     UiBridges_CanvasSurfaceBridge.resetForTest();
